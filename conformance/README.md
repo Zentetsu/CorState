@@ -5,22 +5,49 @@ cases that the Python and the C version must both pass.
 
     cases/        one JSON file per case
     reference/    docs/BEHAVIOR.md as a small Python model, to check the cases themselves
-    targets/      how to run a case on the model, on the C library, and on today's Python package
+    targets/      how to run a case on the model, on the C library, and on the Python package
     run.py        runs the cases (python3 only, nothing to install)
+    differential.py  compares a target with the model on random machines
+    codes.py      compares the error codes of the C and of the Python version
 
 ## Running
 
     python3 conformance/run.py reference         # the model: must always pass
     python3 conformance/run.py cs                # the C library of this repository, project/cs
-    python3 conformance/run.py python            # today's Python package, when the repository holds it
+    python3 conformance/run.py python            # the Python package of this repository, python/CorState
     python3 conformance/run.py python -v b9 d2   # cases starting with b9 or d2, with traces
 
 The `cs` target compiles the sources of `project/cs` with `targets/csHarness.c` in a
 temporary folder, and loads each case with `csLoadJSONFile`, then drives it with
 `csStep`. It only needs a C compiler. Every case must pass.
 
-A target that cannot run is skipped: `cs` without a compiler, `python` without the
-package. The exit code is not zero when a case fails.
+The `python` target writes each case as a machine file, with a Python file that holds its
+functions, in a new temporary folder. It loads the machine with `loadJSON`, then drives it with
+`step`. A case with its own `text` names a C header and a C source, which C does not read when
+it loads: the target puts the name of the Python file in their place. Every case must pass.
+
+A target that cannot run is skipped: `cs` without a compiler. `python` is never skipped: without
+the package it fails. The exit code is not zero when a case fails.
+
+## Random machines
+
+    python3 conformance/differential.py                       # 20,000 machines: the model and the Python package
+    python3 conformance/differential.py --count 2000 cs       # the model and the C library
+    python3 conformance/differential.py --texts               # random files, JSON or almost, on one machine
+    python3 conformance/differential.py --seed 7 --only 1234  # one machine again, printed as a case
+
+A machine depends only on the seed and on its number. Two targets must give the same result, the
+same calls step by step, and the same blocked state. A difference is a mistake of one of them, or
+something that `docs/BEHAVIOR.md` does not say.
+
+## Error codes
+
+    python3 conformance/codes.py        # every case that is refused, or that ends with an error
+    python3 conformance/codes.py b14    # only some cases
+
+The two versions must refuse a machine for the same reason, and not only refuse it. This prints
+the code of C and the code of Python side by side, and compares the two lists of codes. The exit
+code is not zero when a number differs. The codes that one version has alone are listed in the script.
 
 ## A case
 
@@ -77,9 +104,7 @@ In the trace, each line is one step:
 - `[name]`: the action `name` was run.
 
 A step that calls nothing has no line. `(start-again)`, alone on its line, marks
-the next start. An engine that cannot run step by step is compared on the
-sequence of calls only, and stopped after the last expected call when the
-result is `running`.
+the next start.
 
 In one case, each action and each evaluation has its own name, so that a trace is
 never ambiguous. The exceptions are `b5_shared_evaluation`, `file_action_of_two_states` and
@@ -91,8 +116,7 @@ from what an engine does.
 | Verdict | Meaning |
 |---|---|
 | `pass` | The expected calls and result. |
-| `not expressible` | The version has no way to describe this machine, so nothing was run. Not a failure. |
-| `bad error report` | The right calls and an error, but the caller is not told, or the state is not named (D1). |
+| `bad error report` | The right calls and an error, but the state is not named (D1). |
 | `wrong calls` | The right actions and result, but not the right evaluation calls (B5). |
 | `luck` | One of the above, but wrong with an equivalent file order. |
 | `different` | Other actions, or another result. |
@@ -106,8 +130,9 @@ interleaved differently; `luck` is a result that does not survive this.
 
 The starting point of the audit, measured on 2026-12-22 for `docs/BEHAVIOR.md` 1.2
 (Python: `master` at 2667ccb; C: a build of `origin/C`). The old C library is gone
-from this branch, and its target `c` with it; `python` runs the old package until it
-is rewritten too.
+from this branch, and its target `c` with it. So is the old Python package: `python` now runs
+the new one. These verdicts had one more value, `not expressible`: the version had no way to
+describe the machine.
 
     reference: 105 cases, 105 pass
     python: 105 cases, 20 pass, 22 not expressible, 3 bad error report, 3 wrong calls, 5 luck, 51 different, 1 crash

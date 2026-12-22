@@ -157,7 +157,7 @@ static int runWrongFiles(int id) {
     int errorCount = 0;
 
     errorCount += csLoadJSONFile(sm, CS_TEST_DATA_DIR "/test_1.c", false) != CS_ERR_INVALID_JSON;
-    errorCount += strstr(csGetError(sm)->m_message, "test_1.c is not valid JSON") == NULL;
+    errorCount += strstr(csGetError(sm)->m_message, "test_1.c is not strict JSON, line 1, column 1: ") == NULL;
     errorCount += csLoadJSONFile(sm, CS_TEST_DATA_DIR "/test_1.json", false) != CS_ERR_MISSING_FUNCTION;
     errorCount += strstr(csGetError(sm)->m_message, "fa11 (csAction_fa11), fa12 (csAction_fa12)") == NULL;
 

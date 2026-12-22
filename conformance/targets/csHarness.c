@@ -50,6 +50,7 @@
  *   (start-again)    the machine is started again
  *   refused | finished | error | running | endless
  *   blocked <id>     the state named by the error, -1 for none
+ *   code <number>    the code of the error, 0 for none
  *   message          followed by the text of the error, up to the end
  */
 
@@ -197,7 +198,7 @@ int main(int argc, char* argv[]) {
         puts(result);
     }
 
-    printf("blocked %d\nmessage\n%s", csGetError(sm)->m_stateId, csGetError(sm)->m_message);
+    printf("blocked %d\ncode %d\nmessage\n%s", csGetError(sm)->m_stateId, csGetError(sm)->m_code, csGetError(sm)->m_message);
     csFreeStateMachine(&sm);
 
     return 0;

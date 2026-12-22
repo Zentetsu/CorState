@@ -57,7 +57,7 @@ typedef int CsError;
 /* Category 2 - File                           */
 /* ------------------------------------------- */
 #define CS_ERR_FILE_NOT_READ 0x200    /* missing, or not readable */
-#define CS_ERR_INVALID_JSON 0x201     /* the text is not JSON, not UTF-8, or holds a NUL character */
+#define CS_ERR_INVALID_JSON 0x201     /* the text is not strict JSON in UTF-8, holds a NUL character, or is nested too deep */
 #define CS_ERR_INVALID_FORMAT 0x202   /* the JSON is not a CorState machine: key missing, twice, or with a wrong value */
 #define CS_ERR_MISSING_FUNCTION 0x203 /* B13: every missing name is in the message */
 

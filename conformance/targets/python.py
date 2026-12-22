@@ -35,60 +35,54 @@ Date      	By	Comments
 ----------	---	---------------------------------------------------------
 """  # noqa
 
-"""Target `python`: today's CorState package, driven through its public API.
+"""Target `python`: the Python package of this repository, in python/CorState.
 
-The machine is built with State, Transition, addState and addTransition. Cases
-with missing functions go through loadJSON instead, on files in a temporary
-folder, because the API has no notion of a missing name and because loadJSON
-writes into the user's Python file (B20).
+Each case is written as a CorState file, with a Python file that holds its functions, in a new temporary folder. The machine is loaded
+with loadJSON, then driven with step. A name that the case declares missing is not in the Python file, and neither is one that is not
+the name of a function. A case that gives the text of its file names a C header and a C source, that the C version does not read when it
+loads: the Python file takes their place, and nothing else changes.
 """
 
-import contextlib
-import io
 import json
 import os
-import signal
+import re
 import sys
 import tempfile
 import types
-from math import inf
 
-from .common import RESTART, Outcome, Script, Stop, call_limit
-from .today import inexpressible
+from .common import RESTART, Outcome, Script, fileContent
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TIMEOUT = 5  # seconds
-
-
-class Timeout(BaseException):
-    """Leaves an engine that does not return."""
+PACKAGE_FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "python")
+MAX_STEPS = 1000
+C_PATH = b'"path": ["machine.h", "machine.c"]'
+HOOK = "conformanceHook"
 
 
 def prepare(options):
-    """Import the CorState package of this repository.
+    """Import the CorState package of this repository. A missing package is a failure, and not a reason to skip the cases.
 
     Args:
         options (argparse.Namespace): options of the command line
 
     Returns:
-        str: why the target cannot be used, or None
+        str: why the target cannot be used: always None
+
+    Raises:
+        RuntimeError: when another CorState package was imported
 
     """
-    global StateMachine, State, Transition, SMIntegrityError, SMJSONIntegrityError
-    sys.path.insert(0, REPO)
-    try:
-        from CorState.CorStateError import SMIntegrityError, SMJSONIntegrityError
-        from CorState.State import State
-        from CorState.StateMachine import StateMachine
-        from CorState.Transition import Transition
-    except ImportError as error:
-        return "cannot import the CorState package: %s" % error
+    global CorState
+    sys.path.insert(0, PACKAGE_FOLDER)
+    import CorState
+
+    if os.path.dirname(os.path.dirname(os.path.abspath(CorState.__file__))) != PACKAGE_FOLDER:
+        raise RuntimeError(f"{CorState.__file__} is not the package of this repository")
     return None
 
 
 def close():
     """Clean after the last case."""
-    pass
+    sys.path.remove(PACKAGE_FOLDER)
 
 
 def run(case):
@@ -101,136 +95,90 @@ def run(case):
         Outcome: what it did
 
     """
-    reason = inexpressible(case)
-    if reason:
-        return Outcome("inexpressible", message=reason)
+    script = Script(case, limit=10 * MAX_STEPS)
+    machine = CorState.StateMachine("conformance")
+    path, modules = list(sys.path), set(sys.modules)
+    sys.modules[HOOK] = types.ModuleType(HOOK)
+    sys.modules[HOOK].functions = script.functions
 
-    script = Script(case, call_limit(case))
-    notes = []
-
-    def outcome(result, message="", **more):
-        """Make the outcome of this run, with the notes taken so far.
-
-        Args:
-            result (str): result of the run
-            message (str, optional): what happened. Defaults to "".
-            more (dict): other fields of Outcome
-
-        Returns:
-            Outcome: outcome
-
-        """
-        text = "; ".join(notes + [message]).strip("; ")
-        return Outcome(result, [" ".join(script.log)], has_steps=False, message=text, **more)
-
-    signal.signal(signal.SIGALRM, _too_long)
-    signal.setitimer(signal.ITIMER_REAL, TIMEOUT)
     try:
-        if case.get("missing"):
-            machine = _load_file(case, script, notes)
-        else:
-            machine = _build(case["StateMachine"], script)
-        for start in range(case.get("starts", 1)):
-            if start:
-                script.log.append(RESTART)
-            printed = io.StringIO()
-            with contextlib.redirect_stdout(printed):
-                machine.start()
-    except Timeout:
-        return outcome("endless", "timeout")
-    except Stop:
-        return outcome("running" if case["expect"]["result"] == "running" else "endless")
-    except (SMIntegrityError, SMJSONIntegrityError) as error:
-        return outcome("refused", str(error))
+        with tempfile.TemporaryDirectory() as folder:
+            machinePath = writeFiles(folder, case, script)
+            try:
+                machine.loadJSON(machinePath, case.get("strict", False))
+            except CorState.SMError as error:
+                return Outcome("refused", message=str(error), code=int(error.code))
+        return drive(machine, case, script)
     except Exception as error:
-        return outcome("crash", "%s: %s" % (type(error).__name__, error))
+        return Outcome("crash", message=f"{type(error).__name__}: {error}")
     finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-
-    if "ERROR" in printed.getvalue():
-        return outcome("error", "prints ERROR and returns normally", reported=False)
-    return outcome("finished")
+        sys.path[:] = path
+        for name in set(sys.modules) - modules:
+            del sys.modules[name]
 
 
-def _too_long(signum, frame):
-    """Leave the engine when the timer rings.
+def writeFiles(folder, case, script):
+    """Write the machine of a case, and the Python file that holds its functions.
 
     Args:
-        signum (int): signal number
-        frame (frame): where the engine was
-
-    """
-    raise Timeout()
-
-
-def _build(data, script):
-    """Build a machine through the public API, which has no setter for the IDs.
-
-    Args:
-        data (dict): content of SM.StateMachine
-        script (Script): functions of the run
-
-    Returns:
-        StateMachine: machine
-
-    """
-    machine = StateMachine("conformance")
-    for s in data["State"].values():
-        state = State()
-        state._State__id = s["id"]
-        state.setEncapsulation(s["encapsulation"])
-        state.addAction(script.functions[s["action"]])
-        machine.addState(state)
-    for t in data["Transition"].values():
-        transition = Transition()
-        transition._Transition__id = t["id"]
-        transition.setInOutID(
-            inf if t["id_in"] == "inf" else t["id_in"],
-            -inf if t["id_out"] == "inf" else t["id_out"],
-        )
-        transition.addEvaluation(script.functions[t["evaluation"]])
-        machine.addTransition(transition)
-    return machine
-
-
-def _load_file(case, script, notes):
-    """Load a machine with loadJSON, from files in a temporary folder.
-
-    Args:
+        folder (str): folder to write in
         case (dict): case, as read from its file
         script (Script): functions of the run
-        notes (list): remarks on the run, completed
 
     Returns:
-        StateMachine: machine
+        str: path of the machine
+
+    Raises:
+        ValueError: when the text of the case does not name its files as expected
 
     """
-    hook = types.ModuleType("conformance_hook")
-    hook.functions = script.functions
-    sys.modules["conformance_hook"] = hook
-    path, modules = list(sys.path), set(sys.modules)
+    codePath = os.path.join(folder, "machine.py")
+    names = [name for name in script.functions if re.fullmatch("[A-Za-z_][A-Za-z0-9_]*", name)]
+    with open(codePath, "w") as file:
+        file.write(f"import {HOOK}\n")
+        for name in names:
+            file.write(f"\n\ndef {name}():\n    return {HOOK}.functions[{name!r}]()\n")
 
-    with tempfile.TemporaryDirectory() as folder:
-        code = os.path.join(folder, "conformance_functions.py")
-        lines = ["import conformance_hook\n\n"]
-        for name in script.functions:
-            lines.append("def %s():\n\treturn conformance_hook.functions['%s']()\n\n" % (name, name))
-        with open(code, "w") as file:
-            file.write("".join(lines))
+    content = json.dumps({"SM": {"path": codePath, "StateMachine": case["StateMachine"]}}).encode()
+    if "text" in case:
+        content = fileContent(case)
+        if content.count(C_PATH) != 1:
+            raise ValueError(f"the text of the case has not {C_PATH.decode()} once")
+        content = content.replace(C_PATH, b'"path": ' + json.dumps(codePath).encode())
 
-        machine_file = os.path.join(folder, "machine.json")
-        data = dict(case["StateMachine"], Variable={})
-        with open(machine_file, "w") as file:
-            json.dump({"SM": {"path": code, "StateMachine": data}}, file)
+    machinePath = os.path.join(folder, "machine.json")
+    with open(machinePath, "wb") as file:
+        file.write(content)
+    return machinePath
 
-        machine = StateMachine("conformance")
-        try:
-            machine.loadJSON(machine_file)
-        finally:
-            sys.path[:] = path
-            for name in set(sys.modules) - modules:
-                del sys.modules[name]
-            with open(code) as file:
-                if file.read() != "".join(lines):
-                    notes.append("loadJSON wrote into the code file (B20)")
-    return machine
+
+def drive(machine, case, script):
+    """Run a loaded machine step by step, as many times as the case asks.
+
+    Args:
+        machine (StateMachine): machine
+        case (dict): case, as read from its file
+        script (Script): functions of the run
+
+    Returns:
+        Outcome: what the machine did
+
+    """
+    trace, status = [], None
+    for start in range(case.get("starts", 1)):
+        if start:
+            machine.restart()
+            trace.append(RESTART)
+        for _ in range(case.get("steps", MAX_STEPS)):
+            script.log.clear()
+            status = machine.step()
+            if script.log:
+                trace.append(" ".join(script.log))
+            if status is not CorState.Status.RUNNING and "steps" not in case:
+                break
+
+    result = status.name.lower()
+    if result == "running" and "steps" not in case:
+        result = "endless"
+    error = machine.getError()
+    return Outcome(result, trace, blocked=error.stateId, message=error.message, code=int(error.code))

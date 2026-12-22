@@ -12,9 +12,14 @@ does; this document says **where** each part of it lives. The organization follo
 | `project/cs/` | The library: public headers in `include/corstate/`, one folder per group of modules in `src/`. |
 | `project/tests/<module>/test_<module>.c` | One Unity program per module. `usage/` runs the same scenarios from C and from C++, `step/` checks B18, `memory/` refuses memory, `machines/` checks B19 with threads, `generateStateMachine/` runs the command, `data/` holds machines and the functions they name, `support/` what several tests share. |
 | `project/tools/generateStateMachine/` | The command that creates missing functions (B20), see below. |
+| `python/` | The Python version. `python/ARCHITECTURE.md` describes it. |
 | `conformance/` | The cases shared with the Python version, and `targets/cs.py`, which runs them on this library. |
 | `scripts/check_conventions.py` | Checks the conventions below. Run it on every change. |
 | `docs/`, `cmake/`, `dependencies/` | Documents; package files and the check of exported symbols; Unity, for the tests only. |
+
+The C and the Python version are written separately, and both follow `docs/BEHAVIOR.md`. `conformance/` holds them together: the
+same cases run on both, `reference/` is a model of the rules that checks the cases themselves, and `differential.py` compares each version with
+this model on random machines.
 
 ---
 
@@ -25,7 +30,7 @@ Paths are relative to `project/cs/`. Rules are those of `docs/BEHAVIOR.md`.
 | Module | Files | Implements | Responsibility |
 |---|---|---|---|
 | public API | `include/corstate/corstate.h`, `types.h`, `error.h` | all | The only interface programs see. No source of its own: each function is implemented in the module it belongs to. |
-| content | `src/loader/content.{h,c}` | *File format* | The text of a file: reading it, UTF-8 and NUL, parsing under a lock, keys written twice, form of a function name. |
+| content | `src/loader/content.{h,c}` | *File format* | The text of a file: reading it, strict JSON in UTF-8, parsing under a lock, keys written twice, form of a function name. |
 | dataType | `src/container/dataType.{h,c}` | — | `List`, `Dict` and their nodes; comparison of values. |
 | genericList | `src/container/genericList.{h,c}` | B18 | Lists; moving a node between two lists without allocating. |
 | dictionary | `src/container/dictionary.{h,c}` | B4 | Dictionaries that keep the order of insertion, which is the file order. Keys are compared by their type. |
@@ -98,6 +103,19 @@ if (csLoadJSONFile(sm, "robot.json", false) != CS_ERR_OK || csStart(sm) != CS_ST
 
 csFreeStateMachine(&sm);
 ```
+
+---
+
+## Reading a file
+
+`findTextProblem` checks the whole grammar of RFC 8259 before cJSON sees the text, so what cJSON tolerates never matters, and its
+only failure left is a lack of memory. The message gives the first problem and its place, for example
+`robot.json is not strict JSON, line 3, column 13: a number that starts with a useless 0`. The column counts characters.
+
+- It calls no function inside itself: what is open is kept in an array of `MAX_NESTING` characters. cJSON calls itself for each
+  level, so this limit also bounds the stack that a file can use.
+- UTF-8 and NUL characters are checked first, in the whole file. The other problems are found in the order of the text.
+- Keys written twice are found afterwards, in the tree, as two keys can be written differently (`"a"` and `"\u0061"`).
 
 ---
 
@@ -232,13 +250,7 @@ in C++, are found.
 - **Deep nesting and large machines are slow.** The check compares each exit with the nesting, and a step searches the states one by
   one. Measured by an independent review: 4,000 states inside each other take 72 s to load; one jump through 1,000 levels takes
   1.7 s. 20,000 states, in a chain or side by side, take from 5 to 7 s to load. Machines of some hundred states are not concerned.
-- **A lack of memory inside cJSON is reported as `CS_ERR_INVALID_JSON`.** The parser returns the same thing for both, and the only
-  way to tell them apart is its allocation hooks, which are shared by all threads. Every other lack of memory is
-  `CS_ERR_NO_MEMORY`. In both cases the machine is empty and nothing is lost.
-- **Arrays and objects inside each other** are refused from 1,000 levels, as invalid JSON. This limit of cJSON
-  (`CJSON_NESTING_LIMIT`) bounds its recursion, the only one whose depth a file controls: 128 KB of stack are enough.
-- **cJSON accepts a little more than JSON**: a byte order mark, control characters inside a text, numbers such as `01`. It refuses
-  half of a surrogate pair (`\ud800`).
+- **Objects and lists nested more than 64 levels deep** are refused, the outermost object being the first level (rule 1.7).
 
 ---
 

@@ -1,0 +1,262 @@
+"""
+File: generate.py
+Created Date: Tuesday, December 22nd 2026, 9:04:11 pm
+Author: Zentetsu
+
+----
+
+Last Modified: Tue Dec 22 2026
+Modified By: Zentetsu
+
+----
+
+Project: CorState
+Copyright (c) 2026 Zentetsu
+
+----
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+----
+
+HISTORY:
+Date      	By	Comments
+----------	---	---------------------------------------------------------
+"""  # noqa
+
+"""The command that creates the functions that a machine names and that its Python file does not have (B20).
+
+    python3 -m CorState.generate robot.json            creates them
+    python3 -m CorState.generate --check robot.json    tells whether the machine will find its functions, and writes nothing
+
+It is the counterpart of the command generateStateMachine of the C version, with the same exit codes. It never runs the Python file.
+"""
+
+import argparse
+import keyword
+import math
+import os
+import sys
+from typing import List, Optional
+
+from . import __version__
+from .CorStateError import ErrorCode, SMError, SMJSONIntegrityError, SMRelativePathFile
+from .Integrity import checkDefinition
+from .Loader import MachineFile, readMachineFile
+from .Lookup import isFunctionName
+from .UserFile import Binding, UserFile
+
+EXIT_OK = 0
+EXIT_NOT_LOADABLE = 1
+EXIT_USAGE = 2
+EXIT_MACHINE = 3
+EXIT_CODE_FILE = 4
+REASONS = {Binding.MISSING: "missing", Binding.NOT_CALLABLE: "not callable"}
+
+DESCRIPTION = """\
+Creates the actions and the evaluations that a state machine names, and that the Python file of its key "path" does not
+have yet. What this file contains is never changed: the functions are added to it. An action does nothing, and an
+evaluation returns False.
+
+The path of the Python file starts from the current folder. A file that is not a .py is refused.
+"""
+
+EPILOG = """\
+--check prints a line for each function that would not be found when the machine is loaded: its name, a tab, and one of
+these reasons:
+  missing         it can be created by this command
+  not callable    the name is given to something else, such as a number
+The Python file is read but not run, so an exception that it raises when it is imported is not seen. A function that
+depends on a condition or on another module gives a warning only.
+
+Exit codes:
+  0  every function is there, or was created
+  1  the machine would not load: functions listed by --check, or left to you
+  2  wrong command line
+  3  the machine file cannot be read, or is refused
+  4  the Python file cannot be read, completed or written; it has not changed
+"""
+
+
+def main(arguments: Optional[List[str]] = None) -> int:
+    """Run what the command line asks for.
+
+    Args:
+        arguments (List[str], optional): arguments. Defaults to None: those of the program.
+
+    Returns:
+        int: exit code
+
+    """
+    parser = argparse.ArgumentParser(prog="python3 -m CorState.generate", description=DESCRIPTION, epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
+    parser.add_argument("file", metavar="file.json", help="machine")
+    parser.add_argument("--check", action="store_true", help="tell whether the functions will be found, and write nothing")
+    parser.add_argument("--allow-outside", action="store_true", dest="isOutsideAllowed", help="accept a path that leads out of the current folder")
+    parser.add_argument("--version", action="version", version=f"CorState {__version__}")
+    options = parser.parse_args(arguments)
+
+    try:
+        machine = readMachine(options.file, options.isOutsideAllowed)
+    except SMError as error:
+        print(error, file=sys.stderr)
+        return EXIT_MACHINE
+
+    try:
+        userFile = UserFile(machine.path)
+        return check(machine, userFile) if options.check else create(machine, userFile)
+    except SMError as error:
+        print(error, file=sys.stderr)
+        return EXIT_CODE_FILE
+
+
+def readMachine(path: str, isOutsideAllowed: bool) -> MachineFile:
+    """Read a machine as loadJSON does, with the same refusals, and refuse what cannot be written.
+
+    Args:
+        path (str): path to the JSON file
+        isOutsideAllowed (bool): whether its Python file can be out of the current folder
+
+    Returns:
+        MachineFile: what the file says
+
+    Raises:
+        SMError: when the machine is refused
+
+    """
+    machine = readMachineFile(path)
+    checkDefinition(machine.definition, False)
+
+    for name in machine.getActionNames() + machine.getEvaluationNames():
+        if keyword.iskeyword(name):
+            raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f"{name} is a word of the Python language: it cannot be the name of a function")
+
+    folder = os.path.realpath(os.curdir)
+    if not isOutsideAllowed and not os.path.realpath(machine.path).startswith(os.path.join(folder, "")):
+        raise SMRelativePathFile(ErrorCode.INVALID_FORMAT, f"{machine.path}, the `path` of the machine, is out of the current folder: add --allow-outside if you trust this machine")
+
+    return machine
+
+
+def check(machine: MachineFile, userFile: UserFile) -> int:
+    """Print the functions that would not be found when the machine is loaded.
+
+    Args:
+        machine (MachineFile): machine
+        userFile (UserFile): its Python file
+
+    Returns:
+        int: exit code
+
+    """
+    code = EXIT_OK
+    for name in machine.getActionNames() + machine.getEvaluationNames():
+        binding = userFile.getBinding(name)
+        if binding in REASONS:
+            print(f"{name}\t{REASONS[binding]}")
+            code = EXIT_NOT_LOADABLE
+        elif binding is Binding.UNCERTAIN:
+            warnUncertain(machine, name)
+    return code
+
+
+def create(machine: MachineFile, userFile: UserFile) -> int:
+    """Create the missing functions and variables, and name the functions that are left to the user.
+
+    Args:
+        machine (MachineFile): machine
+        userFile (UserFile): its Python file
+
+    Returns:
+        int: exit code
+
+    """
+    code = EXIT_OK
+    for name in machine.getActionNames() + machine.getEvaluationNames():
+        binding = userFile.getBinding(name)
+        if binding is Binding.NOT_CALLABLE:
+            print(f"{name} is not callable in {machine.path}: this is left to you", file=sys.stderr)
+            code = EXIT_NOT_LOADABLE
+        elif binding is Binding.UNCERTAIN:
+            warnUncertain(machine, name)
+
+    variables = listVariables(machine, userFile)
+    actions = [name for name in machine.getActionNames() if userFile.getBinding(name) is Binding.MISSING]
+    evaluations = [name for name in machine.getEvaluationNames() if userFile.getBinding(name) is Binding.MISSING]
+    if not variables and not actions and not evaluations:
+        print("nothing to create")
+        return code
+
+    blocks = ["".join(f"{name} = {ascii(machine.variables[name])}\n" for name in variables)] if variables else []
+    blocks += [f"def {name}():\n    pass\n" for name in actions]
+    blocks += [f"def {name}():\n    return False\n" for name in evaluations]
+    userFile.add("\n\n".join(blocks))
+    print(f"{'created' if userFile.isNew() else 'completed'} {machine.path}: {', '.join(variables + actions + evaluations)}")
+    return code
+
+
+def warnUncertain(machine: MachineFile, name: str) -> None:
+    """Tell that the command cannot know whether a function will be found.
+
+    Args:
+        machine (MachineFile): machine
+        name (str): name of the function
+
+    """
+    print(f"warning: {name} depends on a condition, on another module or on a call in {machine.path}: it is taken to be there", file=sys.stderr)
+
+
+def listVariables(machine: MachineFile, userFile: UserFile) -> List[str]:
+    """List the variables of the machine to create, and tell those that cannot be.
+
+    Args:
+        machine (MachineFile): machine
+        userFile (UserFile): its Python file
+
+    Returns:
+        List[str]: names of those that the file does not have
+
+    """
+    functions = machine.getActionNames() + machine.getEvaluationNames()
+    names = []
+    for name, value in machine.variables.items():
+        if not isFunctionName(name) or keyword.iskeyword(name):
+            print(f'the variable "{name}" is left to you: this is not a name for a variable', file=sys.stderr)
+        elif name in functions:
+            print(f"the variable {name} is left to you: a function of the machine has the same name", file=sys.stderr)
+        elif not isWritable(value):
+            print(f"the variable {name} is left to you: it holds a number too large for Python", file=sys.stderr)
+        elif userFile.getBinding(name) is Binding.MISSING:
+            names.append(name)
+    return names
+
+
+def isWritable(value: object) -> bool:
+    """Check whether a value of JSON can be written in Python. Only the numbers that became infinite cannot.
+
+    Args:
+        value (object): value
+
+    Returns:
+        bool: whether it holds no infinite number
+
+    """
+    if isinstance(value, dict):
+        return all(isWritable(item) for item in value.values())
+    if isinstance(value, list):
+        return all(isWritable(item) for item in value)
+    return not isinstance(value, float) or math.isfinite(value)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,5 +1,5 @@
 # CorState
-Lightweight and versatile State Machine library, for programs in C and in C++
+Lightweight and versatile State Machine library, for programs in C, in C++ and in Python
 
 ### Features
 * State Machine implementation
@@ -14,7 +14,8 @@ Lightweight and versatile State Machine library, for programs in C and in C++
 
 ### Status
 Version 2 of the C library is a rewrite, with a new API. See [docs/BEHAVIOR.md](docs/BEHAVIOR.md) for what a machine does and
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is organized.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is organized. Version 2 of the Python package follows the same rules, see
+[Python](#python).
 
 ### Building process
 
@@ -251,6 +252,90 @@ The command creates the missing ones only. The others are your code: it names th
 Nothing else changes, except `#include <corstate/corstate.h>`, added when it is missing. Converting again does nothing, and a
 function that does not exist is not created. When a macro cannot say what a line says (`static`, an attribute, another type than
 `void` or `int`, a comment inside the declaration...), the message gives the file and the line, and neither file is changed.
+
+### Python
+The package is in [python/](python), for Python 3.9 and later, without any dependency. It runs the same machines as the C library, and passes
+the same tests. [python/ARCHITECTURE.md](python/ARCHITECTURE.md) tells how it is organized, and where it differs from C.
+```console
+> pip install ./python
+```
+
+#### Load a machine from a file, in Python
+```python
+from CorState import StateMachine, Status
+
+machine = StateMachine("robot")
+machine.loadJSON("robot.json")
+
+while machine.step() is Status.RUNNING:
+    pass
+
+print(machine.getError().message or "finished")
+```
+The key `path` of the machine names the Python file that holds the functions, from the current folder: `"path": "robot.py"`.
+```python
+def move():
+    print("move")
+
+
+def always():
+    return True
+```
+This file is imported once: your program gets the same functions and the same variables with `import robot`. A name that is missing,
+or that cannot be called, is a refusal, and the message lists them all. Loading never writes anything.
+
+- `machine.start()` makes all the steps in one call, and raises `SMBlockedError` when no transition is possible.
+- `machine.step()` makes one step, and returns `Status.RUNNING`, `Status.FINISHED` or `Status.ERROR`. `machine.getError()` gives the `code`,
+  the `stateId` and the `message`.
+- `machine.stop()` ends the machine from another thread, from a signal handler or from an action, as `csStop` does.
+- `machine.setReportHandler(handler)` calls `handler(machine, event)` for each transition, state entered, inner machine finished, end and error.
+- `machine.loadJSON(path, strict=True)` wants exactly one final transition.
+- An exception raised by one of your functions reaches the caller of `step()` or `start()`. The machine is then in error, and can be started again.
+- An action, an evaluation or the handler can run another machine, but not its own: this raises `SMNestedCallError`.
+
+Every exception of the package is a `CorState.SMError`, with the same three values as `getError()`. The codes are those of C.
+
+#### Build a machine by hand, in Python
+```python
+from CorState import FINAL, INITIAL, State, StateMachine, Transition
+
+state = State(1)
+state.setName("move")
+state.addAction(lambda: print("move"))
+
+first = Transition(0)
+first.setInOutID(INITIAL, 1)
+first.addEvaluation(lambda: True)
+
+last = Transition(1)
+last.setInOutID(1, FINAL)
+last.addEvaluation(lambda: True)
+
+machine = StateMachine("robot")
+machine.addState(state)
+machine.addTransition(first)
+machine.addTransition(last)
+machine.start()
+```
+
+#### Create the missing functions, in Python
+```console
+> python3 -m CorState.generate robot.json          # creates them
+> python3 -m CorState.generate --check robot.json  # tells whether the machine will find its functions, and writes nothing
+```
+It is the counterpart of [`generateStateMachine`](#create-the-missing-functions), with the same exit codes and the same option
+`--allow-outside`. The functions are added at the end of the file, or before `if __name__ == "__main__":`; the rest of the file does not
+change. An action does nothing, and an evaluation returns `False`, so the machine stops there with an error instead of running on. The variables of
+the machine that the file does not have are created with their JSON value.
+
+`--check` prints one line for each function that would not be found: its name, a tab, and `missing`, or `not callable` when the
+name is given to something else. The Python file is read but not run, so an exception that it raises when it is imported is not seen.
+
+#### From version 0.1
+- A machine that is blocked raises an exception in `start()`, instead of printing `ERROR`.
+- `loadJSON` no longer creates the missing functions: use the command above.
+- Leaving a state before its inner machine has finished needs `"interrupt": true` on the transition, or `setInterrupt(True)`.
+- `removeState(state_id)` and `removeTransition(transition_id)` take `stateId` and `transitionId`.
 
 ### More
 [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](http://www.gnu.org/licenses/gpl-3.0)

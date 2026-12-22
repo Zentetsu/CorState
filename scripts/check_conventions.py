@@ -35,12 +35,14 @@ HISTORY:
 Date      	By	Comments
 ----------	---	---------------------------------------------------------
 """  # noqa
+
 """Check the conventions of docs/ARCHITECTURE.md on every source file.
 
     python3 scripts/check_conventions.py
 
-Prints one line per problem, `file:line: message`, and exits with 1 if there is any. Needs git, clang-format and
-clang-tidy; writes nothing in the repository. Third-party code (a folder named `vendor`) is not checked.
+Prints one line per problem, `file:line: message`, and exits with 1 if there is any. Needs git, clang-format, clang-tidy and ruff:
+one that is not installed is a problem too, as the check is not complete. Writes nothing in the repository. Third-party code (a folder
+named `vendor`) is not checked.
 
 It cannot detect:
 - a comment that is wrong but well formed, or a Last Modified date that was not updated;
@@ -50,7 +52,10 @@ It cannot detect:
 - names in code that only another platform or another #if branch compiles;
 - some names in the files that include unity.h, which the repository does not hold: an empty header takes its place, and
   what clang cannot understand without it is not checked;
-- CMake and shell files beyond their header.
+- CMake, TOML and shell files beyond their header;
+- in Python, a type or a sentence of a docstring that is wrong, an exception that comes from another function and is not in Raises,
+  a public attribute that should be private, a module that imports one of a layer above it, or a text of several lines that is used
+  as a comment.
 """
 
 import ast
@@ -66,8 +71,13 @@ import tokenize
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 C_FILES = (".c", ".h", ".cpp", ".hpp")
 HEADERS = (".h", ".hpp")
-HASH_FILES = (".cmake", ".cmake.in", ".sh", "CMakeLists.txt")
+HASH_FILES = (".cmake", ".cmake.in", ".sh", ".toml", "CMakeLists.txt")
 MISSING_HEADERS = ("unity.h",)
+RUFF_SETTINGS = "python/pyproject.toml"
+
+PYTHON_NAME = re.compile(r"_{0,2}[a-z][A-Za-z0-9]*|_|__[a-z]+__")
+PYTHON_CONSTANT = re.compile(r"[A-Z][A-Z0-9_]*")
+PYTHON_CLASS = re.compile(r"_?[A-Z][A-Za-z0-9]*")
 CLANG_FLAGS = [
     "-D_POSIX_C_SOURCE=200809L",
     '-DCS_TEST_DATA_DIR=""',
@@ -138,7 +148,7 @@ C_TOKEN = re.compile(
 # ----------------------------------------------------------------------- header
 
 
-def check_header(path, text):
+def checkHeader(path, text):
     """Check that a file starts with the psioniq header.
 
     Args:
@@ -167,11 +177,11 @@ def check_header(path, text):
         number += 1
     for wanted in expected:
         line = lines[number] if number < len(lines) else ""
-        is_pattern = wanted.startswith("^")
-        wanted = wanted[1:] if is_pattern else wanted
+        isPattern = wanted.startswith("^")
+        wanted = wanted[1:] if isPattern else wanted
         separator = " " if prefix and wanted else ""
         start = prefix + separator
-        matches = re.fullmatch(wanted, line[len(start):]) if is_pattern else line == start + wanted
+        matches = re.fullmatch(wanted, line[len(start) :]) if isPattern else line == start + wanted
         if not line.startswith(start) or not matches:
             return [(number + 1, "psioniq header: expected `%s`" % (start + wanted))]
         number += 1
@@ -191,27 +201,27 @@ def check_header(path, text):
 class Declaration:
     """A function found at the top level of a C file."""
 
-    def __init__(self, tokens, name_index, comment, is_definition):
+    def __init__(self, tokens, nameIndex, comment, isDefinition):
         """Class constructor.
 
         Args:
             tokens (list): tokens of the declaration, up to its last parenthesis
-            name_index (int): index of the name of the function
+            nameIndex (int): index of the name of the function
             comment (tuple): comment just above, as (text, line), or None
-            is_definition (bool): whether a body follows
+            isDefinition (bool): whether a body follows
 
         """
-        self.name, self.line = tokens[name_index]
+        self.name, self.line = tokens[nameIndex]
         self.comment = comment
-        self.is_definition = is_definition
-        before = [text for text, _ in tokens[:name_index]]
-        self.is_static = "static" in before
+        self.isDefinition = isDefinition
+        before = [text for text, _ in tokens[:nameIndex]]
+        self.isStatic = "static" in before
         ignored = ("static", "inline", "extern", "_Noreturn", '"C"')
-        self.returns_void = [t for t in before if t not in ignored and not re.fullmatch(r"[A-Z][A-Z0-9_]+", t)] == ["void"]
-        self.parameters = parameter_names(tokens[name_index + 2 : closing_index(tokens, name_index + 1)])
+        self.returnsVoid = [t for t in before if t not in ignored and not re.fullmatch(r"[A-Z][A-Z0-9_]+", t)] == ["void"]
+        self.parameters = parameterNames(tokens[nameIndex + 2 : closingIndex(tokens, nameIndex + 1)])
 
 
-def closing_index(tokens, index):
+def closingIndex(tokens, index):
     """Find the end of a group.
 
     Args:
@@ -231,7 +241,7 @@ def closing_index(tokens, index):
     return len(tokens)
 
 
-def parameter_names(tokens):
+def parameterNames(tokens):
     """List the names of the parameters of a function.
 
     Args:
@@ -267,7 +277,7 @@ def parameter_names(tokens):
     return names
 
 
-def read_c(text):
+def readC(text):
     """Cut a C file into tokens, without its preprocessor lines.
 
     Args:
@@ -278,25 +288,25 @@ def read_c(text):
 
     """
     tokens, comments = [], []
-    line, in_directive, line_is_empty = 1, False, True
+    line, inDirective, lineIsEmpty = 1, False, True
     for match in C_TOKEN.finditer(text):
         kind, value = match.lastgroup, match.group()
         if kind == "newline":
             if not value.startswith("\\"):
-                in_directive, line_is_empty = False, True
+                inDirective, lineIsEmpty = False, True
         elif kind == "comment":
             comments.append((len(tokens), value, line))
         else:
-            if value == "#" and line_is_empty:
-                in_directive = True
-            line_is_empty = False
-            if not in_directive:
+            if value == "#" and lineIsEmpty:
+                inDirective = True
+            lineIsEmpty = False
+            if not inDirective:
                 tokens.append((value, line))
         line += value.count("\n")
     return tokens, comments
 
 
-def expand_macros(tokens):
+def expandMacros(tokens):
     """Write the functions of CS_ACTION and CS_EVALUATION as any function, with as many tokens.
 
     Args:
@@ -315,7 +325,7 @@ def expand_macros(tokens):
     return expanded
 
 
-def find_name(tokens):
+def findName(tokens):
     """Find the name of the function that a top level declaration declares.
 
     Args:
@@ -331,13 +341,13 @@ def find_name(tokens):
         if text == "=":
             return None
         if text == "(":
-            is_name = i > 1 and re.match(r"[A-Za-z_]", tokens[i - 1][0]) and tokens[i - 1][0] != "__attribute__"
-            is_pointer = i + 1 < len(tokens) and tokens[i + 1][0] == "*"
-            return i - 1 if is_name and not is_pointer else None
+            isName = i > 1 and re.match(r"[A-Za-z_]", tokens[i - 1][0]) and tokens[i - 1][0] != "__attribute__"
+            isPointer = i + 1 < len(tokens) and tokens[i + 1][0] == "*"
+            return i - 1 if isName and not isPointer else None
     return None
 
 
-def parse_c(text):
+def parseC(text):
     """Find the functions of a C file, and the comments inside their bodies.
 
     Args:
@@ -347,8 +357,8 @@ def parse_c(text):
         tuple: list of Declaration, and list of problems as (line, message)
 
     """
-    tokens, comments = read_c(text)
-    tokens = expand_macros(tokens)
+    tokens, comments = readC(text)
+    tokens = expandMacros(tokens)
     above = {index: (value, line) for index, value, line in comments}
     functions, problems = [], []
     i, start, current = 0, 0, []
@@ -361,23 +371,23 @@ def parse_c(text):
             i += 1
             start = i
         elif value == "(" and len(current) == 1:
-            i = closing_index(tokens, i) + 1
+            i = closingIndex(tokens, i) + 1
             start, current = i, []
         elif value == "(":
-            end = closing_index(tokens, i)
+            end = closingIndex(tokens, i)
             current += tokens[i : end + 1]
             i = end + 1
         elif value == ";":
-            name = find_name(current)
+            name = findName(current)
             if name is not None:
                 functions.append(Declaration(current, name, above.get(start), False))
             i += 1
             start, current = i, []
         elif value == "{":
-            end = closing_index(tokens, i)
+            end = closingIndex(tokens, i)
             if end == len(tokens):
                 problems.append((tokens[i][1], "this brace is never closed: the file cannot be checked"))
-            name = find_name(current)
+            name = findName(current)
             if name is not None:
                 functions.append(Declaration(current, name, above.get(start), True))
                 problems += [(line, "comment inside a function body") for index, _, line in comments if i < index <= end]
@@ -389,7 +399,7 @@ def parse_c(text):
     return functions, problems
 
 
-def check_doc(function):
+def checkDoc(function):
     """Check the doc comment of a C function.
 
     Args:
@@ -419,7 +429,7 @@ def check_doc(function):
     problems = []
     if not description or not description[-1].endswith("."):
         problems.append((first, "%s: the doc comment must start with a sentence" % function.name))
-    wanted = ["@param %s" % name for name in function.parameters] + ([] if function.returns_void else ["@return"])
+    wanted = ["@param %s" % name for name in function.parameters] + ([] if function.returnsVoid else ["@return"])
     found = [" ".join(tag.split()[:2]) if tag.startswith("@param") else tag.split()[0] for tag in tags]
     if found != wanted:
         problems.append((first, "%s: the doc comment has [%s] instead of [%s]" % (function.name, ", ".join(found), ", ".join(wanted))))
@@ -429,7 +439,7 @@ def check_doc(function):
     return problems
 
 
-def check_c(texts):
+def checkC(texts):
     """Check the comments of all the C files. A function that a header declares is documented there.
 
     Args:
@@ -439,26 +449,26 @@ def check_c(texts):
         list: problems, as (path, line, message)
 
     """
-    parsed = {path: parse_c(text) for path, text in texts.items()}
+    parsed = {path: parseC(text) for path, text in texts.items()}
     declared = {f.name for path, (functions, _) in parsed.items() if path.endswith(HEADERS) for f in functions}
     problems = []
     for path, (functions, found) in parsed.items():
         problems += [(path, line, message) for line, message in found]
         for function in functions:
-            in_header = path.endswith(HEADERS)
-            if not in_header and not function.is_definition:
+            inHeader = path.endswith(HEADERS)
+            if not inHeader and not function.isDefinition:
                 continue
-            documented_elsewhere = not in_header and not function.is_static and function.name in declared
-            has_doc = function.comment is not None and function.comment[0].startswith("/**")
-            if has_doc or not documented_elsewhere:
-                problems += [(path, line, message) for line, message in check_doc(function)]
+            documentedElsewhere = not inHeader and not function.isStatic and function.name in declared
+            hasDoc = function.comment is not None and function.comment[0].startswith("/**")
+            if hasDoc or not documentedElsewhere:
+                problems += [(path, line, message) for line, message in checkDoc(function)]
     return problems
 
 
 # ----------------------------------------------------------------------- Python
 
 
-def own_nodes(function):
+def ownNodes(function):
     """List the nodes of a function, without those of the functions inside it.
 
     Args:
@@ -477,8 +487,79 @@ def own_nodes(function):
     return nodes
 
 
-def check_python(text):
-    """Check the docstrings and the comments of the functions of a Python file.
+def checkSummary(node):
+    """Check that a function or a class has a docstring, that starts with a sentence.
+
+    Args:
+        node (Union[ast.FunctionDef, ast.ClassDef]): function or class
+
+    Returns:
+        list: problems, as (line, message)
+
+    """
+    docstring = ast.get_docstring(node)
+    if not docstring:
+        return [(node.lineno, "%s has no docstring" % node.name)]
+    if not docstring.split("\n\n")[0].endswith((".", ":")):
+        return [(node.lineno, "%s: the docstring must start with a sentence" % node.name)]
+    return []
+
+
+def checkPythonNames(tree):
+    """Check the names that a Python file chooses: camelBack, CamelCase for a class, and UPPER_CASE for a constant.
+
+    A name given in a module or in a class can be in either of the two forms: a constant, or a variable and a field.
+
+    Args:
+        tree (ast.Module): content of the file
+
+    Returns:
+        list: problems, as (line, message)
+
+    """
+    outside = [node for scope in ast.walk(tree) if isinstance(scope, (ast.Module, ast.ClassDef)) for node in ownNodes(scope)]
+    problems = []
+    for node in ast.walk(tree):
+        names, pattern = [], PYTHON_NAME
+        if isinstance(node, ast.ClassDef):
+            names, pattern = [node.name], PYTHON_CLASS
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            names = [node.name]
+        elif isinstance(node, ast.arg):
+            names = [node.arg]
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            names = [node.name]
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            isConstant = PYTHON_CONSTANT.fullmatch(node.id) and any(node is other for other in outside)
+            names = [] if isConstant else [node.id]
+        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Store) and isinstance(node.value, ast.Name) and node.value.id == "self":
+            names = [node.attr]
+        problems += [(node.lineno, "%s: invalid case style for a name" % name) for name in names if not pattern.fullmatch(name)]
+    return problems
+
+
+def checkRaises(tree):
+    """Check that a function that raises an exception itself has a section Raises.
+
+    Args:
+        tree (ast.Module): content of the file
+
+    Returns:
+        list: problems, as (line, message)
+
+    """
+    problems = []
+    for function in ast.walk(tree):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        raises = any(isinstance(node, ast.Raise) and node.exc is not None for node in ownNodes(function))
+        if raises and not re.search(r"^Raises:\n    \S", ast.get_docstring(function) or "", re.MULTILINE):
+            problems.append((function.lineno, "%s: Raises is missing" % function.name))
+    return problems
+
+
+def checkPython(text):
+    """Check the docstrings of a Python file, and the comments of its functions.
 
     Args:
         text (str): content of the file
@@ -489,12 +570,13 @@ def check_python(text):
     """
     problems, inside = [], set()
     tree = ast.parse(text)
+    problems += [problem for node in ast.walk(tree) if isinstance(node, ast.ClassDef) for problem in checkSummary(node)]
     functions = [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
     for function in functions:
         inside.update(range(function.lineno, function.end_lineno + 1))
+        problems += checkSummary(function)
         docstring = ast.get_docstring(function)
         if not docstring:
-            problems.append((function.lineno, "%s has no docstring" % function.name))
             continue
 
         arguments = function.args
@@ -509,7 +591,7 @@ def check_python(text):
             message = "%s: Args has [%s] instead of [%s]" % (function.name, ", ".join(documented), ", ".join(names))
             problems.append((function.lineno, message))
 
-        nodes = own_nodes(function)
+        nodes = ownNodes(function)
         gives = any(isinstance(node, (ast.Yield, ast.YieldFrom)) for node in nodes)
         gives = gives or any(isinstance(node, ast.Return) and node.value is not None for node in nodes)
         if gives != bool(re.search(r"^(Returns|Yields):\n    \S", docstring, re.MULTILINE)):
@@ -525,7 +607,7 @@ def check_python(text):
 # ----------------------------------------------------------------- clang tools
 
 
-def run_format(paths):
+def runFormat(paths):
     """Check that clang-format changes nothing.
 
     Args:
@@ -543,40 +625,64 @@ def run_format(paths):
     return [(path, int(line), "clang-format would change this") for path, line in found]
 
 
-def run_tidy(path, text, stand_ins):
+def runTidy(path, text, standIns):
     """Look for the names that clang-tidy refuses in a file and in the headers it includes.
 
     Args:
         path (str): path of the C file
         text (str): content of the file
-        stand_ins (str): folder of the empty headers that take the place of the missing ones
+        standIns (str): folder of the empty headers that take the place of the missing ones
 
     Returns:
         list: problems, as (path, line, message)
 
     """
     language = ["-xc++", "-std=c++17"] if path.endswith((".cpp", ".hpp")) else ["-xc", "-std=c11"]
-    command = ["clang-tidy", "--quiet", path, "--"] + language + CLANG_FLAGS + ["-I" + stand_ins]
+    command = ["clang-tidy", "--quiet", path, "--"] + language + CLANG_FLAGS + ["-I" + standIns]
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
-    is_partial = any(re.search(r'#include ["<]%s[">]' % re.escape(name), text) for name in MISSING_HEADERS)
+    isPartial = any(re.search(r'#include ["<]%s[">]' % re.escape(name), text) for name in MISSING_HEADERS)
 
     problems = []
     for where, line, message, check in re.findall(r"^(.+?):(\d+):\d+: \w+: (.*) \[([\w.,-]+)\]$", result.stdout, re.MULTILINE):
         where = os.path.relpath(os.path.join(ROOT, where), ROOT)
         if "readability-identifier-naming" in check:
-            if not is_vendored(where) and not SYMBOL_NAMING.fullmatch(message):
+            if not isVendored(where) and not SYMBOL_NAMING.fullmatch(message):
                 problems.append((where, int(line), message))
-        elif not is_partial:
+        elif not isPartial:
             problems.append((where, int(line), "clang-tidy cannot read the file: " + message))
-    if result.returncode and not problems and not is_partial:
+    if result.returncode and not problems and not isPartial:
         problems.append((path, 0, "clang-tidy failed: " + result.stderr.strip()))
+    return problems
+
+
+# ------------------------------------------------------------------------ ruff
+
+
+def runRuff(paths):
+    """Check that ruff would change nothing, and finds nothing, with the settings of the Python package.
+
+    Args:
+        paths (list): paths of the Python files
+
+    Returns:
+        list: problems, as (path, line, message)
+
+    """
+    settings = ["--no-cache", "--config", RUFF_SETTINGS]
+    problems = []
+    for command, pattern in ((["format", "--diff"], r"^--- (.+?)()$()"), (["check", "--output-format", "concise"], r"^(.+?):(\d+):\d+: (.+)$")):
+        result = subprocess.run(["ruff"] + command + settings + paths, cwd=ROOT, capture_output=True, text=True)
+        found = re.findall(pattern, result.stdout, re.MULTILINE)
+        problems += [(path, int(line or 0), "ruff: " + (message or "ruff format would change this file")) for path, line, message in found]
+        if result.returncode and not found:
+            problems.append(("ruff", 0, "failed: " + result.stderr.strip()))
     return problems
 
 
 # ------------------------------------------------------------------------ main
 
 
-def is_vendored(path):
+def isVendored(path):
     """Tell whether a file is third-party code.
 
     Args:
@@ -589,7 +695,7 @@ def is_vendored(path):
     return "vendor" in path.split(os.sep)
 
 
-def source_files():
+def sourceFiles():
     """Read the source files of the repository, tracked or not, except the ignored ones.
 
     Returns:
@@ -600,8 +706,8 @@ def source_files():
     listed = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, check=True).stdout
     texts = {}
     for path in sorted(set(listed.split("\0"))):
-        is_source = path.endswith(C_FILES + HASH_FILES + (".py",))
-        if is_source and not is_vendored(path) and os.path.exists(os.path.join(ROOT, path)):
+        isSource = path.endswith(C_FILES + HASH_FILES + (".py",))
+        if isSource and not isVendored(path) and os.path.exists(os.path.join(ROOT, path)):
             with open(os.path.join(ROOT, path), encoding="utf-8") as file:
                 texts[path] = file.read()
     return texts
@@ -614,23 +720,28 @@ def main():
         int: 1 if there is a problem, 0 otherwise
 
     """
-    texts = source_files()
-    c_texts = {path: text for path, text in texts.items() if path.endswith(C_FILES)}
-    problems = [(path, line, message) for path, text in texts.items() for line, message in check_header(path, text)]
-    problems += check_c(c_texts)
+    texts = sourceFiles()
+    cTexts = {path: text for path, text in texts.items() if path.endswith(C_FILES)}
+    problems = [(path, line, message) for path, text in texts.items() for line, message in checkHeader(path, text)]
+    problems += checkC(cTexts)
     for path, text in texts.items():
         if path.endswith(".py"):
-            problems += [(path, line, message) for line, message in check_python(text)]
+            tree = ast.parse(text)
+            problems += [(path, line, message) for line, message in checkPython(text) + checkPythonNames(tree) + checkRaises(tree)]
 
     try:
-        problems += run_format(list(c_texts))
+        problems += runFormat(list(cTexts))
         with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor() as pool:
             for name in MISSING_HEADERS:
                 open(os.path.join(folder, name), "w").close()
-            for found in pool.map(lambda item: run_tidy(item[0], item[1], folder), c_texts.items()):
+            for found in pool.map(lambda item: runTidy(item[0], item[1], folder), cTexts.items()):
                 problems += found
     except FileNotFoundError as error:
         problems.append((error.filename, 0, "not installed: the check is not complete"))
+    try:
+        problems += runRuff([path for path in texts if path.endswith(".py")])
+    except FileNotFoundError as error:
+        problems.append((error.filename, 0, "not installed: the check of Python is not complete (pip install ruff)"))
 
     for path, line, message in sorted(set(problems)):
         print("%s:%d: %s" % (path, line, message))

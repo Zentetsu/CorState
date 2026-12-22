@@ -211,6 +211,7 @@ static void testLoadWithoutMemory(void) {
         allowedCount = allowed;
         error = csLoadJSONFile(sm, CS_TEST_DATA_DIR "/everything.json", false);
         TEST_ASSERT_EQUAL_HEX(error, csGetError(sm)->m_code);
+        TEST_ASSERT_TRUE(error == CS_ERR_OK || error == CS_ERR_NO_MEMORY);
     }
 
     TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, error);

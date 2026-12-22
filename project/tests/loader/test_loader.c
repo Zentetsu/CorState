@@ -36,6 +36,7 @@
 
 #include <locale.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -205,7 +206,7 @@ static void testInvalidFormat(void) {
  * IDs and ends that are not whole numbers in the limits are refused, and never rounded (B14).
  */
 static void testInvalidNumbers(void) {
-    const char* ids[] = {"1.5", "-1", "2147483647", "1e300", "\"1\"", "null", "true"};
+    const char* ids[] = {"1.5", "-1", "2147483647", "1e300", "1e999", "-1e999", "100000000000000000000000000000000000000000", "\"1\"", "null", "true"};
     char text[1024];
 
     for (size_t i = 0; i < sizeof(ids) / sizeof(ids[0]); i++) {
@@ -277,6 +278,103 @@ static void testFileRules(void) {
 }
 
 /**
+ * The message tells the first problem of a text that is not strict JSON, with its line and its column in characters.
+ */
+static void testStrictJSON(void) {
+    const char* const texts[][2] = {
+        {"\xEF\xBB\xBF{}", "line 1, column 1: a byte order mark"},
+        {"{\n \"é\": \"é\t\"}", "line 2, column 9: a control character"},
+        {"[1,\r\n 01]", "line 2, column 2: a number that starts with a useless 0"},
+        {"[-00]", "column 2: a number that starts with a useless 0"},
+        {"[+1]", "column 2: a number that starts with +"},
+        {"[-+1]", "column 2: a number that starts with +"},
+        {"[.5]", "column 2: a number without a digit before its point"},
+        {"[1.]", "column 2: a number without a digit after its point"},
+        {"[1.e3]", "column 2: a number without a digit after its point"},
+        {"[1e+]", "column 2: a number without a digit after its e"},
+        {"[-]", "column 2: - without a number"},
+        {"[0x10]", "column 3: a comma or ] is expected"},
+        {"[1.5.2]", "column 5: a comma or ] is expected"},
+        {"[NaN]", "column 2: NaN or Infinity"},
+        {"[Infinity]", "column 2: NaN or Infinity"},
+        {"[-Infinity]", "column 2: NaN or Infinity"},
+        {"[\"\\ud800\"]", "column 3: half of a surrogate pair"},
+        {"[\"\\udc00\\ud800\"]", "column 3: half of a surrogate pair"},
+        {"[\"\\ud800\\ud800\"]", "column 3: half of a surrogate pair"},
+        {"[\"\\ud800\\n\"]", "column 3: half of a surrogate pair"},
+        {"[\"\\u12g4\"]", "column 3: \\u without four hexadecimal digits"},
+        {"[\"\\u12", "column 3: \\u without four hexadecimal digits"},
+        {"[\"\\x41\"]", "column 3: a backslash that escapes nothing"},
+        {"[\"\\", "column 3: a backslash that escapes nothing"},
+        {"[\"a", "column 4: a text without its last quote"},
+        {"{} }", "column 4: something after the end"},
+        {"{}//", "column 3: something after the end"},
+        {"[1 /* one */]", "column 4: a comma or ] is expected"},
+        {"[// one\n1]", "column 2: a value is expected"},
+        {"[1, ]", "column 3: a comma before a closing bracket"},
+        {"{\"a\": 1,}", "column 8: a comma before a closing bracket"},
+        {"[,1]", "column 2: a value is expected"},
+        {"[1}", "column 3: a comma or ] is expected"},
+        {"{\"a\": 1]", "column 8: a comma or } is expected"},
+        {"{a: 1}", "column 2: a key between quotes is expected"},
+        {"{\"a\" 1}", "column 6: a colon is expected"},
+        {"{\"a\":}", "column 6: a value is expected"},
+        {"[True]", "column 2: a value is expected"},
+        {"[truefalse]", "column 6: a comma or ] is expected"},
+        {"[1]\f", "column 4: something after the end"},
+        {" \n", "line 2, column 1: a value is expected"},
+    };
+
+    for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
+        assertRefused(CS_ERR_INVALID_JSON, texts[i][1], texts[i][0]);
+    }
+}
+
+/**
+ * What strict JSON accepts is read: the refusal comes later, as none of these texts is a machine.
+ */
+static void testValidJSON(void) {
+    const char* const texts[] = {"0",
+                                 "-0",
+                                 " [ ] ",
+                                 "{ }",
+                                 "\"\"",
+                                 "[0.5, -0.50, 1e3, 1E+3, 1e-03, 10, 0e0]",
+                                 "\t\r\n[true, false, null]\n\r\t ",
+                                 "[\"\\\"\\\\\\/\\b\\f\\n\\r\\t\\u001f\\u00E9\"]",
+                                 "[\"\\ud83e\\udd16\\uDBFF\\uDFFF\"]",
+                                 "[\"\x7F // , ] \xEF\xBB\xBF\"]",
+                                 "{\"a\": [{}, []], \"\": {\"a\": [[]]}}"};
+
+    for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
+        assertRefused(CS_ERR_INVALID_FORMAT, "SM.StateMachine", texts[i]);
+    }
+}
+
+/**
+ * Lists and objects are read to 64 levels. A file nested much deeper costs neither memory nor stack.
+ */
+static void testNesting(void) {
+    const size_t large = 1000000;
+    char text[256] = "";
+
+    for (size_t depth = 64; depth <= 65; depth++) {
+        memset(text, '[', depth);
+        memset(text + depth, ']', depth);
+        text[2 * depth] = '\0';
+        assertRefused(depth == 64 ? CS_ERR_INVALID_FORMAT : CS_ERR_INVALID_JSON, depth == 64 ? "SM.StateMachine" : "column 65: more than 64 levels", text);
+    }
+
+    char* deep = (char*)malloc(large + 1);
+    TEST_ASSERT_NOT_NULL(deep);
+    memset(deep, '[', large);
+    deep[large] = '\0';
+    CsError error = load(deep);
+    free(deep);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_INVALID_JSON, error);
+}
+
+/**
  * A machine emptied by hand can load another file, and nothing is lost: the sanitizer of a Debug build would tell it.
  */
 static void testLoadAfterRemoving(void) {
@@ -337,6 +435,9 @@ int main(void) {
     RUN_TEST(testLoadTwice);
     RUN_TEST(testOtherFunctions);
     RUN_TEST(testFileRules);
+    RUN_TEST(testStrictJSON);
+    RUN_TEST(testValidJSON);
+    RUN_TEST(testNesting);
     RUN_TEST(testLoadAfterRemoving);
     RUN_TEST(testDecimalPoint);
     RUN_TEST(testLargeFile);

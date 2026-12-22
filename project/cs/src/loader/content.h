@@ -45,6 +45,18 @@
 
 /* The rules of "File format" that cJSON does not check, so that every version of CorState reads a file in the same way. */
 
+/* How deep objects and lists may be inside each other. The outermost object of the file is the level 1. */
+#define MAX_NESTING 64
+
+/**
+ * What a file may not contain, and where.
+ */
+typedef struct {
+    const char* m_text; /* what is wrong, or NULL */
+    size_t m_line;      /* from 1 */
+    size_t m_column;    /* from 1, in characters */
+} TextProblem;
+
 /**
  * Read everything that is left in an open file.
  * @param file The file.
@@ -55,18 +67,19 @@
 bool readContent(FILE* file, char** text, size_t* size);
 
 /**
- * Find what a file may not contain, before it is read as JSON: bytes that are not UTF-8, or a NUL character.
+ * Check that a text is strict JSON (RFC 8259) in UTF-8, without a NUL character, even escaped, and nested in MAX_NESTING levels
+ * at most. Nothing is left to what cJSON tolerates: it reads only texts that are accepted here.
  * @param text The content, followed by a NUL character.
  * @param size The size of the content.
- * @return What is wrong, to follow the name of the file, or NULL.
+ * @return The first problem, bytes that are not UTF-8 and NUL characters before any other, or a text of NULL.
  */
-const char* findTextProblem(const char* text, size_t size);
+TextProblem findTextProblem(const char* text, size_t size);
 
 /**
  * Read a text as JSON. Several threads can do it at the same time, although cJSON keeps the place of its last error in a
  * variable shared by all of them: only one at a time is let in (B19).
- * @param text The text, followed by a NUL character.
- * @return The content, to delete, or NULL when it is not JSON or without memory.
+ * @param text The text, followed by a NUL character, in which findTextProblem found nothing.
+ * @return The content, to delete, or NULL without memory.
  */
 cJSON* parseText(const char* text);
 

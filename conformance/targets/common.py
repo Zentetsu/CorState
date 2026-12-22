@@ -48,17 +48,16 @@ class Outcome:
     """What a target did with a case.
 
     result: finished, error, running or refused, as in a case; or
-            endless (went past the call limit or the timeout), crash,
-            inexpressible (this version has no way to describe the machine).
-    trace:  one line per step, or all the calls in one line if has_steps is False.
+            endless (went past the call limit or the timeout), crash.
+    trace:  one line per step.
+    code:   number of the error, 0 without error; None for a target that has no numbers.
     """
 
     result: str
     trace: list = field(default_factory=list)
-    has_steps: bool = True
     blocked: int = None  # state named by the error, if any
-    reported: bool = True  # False: the caller of the engine cannot see the error
     message: str = ""
+    code: int = None
 
 
 class Stop(BaseException):
@@ -92,7 +91,12 @@ class Script:
             del self.functions[name]
 
     def _count(self):
-        """Count a call, and stop the engine if it made too many."""
+        """Count a call, and stop the engine if it made too many.
+
+        Raises:
+            Stop: when the limit is reached
+
+        """
         if self.calls >= self.limit:
             raise Stop()
         self.calls += 1
@@ -124,7 +128,7 @@ class Script:
         self.log.append("[%s]" % name)
 
 
-def file_content(case):
+def fileContent(case):
     """Give the content of the file of a case that has its own text.
 
     Args:
@@ -138,21 +142,3 @@ def file_content(case):
     for mark, value in case.get("bytes", {}).items():
         content = content.replace(mark.encode("utf-8"), bytes.fromhex(value))
     return content
-
-
-def call_limit(case):
-    """Compute how many calls an engine without a step function may make.
-
-    A `running` machine is stopped right after the expected calls. Elsewhere the
-    margin lets the report show what a wrong engine does next.
-
-    Args:
-        case (dict): case, as read from its file
-
-    Returns:
-        int: number of calls
-
-    """
-    tokens = " ".join(case["expect"].get("trace", [])).split()
-    expected = len([t for t in tokens if t != RESTART])
-    return expected if case["expect"]["result"] == "running" else expected + 30

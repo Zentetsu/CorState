@@ -39,7 +39,7 @@ Date      	By	Comments
 
 from reference.model import LoadError, Machine, read
 
-from .common import RESTART, Outcome, Script, file_content
+from .common import RESTART, Outcome, Script, fileContent
 
 MAX_STEPS = 1000
 
@@ -74,7 +74,7 @@ def run(case):
     """
     script = Script(case, limit=10 * MAX_STEPS)
     try:
-        data = read(file_content(case)) if "text" in case else case["StateMachine"]
+        data = read(fileContent(case)) if "text" in case else case["StateMachine"]
         machine = Machine(data, script.functions, case.get("strict", False))
     except LoadError as error:
         return Outcome("refused", message=str(error))

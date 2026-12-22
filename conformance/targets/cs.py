@@ -53,7 +53,7 @@ import shutil
 import subprocess
 import tempfile
 
-from .common import RESTART, Outcome, Script, file_content
+from .common import RESTART, Outcome, Script, fileContent
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIBRARY = os.path.join(os.path.dirname(os.path.dirname(HERE)), "project", "cs")
@@ -108,7 +108,7 @@ def run(case):
     actions = list({s["action"]: None for s in machine["State"].values()})
     evaluations = list({t["evaluation"]: None for t in machine["Transition"].values()})
     path = os.path.join(folder.name, "machine.json")
-    write_machine(path, case, actions, evaluations)
+    writeMachine(path, case, actions, evaluations)
 
     lines = []
     for name in evaluations:
@@ -122,10 +122,10 @@ def run(case):
         return Outcome("endless", message="timeout")
     if process.returncode:
         return Outcome("crash", message="exit code %d" % process.returncode)
-    return read_output(process.stdout, case, actions, evaluations)
+    return readOutput(process.stdout, case, actions, evaluations)
 
 
-def write_machine(path, case, actions, evaluations):
+def writeMachine(path, case, actions, evaluations):
     """Write the machine of a case as a CorState file.
 
     Args:
@@ -142,7 +142,7 @@ def write_machine(path, case, actions, evaluations):
                 numbers[name] = "%s%d" % (prefix, names.index(name))
 
     if "text" in case:
-        content = file_content(case)
+        content = fileContent(case)
         for name, number in numbers.items():
             for key in ("action", "evaluation"):
                 content = content.replace(b'"%s": "%s"' % (key.encode(), name.encode()), b'"%s": "%s"' % (key.encode(), number.encode()))
@@ -158,7 +158,7 @@ def write_machine(path, case, actions, evaluations):
         json.dump({"SM": {"path": ["machine.h", "machine.c"], "StateMachine": machine}}, file)
 
 
-def read_output(output, case, actions, evaluations):
+def readOutput(output, case, actions, evaluations):
     """Turn the output of the harness into an outcome, with the names of the case.
 
     Args:
@@ -172,7 +172,7 @@ def read_output(output, case, actions, evaluations):
 
     """
     script = Script(case, 10**6)
-    trace, result, blocked = [], "crash", None
+    trace, result, blocked, code = [], "crash", None, None
     events, _, message = output.partition("message\n")
     for line in events.splitlines():
         word, _, number = line.partition(" ")
@@ -188,8 +188,10 @@ def read_output(output, case, actions, evaluations):
             trace.append(RESTART)
         elif word == "blocked":
             blocked = int(number) if int(number) >= 0 else None
+        elif word == "code":
+            code = int(number)
         else:
             result = word
     message = re.sub(r"(?<![A-Za-z0-9])csAction(\d+)\b", lambda found: actions[int(found.group(1))], message)
     message = re.sub(r"(?<![A-Za-z0-9])csEvaluation(\d+)\b", lambda found: evaluations[int(found.group(1))], message)
-    return Outcome(result, trace, blocked=blocked, message=message)
+    return Outcome(result, trace, blocked=blocked, message=message, code=code)

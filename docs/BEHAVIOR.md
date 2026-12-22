@@ -1,11 +1,13 @@
 # CorState behaviour rules
 
-Status: version 1.6 (2026-12-22). Decisions D1 to D3 and rules B1 to B21 are
+Status: version 1.7 (2026-12-22). Decisions D1 to D3 and rules B1 to B21 are
 agreed. Version 1.1 settles the unclear points found while writing the shared
 tests (marked *1.1*), 1.2 four more (marked *1.2*), 1.3 the stop request
 and how functions are found (marked *1.3*), 1.4 adds B21, and 1.5 settles how
 a file is read where the two versions could differ (marked *1.5*). 1.6 gives
-the functions of a C or C++ program a prefixed symbol (marked *1.6*).
+the functions of a C or C++ program a prefixed symbol (marked *1.6*). 1.7
+makes the file strict JSON and says what the Python version does with
+exceptions (marked *1.7*).
 
 These rules say what a CorState machine does when it runs. The C and the Python
 version must both follow them, and the shared tests check them. C is the main
@@ -181,6 +183,17 @@ states, which can hold several or be empty. UML state machines allow the same.
   running is not disturbed. Requesting a stop (B16) and using another machine
   are allowed.
 
+### Python version
+
+- **B22** *1.7* An exception raised by an action, an evaluation or the report
+  handler leaves the step and reaches the caller unchanged. The machine is
+  then in the `error` state, with the state that was active as the detail, and
+  can be started again (B15). `start` raises an error for a blocked machine
+  (D1) instead of returning, so that a program that ignores the result still
+  stops; `step` returns the three results of B2 as in C. A call refused by
+  B21 raises an error at the place of the call: caught there, the step goes on
+  undisturbed as in C; not caught, it is an exception like any other.
+
 ### C version, for the robots
 
 - **B18** After loading, a step allocates no memory, opens no file and prints
@@ -267,6 +280,23 @@ Two optional keys are added. A file without them means what it means today.
 
 `encapsulation` and `interrupt` may be left out, and then mean `false`. An ID
 may be written `1.0`: only its value counts, and it must be a whole number.
+
+*1.7* The file is strict JSON (RFC 8259), whatever the parser of each version
+would tolerate. It is also refused when it holds:
+
+- a byte order mark;
+- a raw control character (below U+0020) inside a text;
+- a number with a leading zero (`01`), a leading `+`, or no digit on one side
+  of the point (`.5`, `1.`);
+- `NaN`, `Infinity` or `-Infinity`;
+- an escaped surrogate that is not half of a valid pair (`\ud800` alone);
+- anything but white space after the closing brace, or a comment, or a comma
+  before a closing bracket;
+- objects and lists nested more than 64 levels deep, the outermost object of
+  the file being level 1.
+
+A number is never refused for its size alone: a very long number that the
+machine does not use, for example in `Variable`, is accepted.
 
 ## Changes in the designer
 

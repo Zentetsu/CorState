@@ -97,17 +97,17 @@ CsError loadMachine(StateMachine* sm, const char* filename, bool strict, const F
  * @return The error code.
  */
 static CsError parseMachine(StateMachine* sm, const char* filename, const char* text, size_t size) {
-    const char* problem = findTextProblem(text, size);
+    TextProblem problem = findTextProblem(text, size);
     const char* key = NULL;
 
-    if (problem != NULL) {
-        return setError(sm, CS_ERR_INVALID_JSON, CS_NO_ID, "%s %s", filename, problem);
+    if (problem.m_text != NULL) {
+        return setError(sm, CS_ERR_INVALID_JSON, CS_NO_ID, "%s is not strict JSON, line %zu, column %zu: %s", filename, problem.m_line, problem.m_column, problem.m_text);
     }
 
     sm->m_data = parseText(text);
 
     if (sm->m_data == NULL) {
-        return setError(sm, CS_ERR_INVALID_JSON, CS_NO_ID, "%s is not valid JSON", filename);
+        return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to read the file");
     }
 
     if (!findRepeatedKey(sm->m_data, &key)) {

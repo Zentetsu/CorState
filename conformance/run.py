@@ -40,7 +40,7 @@ Date      	By	Comments
 
     python3 conformance/run.py reference          the model of docs/BEHAVIOR.md
     python3 conformance/run.py cs                 the C library of this repository
-    python3 conformance/run.py python             today's Python package
+    python3 conformance/run.py python             the Python package of this repository
     python3 conformance/run.py python -v b9 d2    only some cases, with the traces
 """
 
@@ -58,15 +58,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TARGETS = ["reference", "cs", "python"]
 SHUFFLES = 30
 
-# Verdicts, from the best to the worst. Only the first two are not failures.
+# Verdicts, from the best to the worst. Only the first one is not a failure.
 PASS = "pass"
-INEXPRESSIBLE = "not expressible"
 REPORT = "bad error report"  # the right calls and an error, but not reported as D1 asks
 CALLS = "wrong calls"  # the right actions and result, but other evaluation calls (B5)
 LUCK = "luck"  # one of the above, but different or crash with an equivalent file order
 DIFFERENT = "different"  # other actions, or another result
 CRASH = "crash"
-VERDICTS = [PASS, INEXPRESSIBLE, REPORT, CALLS, LUCK, DIFFERENT, CRASH]
+VERDICTS = [PASS, REPORT, CALLS, LUCK, DIFFERENT, CRASH]
 
 
 # ------------------------------------------------------------------- one case
@@ -84,8 +83,6 @@ def judge(case, outcome):
 
     """
     expect = case["expect"]
-    if outcome.result == "inexpressible":
-        return INEXPRESSIBLE
     if outcome.result == "crash":
         return CRASH
     if outcome.result != expect["result"]:
@@ -98,11 +95,11 @@ def judge(case, outcome):
     got = " ".join(outcome.trace).split()
     if actions(got) != actions(expected):
         return DIFFERENT
-    if got != expected or (outcome.has_steps and outcome.trace != expect["trace"]):
+    if got != expected or outcome.trace != expect["trace"]:
         return CALLS
     if expect["result"] == "error":
         named = all(text in outcome.message for text in expect.get("mentions", []))
-        if not outcome.reported or outcome.blocked != expect["blocked"] or not named:
+        if outcome.blocked != expect["blocked"] or not named:
             return REPORT
     return PASS
 
@@ -169,12 +166,12 @@ def check(target, case):
     verdict, worst = judge(case, outcome), (outcome, case)
     if verdict in (PASS, REPORT, CALLS):
         for other in shuffled(case):
-            other_outcome = target.run(other)
-            other_verdict = judge(other, other_outcome)
-            if other_verdict in (DIFFERENT, CRASH):
-                return LUCK, other_outcome, other
-            if VERDICTS.index(other_verdict) > VERDICTS.index(verdict):
-                verdict, worst = other_verdict, (other_outcome, other)
+            otherOutcome = target.run(other)
+            otherVerdict = judge(other, otherOutcome)
+            if otherVerdict in (DIFFERENT, CRASH):
+                return LUCK, otherOutcome, other
+            if VERDICTS.index(otherVerdict) > VERDICTS.index(verdict):
+                verdict, worst = otherVerdict, (otherOutcome, other)
     return (verdict,) + worst
 
 
@@ -196,10 +193,8 @@ def explain(case, verdict, outcome):
 
     """
     expect = case["expect"]
-    if verdict == INEXPRESSIBLE:
-        return outcome.message
     if verdict == REPORT:
-        return outcome.message or "the error names %s, not %s" % (outcome.blocked, expect["blocked"])
+        return "the error names %s, not %s, and says: %s" % (outcome.blocked, expect["blocked"], outcome.message)
 
     text = outcome.result
     if outcome.message:
@@ -222,7 +217,7 @@ def explain(case, verdict, outcome):
             return "%s %d is %s instead of %s, then %s" % (kind, i + 1, actual, token, text)
 
 
-def show_traces(case, ran, outcome):
+def showTraces(case, ran, outcome):
     """Print the expected trace and the trace of the target.
 
     Args:
@@ -241,7 +236,7 @@ def show_traces(case, ran, outcome):
         print("        " + line)
 
 
-def run_cases(name, cases, options):
+def runCases(name, cases, options):
     """Run cases on a target and print one line per case.
 
     Args:
@@ -266,8 +261,8 @@ def run_cases(name, cases, options):
             results[case["name"]] = (verdict, explain(case, verdict, outcome) if verdict != PASS else "")
             line = "%-16s %-40s %s" % (verdict, case["name"], results[case["name"]][1])
             print(line.rstrip())
-            if options.verbose and verdict not in (PASS, INEXPRESSIBLE):
-                show_traces(case, ran, outcome)
+            if options.verbose and verdict != PASS:
+                showTraces(case, ran, outcome)
     finally:
         target.close()
 
@@ -279,7 +274,7 @@ def run_cases(name, cases, options):
 # ------------------------------------------------------------------- main
 
 
-def load_cases(prefixes):
+def loadCases(prefixes):
     """Read the cases.
 
     Args:
@@ -291,11 +286,11 @@ def load_cases(prefixes):
     """
     cases = []
     folder = os.path.join(HERE, "cases")
-    for file_name in sorted(os.listdir(folder)):
-        with open(os.path.join(folder, file_name)) as file:
+    for fileName in sorted(os.listdir(folder)):
+        with open(os.path.join(folder, fileName)) as file:
             case = json.load(file)
-        if case["name"] + ".json" != file_name:
-            sys.exit("%s: the name in the case is %s" % (file_name, case["name"]))
+        if case["name"] + ".json" != fileName:
+            sys.exit("%s: the name in the case is %s" % (fileName, case["name"]))
         if not prefixes or any(case["name"].startswith(p) for p in prefixes):
             cases.append(case)
     return cases
@@ -314,13 +309,13 @@ def main():
     parser.add_argument("-v", "--verbose", action="store_true", help="show the traces of the failures")
     options = parser.parse_args()
 
-    cases = load_cases(options.cases)
+    cases = loadCases(options.cases)
     if not cases:
         sys.exit("no such case")
-    results = run_cases(options.target, cases, options)
+    results = runCases(options.target, cases, options)
     if results is None:
         return 0
-    return 1 if any(v not in (PASS, INEXPRESSIBLE) for v, _ in results.values()) else 0
+    return 1 if any(v != PASS for v, _ in results.values()) else 0
 
 
 if __name__ == "__main__":
