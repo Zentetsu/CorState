@@ -65,7 +65,7 @@ typedef struct CsErrorDetail {
 /* What a machine reports while it runs (B17). */
 typedef enum CsEventType {
     CS_EVENT_TRANSITION,     /* m_transitionId is taken, from the state m_stateId (CS_NO_ID for the initial one) */
-    CS_EVENT_STATE_ENTERED,  /* m_stateId is entered, its action runs next */
+    CS_EVENT_STATE_ENTERED,  /* m_stateId is entered, its action runs next unless a stop is requested */
     CS_EVENT_INNER_FINISHED, /* the inner machine of m_stateId reached its exit */
     CS_EVENT_END,            /* the machine is finished, by a final transition or by a stop request */
     CS_EVENT_ERROR           /* the machine is blocked in m_stateId; csGetError gives the detail */

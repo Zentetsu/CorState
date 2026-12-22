@@ -38,6 +38,15 @@
 
 #include <stdlib.h>
 
+/**
+ * Note that a machine changed: it must be checked again, and its run cannot go on.
+ * @param sm The state machine.
+ */
+static void forgetCheck(StateMachine* sm) {
+    sm->m_ready = false;
+    resetRun(sm);
+}
+
 StateMachine* csCreateStateMachine(const char* name) {
     StateMachine* sm = (StateMachine*)malloc(sizeof(StateMachine));
 
@@ -54,7 +63,6 @@ StateMachine* csCreateStateMachine(const char* name) {
     sm->m_situation = SITUATION_NONE;
     sm->m_status = CS_STATUS_RUNNING;
     sm->m_ready = false;
-    sm->m_parentsInferred = false;
     atomic_init(&sm->m_stopRequested, false);
     sm->m_error.m_code = CS_ERR_OK;
     sm->m_error.m_stateId = CS_NO_ID;
@@ -64,25 +72,43 @@ StateMachine* csCreateStateMachine(const char* name) {
     sm->m_reportHandler = NULL;
     sm->m_reportData = NULL;
 
+    if (sm->m_states == NULL || sm->m_transitions == NULL || sm->m_statesStack == NULL || sm->m_spareStack == NULL) {
+        freeDict(&sm->m_states);
+        freeDict(&sm->m_transitions);
+        freeList(&sm->m_statesStack);
+        freeList(&sm->m_spareStack);
+        free(sm);
+
+        return NULL;
+    }
+
     return sm;
 }
 
 const char* csGetName(const StateMachine* sm) { return sm->m_name; }
+
+State* findState(const StateMachine* sm, int id) { return (State*)getFromDictKey(sm->m_states, &id); }
 
 CsError csAddState(StateMachine* sm, State* state) {
     if (state == NULL) {
         return CS_ERR_INVALID_ARGUMENT;
     }
 
-    sm->m_ready = false;
-    addToDict(sm->m_states, state, (void*)&state->m_id);
+    forgetCheck(sm);
 
-    return CS_ERR_OK;
+    return addToDict(sm->m_states, state, (void*)&state->m_id) ? CS_ERR_OK : CS_ERR_NO_MEMORY;
 }
 
 void csRemoveState(StateMachine* sm, int id) {
-    sm->m_ready = false;
-    removeFromDictKey(sm->m_states, (void*)&id);
+    State* state = findState(sm, id);
+
+    if (state == NULL) {
+        return;
+    }
+
+    forgetCheck(sm);
+    removeFromDictKey(sm->m_states, &id);
+    csFreeState(&state);
 }
 
 CsError csAddTransition(StateMachine* sm, Transition* transition) {
@@ -90,35 +116,54 @@ CsError csAddTransition(StateMachine* sm, Transition* transition) {
         return CS_ERR_INVALID_ARGUMENT;
     }
 
-    sm->m_ready = false;
-    addToDict(sm->m_transitions, transition, (void*)&transition->m_id);
+    forgetCheck(sm);
 
-    return CS_ERR_OK;
+    return addToDict(sm->m_transitions, transition, (void*)&transition->m_id) ? CS_ERR_OK : CS_ERR_NO_MEMORY;
 }
 
 void csRemoveTransition(StateMachine* sm, int id) {
-    sm->m_ready = false;
-    removeFromDictKey(sm->m_transitions, (void*)&id);
+    Transition* transition = (Transition*)getFromDictKey(sm->m_transitions, &id);
+
+    if (transition == NULL) {
+        return;
+    }
+
+    forgetCheck(sm);
+    removeFromDictKey(sm->m_transitions, &id);
+    csFreeTransition(&transition);
+}
+
+void resetRun(StateMachine* sm) {
+    while (getListSize(sm->m_statesStack) > 0) {
+        popLastToSpare(sm->m_statesStack, sm->m_spareStack);
+    }
+
+    sm->m_situation = SITUATION_NONE;
+    sm->m_status = CS_STATUS_RUNNING;
+}
+
+void emptyStateMachine(StateMachine* sm) {
+    forgetCheck(sm);
+
+    while (getDictSize(sm->m_states) > 0) {
+        State* state = (State*)getFromDictIndex(sm->m_states, 0);
+        removeFromDictIndex(sm->m_states, 0);
+        csFreeState(&state);
+    }
+
+    while (getDictSize(sm->m_transitions) > 0) {
+        Transition* transition = (Transition*)getFromDictIndex(sm->m_transitions, 0);
+        removeFromDictIndex(sm->m_transitions, 0);
+        csFreeTransition(&transition);
+    }
+
+    cJSON_Delete(sm->m_data);
+    sm->m_data = NULL;
 }
 
 void csFreeStateMachine(StateMachine** sm) {
     if (*sm != NULL) {
-        State* st = NULL;
-        for (int i = 0; i < (*sm)->m_states->m_size; i++) {
-            st = (State*)getFromDictIndex((*sm)->m_states, i);
-            csFreeState((State**)&st);
-        }
-
-        Transition* tr = NULL;
-        for (int i = 0; i < (*sm)->m_transitions->m_size; i++) {
-            tr = (Transition*)getFromDictIndex((*sm)->m_transitions, i);
-            csFreeTransition((Transition**)&tr);
-        }
-
-        if ((*sm)->m_data != NULL) {
-            cJSON_Delete((*sm)->m_data);
-        }
-
+        emptyStateMachine(*sm);
         freeDict(&((*sm)->m_states));
         freeDict(&((*sm)->m_transitions));
         freeList(&((*sm)->m_statesStack));

@@ -70,7 +70,7 @@ CsError checkInterrupts(StateMachine* sm);
 CsError checkFunctions(StateMachine* sm);
 
 /**
- * Check that the parents agree with the encapsulating states and form no loop (B14).
+ * Check that the parents exist, agree with the encapsulating states and form no loop (B14).
  * @param sm The state machine, with its parents given or inferred.
  * @return The error code; the message suggests parent keys when the parents were inferred.
  */
@@ -87,7 +87,7 @@ CsError checkExits(StateMachine* sm);
  * Reserve all the memory the steps need: one stack node per level of the deepest state, and the longest message of a
  * blocked state (B18).
  * @param sm The state machine, already checked.
- * @return The error code.
+ * @return The error code: CS_ERR_NO_MEMORY when it is missing.
  */
 CsError reserveMemory(StateMachine* sm);
 

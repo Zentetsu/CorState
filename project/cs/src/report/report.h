@@ -54,23 +54,38 @@
 void clearError(StateMachine* sm);
 
 /**
- * Reserve the memory of the error message, so that an error during a step needs none (B18).
- * @param sm The state machine.
- * @param size The size of the longest message a step can give, with its terminating NUL.
- * @return The error code.
- */
-CsError reserveMessage(StateMachine* sm, size_t size);
-
-/**
- * Set the last error of a machine. The message is never cut: the memory grows when what is reserved is too small, which
- * does not happen during a step.
+ * Set the last error of a machine. The message is never cut: the memory grows when what is reserved is too small.
+ * Without memory, the message only says so.
  * @param sm The state machine.
  * @param code The error code.
  * @param stateId The state the error is about, or CS_NO_ID.
- * @param format The message, formatted as printf does.
+ * @param format The message, formatted as printf does. It must not use the last message.
  * @return The error code given, so that a caller can return it at once.
  */
 CsError setError(StateMachine* sm, CsError code, int stateId, const char* format, ...) REPORT_PRINTF(4, 5);
+
+/**
+ * Set the last error of a machine with a text that is not formatted, which never needs memory.
+ * @param sm The state machine.
+ * @param code The error code.
+ * @param message The message, a text that is never freed.
+ * @return The error code given, so that a caller can return it at once.
+ */
+CsError setFixedError(StateMachine* sm, CsError code, const char* message);
+
+/**
+ * Set the error of a machine blocked in a state (D1). It needs no memory after reserveMessage (B18).
+ * @param sm The state machine.
+ * @param state The blocked state, or NULL when the initial transition is false.
+ */
+void setBlockedError(StateMachine* sm, const State* state);
+
+/**
+ * Reserve the memory of the longest message that setBlockedError can write for the states of a machine (B18).
+ * @param sm The state machine.
+ * @return Whether there was enough memory.
+ */
+bool reserveMessage(StateMachine* sm);
 
 /**
  * Give an event to the report handler of a machine, if it has one (B17).

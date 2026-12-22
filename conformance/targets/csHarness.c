@@ -48,7 +48,7 @@
  *   A <n>            action n run
  *   step             a step is over
  *   (start-again)    the machine is started again
- *   refused | finished | error | running | endless | unimplemented
+ *   refused | finished | error | running | endless
  *   blocked <id>     the state named by the error, -1 for none
  *   message          followed by the text of the error, up to the end
  */
@@ -183,9 +183,7 @@ int main(int argc, char* argv[]) {
     StateMachine* sm = csCreateStateMachine("conformance");
     CsError error = csLoadJSONFile(sm, argv[1], atoi(argv[2]) != 0);
 
-    if (error == CS_ERR_NOT_IMPLEMENTED) {
-        puts("unimplemented");
-    } else if (error != CS_ERR_OK) {
+    if (error != CS_ERR_OK) {
         puts("refused");
     } else {
         const char* result = "";

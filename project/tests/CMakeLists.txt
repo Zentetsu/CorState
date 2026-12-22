@@ -39,9 +39,8 @@
 # A Unity program's exit code is its number of failed tests; CTest uses it as is.
 #
 # Test data lives in project/tests/data/: the machines, and the functions they name.
-# Tests reach the machines through CS_TEST_DATA_DIR, e.g. CS_TEST_DATA_DIR "/test_1.json".
-#
-# A module whose test file does not exist yet is reported at configure time.
+# Tests reach the machines through CS_TEST_DATA_DIR, e.g. CS_TEST_DATA_DIR "/test_1.json",
+# and write their own files in CS_TEST_OUTPUT_DIR. support/ holds what several tests share.
 # -----------------------------------------------------------------------------
 set(CS_TEST_MODULES
     dataType
@@ -59,18 +58,17 @@ set(CS_TEST_MODULES
     api
 )
 
-set(CS_TESTS_MISSING "")
+find_package(Threads REQUIRED)
 
 foreach(module IN LISTS CS_TEST_MODULES)
     set(source ${CMAKE_CURRENT_SOURCE_DIR}/${module}/test_${module}.c)
-    if(NOT EXISTS ${source})
-        list(APPEND CS_TESTS_MISSING test_${module})
-        continue()
-    endif()
-
-    add_executable(test_${module} ${source})
-    target_link_libraries(test_${module} PRIVATE corstate_static unity)
-    target_compile_definitions(test_${module} PRIVATE CS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+    add_executable(test_${module} ${source} support/support.c)
+    target_include_directories(test_${module} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(test_${module} PRIVATE corstate_static unity Threads::Threads)
+    target_compile_definitions(test_${module} PRIVATE
+        CS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+        CS_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+    )
     add_test(NAME test_${module} COMMAND test_${module})
     set_tests_properties(test_${module} PROPERTIES TIMEOUT 30)
 endforeach()
@@ -78,10 +76,31 @@ endforeach()
 # The functions named by test_1.json and test_2.json
 target_sources(test_api PRIVATE data/test_1.c data/test_2.c)
 
-if(CS_TESTS_MISSING)
-    list(LENGTH CS_TESTS_MISSING missing_count)
-    message(STATUS "Tests not written yet (${missing_count}): ${CS_TESTS_MISSING}")
-endif()
+# -----------------------------------------------------------------------------
+# Memory (B18)
+#
+# The library is compiled a second time with its memory functions and fopen
+# replaced by those of test_memory.c, which count the calls and can refuse them.
+# -----------------------------------------------------------------------------
+get_target_property(CS_LIBRARY_SOURCES corstate_objects SOURCES)
+add_library(corstate_counted STATIC ${CS_LIBRARY_SOURCES})
+target_include_directories(corstate_counted PUBLIC $<TARGET_PROPERTY:corstate_static,INTERFACE_INCLUDE_DIRECTORIES>)
+target_link_libraries(corstate_counted PUBLIC ${CMAKE_DL_LIBS})
+target_link_options(corstate_counted INTERFACE -rdynamic)
+target_compile_definitions(corstate_counted PRIVATE
+    malloc=testMalloc
+    calloc=testCalloc
+    realloc=testRealloc
+    free=testFree
+    fopen=testFopen
+)
+
+add_executable(test_memory memory/test_memory.c support/support.c)
+target_include_directories(test_memory PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(test_memory PRIVATE corstate_counted unity)
+target_compile_definitions(test_memory PRIVATE CS_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME test_memory COMMAND test_memory)
+set_tests_properties(test_memory PROPERTIES TIMEOUT 30)
 
 # -----------------------------------------------------------------------------
 # The public API exactly as programs see it
@@ -93,17 +112,38 @@ add_test(NAME api_exported_symbols
     COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIBRARY=$<TARGET_FILE:CorState> -DSYSTEM=${CMAKE_SYSTEM_NAME}
             -P ${CMAKE_SOURCE_DIR}/cmake/checkExportedSymbols.cmake)
 
+# C and C++ are both supported: the same programs exist in each. usage/scenarios.h
+# is compiled by both. `ctest -L "^C$"` and `ctest -L "^CXX$"` run them apart.
+set(CS_LANGUAGE_PROGRAMS test_public_header_c test_usage_c)
 add_executable(test_public_header_c api/publicHeader.c)
-target_link_libraries(test_public_header_c PRIVATE CorState)
-add_test(NAME test_public_header_c COMMAND test_public_header_c)
-set_tests_properties(test_public_header_c PROPERTIES TIMEOUT 30)
+add_executable(test_usage_c usage/test_usage_c.c usage/robotMachine.c)
+set_target_properties(test_public_header_c test_usage_c PROPERTIES LABELS C)
+target_compile_options(test_public_header_c PRIVATE -Werror -Wstrict-prototypes -Wconversion)
 
 if(CMAKE_CXX_COMPILER)
+    list(APPEND CS_LANGUAGE_PROGRAMS test_public_header_cpp test_usage_cpp)
     add_executable(test_public_header_cpp api/publicHeader.cpp)
-    set_target_properties(test_public_header_cpp PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
-    target_link_libraries(test_public_header_cpp PRIVATE CorState)
-    add_test(NAME test_public_header_cpp COMMAND test_public_header_cpp)
-    set_tests_properties(test_public_header_cpp PROPERTIES TIMEOUT 30)
-else()
-    message(STATUS "No C++ compiler: test_public_header_cpp skipped")
+    add_executable(test_usage_cpp usage/test_usage_cpp.cpp usage/robotMachine.cpp)
+    set_target_properties(test_public_header_cpp test_usage_cpp PROPERTIES
+        LABELS CXX
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+    )
+    target_compile_options(test_public_header_cpp PRIVATE
+        -Werror -Wconversion -Wold-style-cast -Wzero-as-null-pointer-constant)
 endif()
+
+foreach(program IN LISTS CS_LANGUAGE_PROGRAMS)
+    get_target_property(language ${program} LABELS)
+    target_link_libraries(${program} PRIVATE CorState)
+    add_test(NAME ${program} COMMAND ${program})
+    set_tests_properties(${program} PROPERTIES TIMEOUT 30 LABELS ${language})
+
+    if(program MATCHES "usage")
+        target_link_libraries(${program} PRIVATE unity)
+        target_include_directories(${program} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+        target_compile_options(${program} PRIVATE -Werror)
+        target_compile_definitions(${program} PRIVATE CS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+    endif()
+endforeach()

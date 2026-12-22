@@ -36,6 +36,64 @@
 
 #include "container/genericList.h"
 
+/**
+ * Get the node that comes before an index.
+ * @param list The list.
+ * @param index The index, inside the list.
+ * @return The node, or NULL for the first index.
+ */
+static NodeList* getNodeBefore(const List* list, int index) {
+    NodeList* node = NULL;
+
+    for (int i = 0; i < index; i++) {
+        node = node == NULL ? list->m_head : node->m_next;
+    }
+
+    return node;
+}
+
+/**
+ * Put a node at the end of a list.
+ * @param list The list.
+ * @param node The node, in no list.
+ */
+static void appendNode(List* list, NodeList* node) {
+    node->m_next = NULL;
+
+    if (list->m_head == NULL) {
+        list->m_head = node;
+    } else {
+        list->m_tail->m_next = node;
+    }
+
+    list->m_tail = node;
+    list->m_size++;
+}
+
+/**
+ * Take a node out of a list, without freeing it.
+ * @param list The list, not empty.
+ * @param prev The node before the one to take, or NULL to take the first one.
+ * @return The node taken.
+ */
+static NodeList* takeNodeAfter(List* list, NodeList* prev) {
+    NodeList* node = prev == NULL ? list->m_head : prev->m_next;
+
+    if (prev == NULL) {
+        list->m_head = node->m_next;
+    } else {
+        prev->m_next = node->m_next;
+    }
+
+    if (list->m_tail == node) {
+        list->m_tail = prev;
+    }
+
+    list->m_size--;
+
+    return node;
+}
+
 List* createList(int type) {
     List* list = (List*)malloc(sizeof(List));
 
@@ -53,131 +111,93 @@ List* createList(int type) {
 
 int getListSize(List* list) { return list->m_size; }
 
-void addToList(List* list, void* data) {
+bool addToList(List* list, void* data) {
     NodeList* node = (NodeList*)malloc(sizeof(NodeList));
 
     if (node == NULL) {
-        return;
+        return false;
     }
 
     node->m_data = data;
-    node->m_next = NULL;
+    appendNode(list, node);
 
-    if (list->m_head == NULL) {
-        list->m_head = node;
-        list->m_tail = node;
-    } else {
-        list->m_tail->m_next = node;
-        list->m_tail = node;
-    }
-
-    list->m_size++;
+    return true;
 }
 
-void insertToList(List* list, void* data, int index) {
-    if (index > list->m_size) {
-        return;
+bool insertToList(List* list, void* data, int index) {
+    if (index < 0 || index > list->m_size) {
+        return false;
+    }
+
+    if (index == list->m_size) {
+        return addToList(list, data);
     }
 
     NodeList* node = (NodeList*)malloc(sizeof(NodeList));
 
     if (node == NULL) {
-        return;
+        return false;
     }
+
+    NodeList* prev = getNodeBefore(list, index);
 
     node->m_data = data;
 
-    if (index == 0) {
+    if (prev == NULL) {
         node->m_next = list->m_head;
         list->m_head = node;
-        list->m_size++;
-
-        return;
+    } else {
+        node->m_next = prev->m_next;
+        prev->m_next = node;
     }
-
-    NodeList* temp = list->m_head;
-
-    for (int i = 0; i < index - 1; i++) {
-        temp = temp->m_next;
-    }
-
-    node->m_next = temp->m_next;
-    temp->m_next = node;
 
     list->m_size++;
+
+    return true;
 }
 
 void removeFromListIndex(List* list, int index) {
-    if (index >= list->m_size) {
+    if (index < 0 || index >= list->m_size) {
         return;
     }
 
-    NodeList* node = list->m_head;
-
-    if (index == 0) {
-        list->m_head = node->m_next;
-        free(node);
-        list->m_size--;
-
-        return;
-    }
-
-    for (int i = 0; i < index - 1; i++) {
-        node = node->m_next;
-    }
-
-    NodeList* temp = node->m_next;
-    node->m_next = temp->m_next;
-    free(temp);
-
-    list->m_size--;
+    free(takeNodeAfter(list, getNodeBefore(list, index)));
 }
 
 void removeFromListData(List* list, void* data, int type) {
-    NodeList* node = list->m_head;
-
     EqFunc eqfct = eqTest(type);
+    NodeList* prev = NULL;
 
-    if (eqfct(node->m_data, data)) {
-        list->m_head = node->m_next;
-        free(node);
-        list->m_size--;
-
+    if (eqfct == NULL) {
         return;
     }
 
-    while (node->m_next != NULL) {
+    for (NodeList* node = list->m_head; node != NULL; node = node->m_next) {
         if (eqfct(node->m_data, data)) {
-            NodeList* temp = node->m_next;
-            node->m_next = temp->m_next;
-            free(temp);
-
-            list->m_size--;
+            free(takeNodeAfter(list, prev));
 
             return;
         }
 
-        node = node->m_next;
+        prev = node;
     }
 }
 
-void* popFromList(List* list) {
+void* popLastFromList(List* list) {
     if (list->m_size == 0) {
         return NULL;
     }
 
-    NodeList* node = list->m_head;
+    NodeList* node = takeNodeAfter(list, getNodeBefore(list, list->m_size - 1));
     void* data = node->m_data;
 
-    list->m_head = node->m_next;
     free(node);
-    list->m_size--;
 
     return data;
 }
 
 void* getFromList(List* list, int index) {
-    if (index >= list->m_size) {
+    if (index < 0 || index >= list->m_size) {
         return NULL;
     }
 
@@ -232,6 +252,10 @@ char inList(List* list, void* data) {
 }
 
 void freeList(List** list) {
+    if (*list == NULL) {
+        return;
+    }
+
     NodeList* node = (*list)->m_head;
 
     while (node != NULL) {
@@ -301,6 +325,26 @@ void printList(List* list, char end) {
     }
 }
 
-bool pushFromSpare(List* list, List* spare, void* data) { return false; }
+bool pushFromSpare(List* list, List* spare, void* data) {
+    if (spare->m_size == 0) {
+        return false;
+    }
 
-void popToSpare(List* list, List* spare) {}
+    NodeList* node = takeNodeAfter(spare, NULL);
+
+    node->m_data = data;
+    appendNode(list, node);
+
+    return true;
+}
+
+void popLastToSpare(List* list, List* spare) {
+    if (list->m_size == 0) {
+        return;
+    }
+
+    NodeList* node = takeNodeAfter(list, getNodeBefore(list, list->m_size - 1));
+
+    node->m_data = NULL;
+    appendNode(spare, node);
+}

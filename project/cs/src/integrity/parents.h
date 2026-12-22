@@ -40,23 +40,36 @@
 #include "machine/stateMachine.h"
 
 /**
- * Check whether at least one state of a machine was given a parent. If none was, the parents are to be inferred.
+ * Forget the parents that were inferred by an earlier check, and keep those that were given.
  * @param sm The state machine.
- * @return Whether a parent was given.
+ */
+void forgetInferredParents(StateMachine* sm);
+
+/**
+ * Check whether at least one state of a machine has a parent.
+ * @param sm The state machine.
+ * @return Whether a state has a parent.
  */
 bool hasParents(const StateMachine* sm);
 
 /**
  * Work out the parent of each state by following the transitions from the initial one and from each entry -X (section
- * "File format").
- * @param sm The state machine, without any parent.
+ * "File format"). A state that nothing reaches is at the top level.
+ * @param sm The state machine, without any parent, and whose transitions join states that exist.
  * @return The error code: CS_ERR_AMBIGUOUS_PARENT when a state is reached at two levels.
  */
 CsError inferParents(StateMachine* sm);
 
 /**
- * Check whether a state is inside another one, at any depth.
+ * Get the advice that ends a message when the refusal may come from the way parents were inferred (B14).
  * @param sm The state machine.
+ * @return The end of the message, empty when the parents were given.
+ */
+const char* getParentAdvice(const StateMachine* sm);
+
+/**
+ * Check whether a state is inside another one, at any depth.
+ * @param sm The state machine, whose parents form no loop.
  * @param id The ID of the state.
  * @param containerId The ID of the state that may contain it.
  * @return Whether it is inside; false for a state and itself.
@@ -65,7 +78,7 @@ bool isInside(const StateMachine* sm, int id, int containerId);
 
 /**
  * Get the number of states that contain a state.
- * @param sm The state machine.
+ * @param sm The state machine, whose parents form no loop.
  * @param id The ID of the state.
  * @return The number of states; 0 at the top level.
  */

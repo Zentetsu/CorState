@@ -178,5 +178,5 @@ def read_output(output, case, actions, evaluations):
         elif word == "blocked":
             blocked = int(number) if int(number) >= 0 else None
         else:
-            result = "not implemented" if word == "unimplemented" else word
+            result = word
     return Outcome(result, trace, blocked=blocked, message=message)

@@ -50,6 +50,7 @@ State* csCreateState(int id) {
     st->m_encapsulatedModule = 0;
     st->m_name = NULL;
     st->m_parentId = CS_NO_ID;
+    st->m_parentInferred = false;
 
     return st;
 }
@@ -64,7 +65,12 @@ void csSetStEncapsulatedModule(State* state, char encapsulatedModule) { state->m
 
 char csGetStEncapsulatedModule(const State* state) { return state->m_encapsulatedModule; }
 
-void csSetStParent(State* state, int parentId) { state->m_parentId = parentId; }
+void csSetStParent(State* state, int parentId) {
+    state->m_parentId = parentId;
+    state->m_parentInferred = false;
+}
+
+const char* getStateName(const State* state) { return state->m_name != NULL ? state->m_name : "unnamed"; }
 
 void runAction(const State* state) {
     if (state->m_action != NULL) {

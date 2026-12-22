@@ -1,9 +1,9 @@
 # CorState behaviour rules
 
-Status: version 1.2 (2026-12-22). Decisions D1 to D3 and rules B1 to B20 are
+Status: version 1.3 (2026-12-22). Decisions D1 to D3 and rules B1 to B20 are
 agreed. Version 1.1 settles the unclear points found while writing the shared
-tests (marked *1.1*), and 1.2 four more (marked *1.2*). Nothing here is
-implemented yet.
+tests (marked *1.1*), 1.2 four more (marked *1.2*), and 1.3 the stop request
+and how functions are found (marked *1.3*).
 
 These rules say what a CorState machine does when it runs. The C and the Python
 version must both follow them, and the shared tests check them. C is the main
@@ -130,7 +130,9 @@ states, which can hold several or be empty. UML state machines allow the same.
 ### Loading, ending, errors
 
 - **B13** Loading fails, with the names listed, when an action or evaluation
-  does not exist. *Today the Python loader never fails here, because it first
+  does not exist. *1.3* In C the functions are those the user's program
+  declares for its state machine, found by name at load time (`dlsym`): they
+  must not be `static`, and the program must export its symbols. *Today the Python loader never fails here, because it first
   writes an empty function for every missing name into the Python file (see
   B20); C loads the file, skips the action, or treats the evaluation as false.*
 - **B14** Loading also fails without exactly one initial transition, with two
@@ -147,7 +149,11 @@ states, which can hold several or be empty. UML state machines allow the same.
 - **B15** Starting a machine again begins from the initial transition, whatever
   happened before.
 - **B16** A stop can be requested from outside, for example from another thread.
-  The current action finishes, then the machine ends.
+  The current action finishes, then the machine ends. *1.3* Nothing more is
+  called after that action, even in the middle of a jump into several levels,
+  and the step gives `finished`. A request is never lost: one made before the
+  machine is started ends that start at once, before the initial transition
+  is tried. Starting again afterwards runs normally.
 - **B17** The machine can report what it does: transition taken, state entered,
   inner machine finished, end, error. The shared tests compare this report, and the
   designer can later use it to show a running machine.

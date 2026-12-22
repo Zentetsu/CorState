@@ -36,6 +36,48 @@
 
 #include "loader/lookup.h"
 
-bool findAction(const char* name, void (**action)(void)) { return false; }
+#include <dlfcn.h>
+#include <stddef.h>
+#include <string.h>
 
-bool findEvaluation(const char* name, int (**evaluation)(void)) { return false; }
+/**
+ * Find the address of an exported symbol of the program or of its libraries.
+ * @param name The name of the symbol.
+ * @return The address, or NULL when it is not found.
+ */
+static void* findAddress(const char* name) {
+    void* handle = dlopen(NULL, RTLD_LAZY);
+
+    if (handle == NULL) {
+        return NULL;
+    }
+
+    void* address = dlsym(handle, name);
+    dlclose(handle);
+
+    return address;
+}
+
+bool findAction(const char* name, void (**action)(void)) {
+    void* address = findAddress(name);
+
+    if (address == NULL) {
+        return false;
+    }
+
+    memcpy(action, &address, sizeof(address));
+
+    return true;
+}
+
+bool findEvaluation(const char* name, int (**evaluation)(void)) {
+    void* address = findAddress(name);
+
+    if (address == NULL) {
+        return false;
+    }
+
+    memcpy(evaluation, &address, sizeof(address));
+
+    return true;
+}

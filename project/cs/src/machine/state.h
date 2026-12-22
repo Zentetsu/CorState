@@ -45,6 +45,7 @@ typedef struct State {
     char m_encapsulatedModule;
     const char* m_name;
     int m_parentId;
+    bool m_parentInferred; /* worked out by the check, not given */
 } State;
 
 /**
@@ -52,5 +53,12 @@ typedef struct State {
  * @param state The state.
  */
 void runAction(const State* state);
+
+/**
+ * Get the name of a state for a message.
+ * @param state The state.
+ * @return The name, or "unnamed" when it has none.
+ */
+const char* getStateName(const State* state);
 
 #endif /* STATE_H */

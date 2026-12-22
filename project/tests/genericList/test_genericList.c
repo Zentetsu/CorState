@@ -352,6 +352,145 @@ static void testPrintListList(void) {
 }
 
 /**
+ * The last data is removed too, and a value that is not there changes nothing.
+ */
+static void testRemoveLastData(void) {
+    List* list = createList(T_STRING);
+
+    addToList(list, "Hello");
+    addToList(list, "World");
+
+    removeFromListData(list, "Toto", T_STRING);
+    TEST_ASSERT_EQUAL_INT(2, getListSize(list));
+
+    removeFromListData(list, "World", T_STRING);
+    TEST_ASSERT_EQUAL_INT(1, getListSize(list));
+    TEST_ASSERT_EQUAL_STRING("Hello", getFromList(list, 0));
+
+    freeList(&list);
+}
+
+/**
+ * Removing a value from an empty list, or with a type that has no comparison, changes nothing.
+ */
+static void testRemoveDataFromNothing(void) {
+    List* list = createList(T_STRING);
+
+    removeFromListData(list, "Hello", T_STRING);
+    TEST_ASSERT_EQUAL_INT(0, getListSize(list));
+
+    addToList(list, "Hello");
+    removeFromListData(list, "Hello", NO_TYPE);
+    TEST_ASSERT_EQUAL_INT(1, getListSize(list));
+
+    freeList(&list);
+}
+
+/**
+ * Data added after the last one was removed by its index comes right after the others.
+ */
+static void testAddAfterRemovingLastIndex(void) {
+    List* list = createList(T_STRING);
+
+    addToList(list, "Hello");
+    addToList(list, "World");
+    removeFromListIndex(list, 1);
+    TEST_ASSERT_EQUAL_PTR(list->m_head, list->m_tail);
+
+    addToList(list, "Zentetsu");
+    TEST_ASSERT_EQUAL_INT(2, getListSize(list));
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", getFromList(list, 1));
+
+    freeList(&list);
+}
+
+/**
+ * Data added after an insertion at the end, or into an empty list, comes after the data inserted.
+ */
+static void testAddAfterInsertingLast(void) {
+    List* list = createList(T_STRING);
+
+    TEST_ASSERT_TRUE(insertToList(list, "Hello", 0));
+    TEST_ASSERT_EQUAL_PTR(list->m_head, list->m_tail);
+
+    TEST_ASSERT_TRUE(insertToList(list, "World", 1));
+    addToList(list, "Zentetsu");
+    TEST_ASSERT_EQUAL_INT(3, getListSize(list));
+    TEST_ASSERT_EQUAL_STRING("World", getFromList(list, 1));
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", getFromList(list, 2));
+
+    freeList(&list);
+}
+
+/**
+ * An index outside the list changes nothing and gives nothing.
+ */
+static void testIndexOutsideList(void) {
+    List* list = createList(T_STRING);
+
+    addToList(list, "Hello");
+
+    TEST_ASSERT_FALSE(insertToList(list, "World", 2));
+    TEST_ASSERT_FALSE(insertToList(list, "World", -1));
+    removeFromListIndex(list, 1);
+    removeFromListIndex(list, -1);
+    TEST_ASSERT_NULL(getFromList(list, 1));
+    TEST_ASSERT_NULL(getFromList(list, -1));
+    TEST_ASSERT_EQUAL_INT(1, getListSize(list));
+
+    freeList(&list);
+}
+
+/**
+ * The last data comes out first, until the list is empty, and the list can be used again.
+ */
+static void testPopLastFromList(void) {
+    List* list = createList(T_STRING);
+
+    addToList(list, "Hello");
+    addToList(list, "World");
+
+    TEST_ASSERT_EQUAL_STRING("World", popLastFromList(list));
+    TEST_ASSERT_EQUAL_STRING("Hello", popLastFromList(list));
+    TEST_ASSERT_NULL(popLastFromList(list));
+
+    addToList(list, "Zentetsu");
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", getFromList(list, 0));
+
+    freeList(&list);
+}
+
+/**
+ * Nodes go from one list to the other and back, the same ones, and a push without spare node is refused.
+ */
+static void testSpareNodes(void) {
+    List* list = createList(T_STRING);
+    List* spare = createList(T_STRING);
+
+    TEST_ASSERT_FALSE(pushFromSpare(list, spare, "Hello"));
+
+    addToList(spare, NULL);
+    addToList(spare, NULL);
+    NodeList* node = spare->m_head;
+
+    TEST_ASSERT_TRUE(pushFromSpare(list, spare, "Hello"));
+    TEST_ASSERT_TRUE(pushFromSpare(list, spare, "World"));
+    TEST_ASSERT_FALSE(pushFromSpare(list, spare, "Toto"));
+    TEST_ASSERT_EQUAL_PTR(node, list->m_head);
+    TEST_ASSERT_EQUAL_STRING("World", list->m_tail->m_data);
+
+    popLastToSpare(list, spare);
+    TEST_ASSERT_EQUAL_STRING("Hello", list->m_tail->m_data);
+    popLastToSpare(list, spare);
+    popLastToSpare(list, spare);
+    TEST_ASSERT_EQUAL_INT(0, getListSize(list));
+    TEST_ASSERT_EQUAL_INT(2, getListSize(spare));
+
+    freeList(&list);
+    freeList(&spare);
+}
+
+/**
  * Run the tests of this module.
  * @return The number of failed tests.
  */
@@ -373,6 +512,13 @@ int main(void) {
     RUN_TEST(testPrintListString);
     RUN_TEST(testPrintListChar);
     RUN_TEST(testPrintListList);
+    RUN_TEST(testRemoveLastData);
+    RUN_TEST(testRemoveDataFromNothing);
+    RUN_TEST(testAddAfterRemovingLastIndex);
+    RUN_TEST(testAddAfterInsertingLast);
+    RUN_TEST(testIndexOutsideList);
+    RUN_TEST(testPopLastFromList);
+    RUN_TEST(testSpareNodes);
 
     return UNITY_END();
 }

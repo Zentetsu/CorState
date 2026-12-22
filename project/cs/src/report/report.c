@@ -36,6 +36,12 @@
 
 #include "report/report.h"
 
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#define BLOCKED_FORMAT "state %d (%s) is blocked: none of its transitions is possible"
+
 const CsErrorDetail* csGetError(const StateMachine* sm) { return &sm->m_error; }
 
 void csSetReportHandler(StateMachine* sm, CsReportHandler handler, void* userData) {
@@ -43,10 +49,84 @@ void csSetReportHandler(StateMachine* sm, CsReportHandler handler, void* userDat
     sm->m_reportData = userData;
 }
 
-void clearError(StateMachine* sm) {}
+/**
+ * Make sure that a message fits in the memory of a machine. Memory is never given back before the machine is freed.
+ * @param sm The state machine.
+ * @param size The size of the message, with its terminating NUL.
+ * @return Whether there was enough memory.
+ */
+static bool growMessage(StateMachine* sm, size_t size) {
+    if (size <= sm->m_messageSize) {
+        return true;
+    }
 
-CsError reserveMessage(StateMachine* sm, size_t size) { return CS_ERR_NOT_IMPLEMENTED; }
+    char* message = (char*)realloc(sm->m_message, size);
 
-CsError setError(StateMachine* sm, CsError code, int stateId, const char* format, ...) { return CS_ERR_NOT_IMPLEMENTED; }
+    if (message == NULL) {
+        return false;
+    }
 
-void reportEvent(const StateMachine* sm, CsEventType type, int transitionId, int stateId) {}
+    sm->m_message = message;
+    sm->m_messageSize = size;
+
+    return true;
+}
+
+void clearError(StateMachine* sm) { setFixedError(sm, CS_ERR_OK, ""); }
+
+CsError setFixedError(StateMachine* sm, CsError code, const char* message) {
+    sm->m_error.m_code = code;
+    sm->m_error.m_stateId = CS_NO_ID;
+    sm->m_error.m_message = message;
+
+    return code;
+}
+
+CsError setError(StateMachine* sm, CsError code, int stateId, const char* format, ...) {
+    va_list args;
+
+    va_start(args, format);
+    int length = vsnprintf(NULL, 0, format, args);
+    va_end(args);
+
+    if (length < 0 || !growMessage(sm, (size_t)length + 1)) {
+        setFixedError(sm, code, "no memory for the message of this error");
+    } else {
+        va_start(args, format);
+        vsnprintf(sm->m_message, sm->m_messageSize, format, args);
+        va_end(args);
+        setFixedError(sm, code, sm->m_message);
+    }
+
+    sm->m_error.m_stateId = stateId;
+
+    return code;
+}
+
+void setBlockedError(StateMachine* sm, const State* state) {
+    if (state == NULL) {
+        setFixedError(sm, CS_ERR_BLOCKED, "the machine cannot start: its initial transition is not possible");
+    } else {
+        setError(sm, CS_ERR_BLOCKED, state->m_id, BLOCKED_FORMAT, state->m_id, getStateName(state));
+    }
+}
+
+bool reserveMessage(StateMachine* sm) {
+    for (const NodeDict* node = sm->m_states->m_head; node != NULL; node = node->m_next) {
+        const State* state = (const State*)node->m_data;
+        int length = snprintf(NULL, 0, BLOCKED_FORMAT, state->m_id, getStateName(state));
+
+        if (length < 0 || !growMessage(sm, (size_t)length + 1)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void reportEvent(const StateMachine* sm, CsEventType type, int transitionId, int stateId) {
+    if (sm->m_reportHandler != NULL) {
+        CsEvent event = {type, transitionId, stateId};
+        sm->m_reportHandler(sm, &event, sm->m_reportData);
+    }
+}

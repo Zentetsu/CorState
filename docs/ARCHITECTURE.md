@@ -3,8 +3,6 @@
 How the C code is organized, and the rules that keep it maintainable. `docs/BEHAVIOR.md` says **what** a machine
 does; this document says **where** each part of it lives. The organization follows SharedMemory-core.
 
-**Status: skeleton.** The API, the types and the build exist; the behaviour does not (see *State of the skeleton*).
-
 ---
 
 ## Layout
@@ -12,7 +10,7 @@ does; this document says **where** each part of it lives. The organization follo
 | Path | Content |
 |---|---|
 | `project/cs/` | The library: public headers in `include/corstate/`, one folder per group of modules in `src/`. |
-| `project/tests/<module>/test_<module>.c` | One Unity program per module. `data/` holds machines and the functions they name. |
+| `project/tests/<module>/test_<module>.c` | One Unity program per module. `usage/` runs the same scenarios from C and from C++, `memory/` checks B18, `data/` holds machines and the functions they name, `support/` what several tests share. |
 | `project/tools/generateStateMachine/` | The command that creates missing functions (B20). |
 | `conformance/` | The cases shared with the Python version, and `targets/cs.py`, which runs them on this library. |
 | `scripts/check_conventions.py` | Checks the conventions below. Run it on every change. |
@@ -29,10 +27,10 @@ Paths are relative to `project/cs/`. Rules are those of `docs/BEHAVIOR.md`.
 | public API | `include/corstate/corstate.h`, `types.h`, `error.h` | all | The only interface programs see. No source of its own: each function is implemented in the module it belongs to. |
 | dataType | `src/container/dataType.{h,c}` | — | `List`, `Dict` and their nodes; comparison of values. |
 | genericList | `src/container/genericList.{h,c}` | B18 | Lists; moving a node between two lists without allocating. |
-| dictionary | `src/container/dictionary.{h,c}` | B4 | Dictionaries that keep the order of insertion, which is the file order. |
+| dictionary | `src/container/dictionary.{h,c}` | B4 | Dictionaries that keep the order of insertion, which is the file order. Keys are compared by their type. |
 | state | `src/machine/state.{h,c}` | B3 | One state and its action. |
 | transition | `src/machine/transition.{h,c}` | B6, D2 | One transition and its evaluation. |
-| stateMachine | `src/machine/stateMachine.{h,c}` | B19 | The machine: creation, adding and removing states and transitions, freeing. |
+| stateMachine | `src/machine/stateMachine.{h,c}` | B19 | The machine: creation, adding, finding and removing states and transitions, forgetting a run, emptying, freeing. |
 | report | `src/report/report.{h,c}` | D1, B13, B17 | The last error and its message; the events given to the handler. |
 | parents | `src/integrity/parents.{h,c}` | B11, *File format* | Parents worked out from the transitions; questions about nesting. |
 | lookup | `src/loader/lookup.{h,c}` | B13 | Name of a function → its address. The only module that uses `dlsym`. |
@@ -67,6 +65,61 @@ and the other way round.
 
 ---
 
+## C and C++
+
+The library is written in C11, and is used from C and from C++ alike: same header, same functions, same results.
+
+- The public headers contain only what both languages accept: opaque types, plain `enum` and `struct`, macros that are
+  integers, functions in `extern "C"`. No `_Atomic`, `restrict`, compound literal or cast needed. The internal headers are C
+  only, and never installed.
+- `tests/usage/scenarios.h` is compiled as C by `test_usage_c` and as C++ by `test_usage_cpp`: building by hand, loading,
+  stepping, stopping, the error detail and the reports. A new public function gets its use there.
+- `test_public_header_c` and `test_public_header_cpp` compile the header with strict warnings as errors.
+
+The program is the same in both languages, except for the declaration of the functions that a file names:
+
+| | C | C++ |
+|---|---|---|
+| Action | `void move(void);` | `void move() asm("move");` or `extern "C" void move();` |
+| Evaluation | `int always(void);` | `int always() asm("always");` or `extern "C" int always();` |
+
+```c
+StateMachine* sm = csCreateStateMachine("robot");
+
+if (csLoadJSONFile(sm, "robot.json", false) != CS_ERR_OK || csStart(sm) != CS_STATUS_FINISHED) {
+    puts(csGetError(sm)->m_message);
+}
+
+csFreeStateMachine(&sm);
+```
+```cpp
+StateMachine* sm = csCreateStateMachine("robot");
+
+if (csLoadJSONFile(sm, "robot.json", false) != CS_ERR_OK || csStart(sm) != CS_STATUS_FINISHED) {
+    std::cout << csGetError(sm)->m_message << std::endl;
+}
+
+csFreeStateMachine(&sm);
+```
+
+---
+
+## Order of the checks
+
+`csCheckStateMachineIntegrity` stops at the first refusal: IDs and the states they name, initial and final transitions,
+interrupts, missing functions, parents, exits, then the memory of the steps. Each check relies on the ones before it: the
+parents are only followed between states that exist, and the exits are only compared once the parents form no loop.
+
+---
+
+## Stop requests (B16)
+
+`csStop` only sets `m_stopRequested`, so it is safe from another thread or a signal handler. The step looks at it before each
+evaluation, before each action, also between two levels of a jump, and before it returns. Only the step that ends the machine
+clears it: not `csRestart`, nor a check, nor a step made after the end.
+
+---
+
 ## How a step allocates nothing (B18)
 
 A step reads structures that are complete before it, and moves nodes that already exist.
@@ -75,11 +128,14 @@ A step reads structures that are complete before it, and moves nodes that alread
   the size of the machine, and is the price of keeping the original types.
 - **The active states** are in `m_statesStack`, a `List`, outermost first. Adding to a `List` allocates a node, so the
   check first puts as many nodes in a second list, `m_spareStack`, as the deepest state has levels. During a step,
-  `pushFromSpare` and `popToSpare` move nodes between the two lists. The data of a node is the address of `m_id` in the
+  `pushFromSpare` and `popLastToSpare` move nodes between the two lists. The data of a node is the address of `m_id` in the
   `State`, which lives as long as the machine.
-- **The error message** is written in `m_message`, sized by the check for the longest state name.
+- **The error message** of a blocked state is written in `m_message`, sized by the check for the longest one. The other error
+  of a step, a machine that was not checked, is a fixed text.
 - **Reports** are passed in a `CsEvent` on the stack of the step. What the handler does is up to the program.
 - No module used by a step may call `printf`, `perror` or `fopen`. `printList` and `printDict` are for debugging only.
+- `test_memory` proves it: the library is compiled a second time with its memory functions and `fopen` replaced by functions
+  that count, and the standard outputs are captured.
 
 ---
 
@@ -87,9 +143,11 @@ A step reads structures that are complete before it, and moves nodes that alread
 
 Kept from the original: `dlsym` on the name of each action and evaluation. It answers one name at a time, so the loader
 goes on after a missing one and lists them all (B13). The program must export its functions: the CMake target passes
-`-rdynamic` to every program that links it. Three limits:
+`-rdynamic` to every program that links it. The limits:
 
-- a `static` function is never found;
+- a `static` or hidden function is never found;
+- a C++ function is found only under its plain name, given by `extern "C"` or by a label (`void name() asm("name");`);
+- a function of a plugin opened with `dlopen` is found only if the plugin was opened with `RTLD_GLOBAL`;
 - `dlsym` does not know types: a variable, or a function with other parameters, is accepted;
 - the C library is searched too: a misspelt name that happens to be one of its functions (`pause`, `wait`) is found.
 
@@ -105,13 +163,13 @@ headers, and opaque for programs.
 |---|---|---|
 | `State` | + `m_name` | D1: the error gives the name of the blocked state |
 | `State` | + `m_parentId` | B11 and *File format*: the `parent` key |
+| `State` | + `m_parentInferred` | B14: the message suggests `parent` keys; a new check infers this parent again, and keeps those that were given |
 | `Transition` | + `m_interrupt` | D2: the `interrupt` key |
 | `StateMachine` | `m_data`: `struct json_object*` → `cJSON*` | json-c is replaced by cJSON |
 | `StateMachine` | + `m_spareStack` | B18 |
 | `StateMachine` | + `m_situation` | *Exact order of a step*: just entered, running or done (B7, B8) |
 | `StateMachine` | + `m_status` | *Exact order*, point 6: same result after the end |
 | `StateMachine` | + `m_ready` | B14, B18: nothing runs unchecked or without its memory |
-| `StateMachine` | + `m_parentsInferred` | B14: the message suggests `parent` keys; a new check infers them again |
 | `StateMachine` | + `m_stopRequested` | B16: atomic, because it is written by another thread |
 | `StateMachine` | + `m_error`, `m_message`, `m_messageSize` | D1, B13 for the content; B18 for the reserved memory |
 | `StateMachine` | + `m_reportHandler`, `m_reportData` | B17 |
@@ -124,7 +182,7 @@ For a loaded machine, the names of the states point into `m_data`.
 
 ## Conventions
 
-`python3 scripts/check_conventions.py` checks 1 to 4.
+`python3 scripts/check_conventions.py` checks 1 to 4, in C, C++ (`.cpp`, `.hpp`), Python, CMake and shell files.
 
 1. **Header.** Every source file starts with the psioniq header. Update `Last Modified` with the file.
 2. **Format and names.** `.clang-format` and `.clang-tidy` at the root are those of SharedMemory-core, byte for byte:
@@ -151,29 +209,15 @@ For a loaded machine, the names of the states point into `m_data`.
 Every source is compiled once, then packaged twice: `libCorState` (shared, installed, public headers only) and
 `corstate_static` (tests and tools, internal headers reachable, not installed).
 
+The tests from C++ are skipped only when there is no C++ compiler, and the summary of the configure step says so.
+
 ---
 
-## State of the skeleton
+## Known bugs of generateStateMachine
 
-**Real:** container (except the two functions below), state, transition, stateMachine, `csGetError`,
-`csSetReportHandler`, `generateStateMachine`.
+The tool is not part of the default build, and was carried over as it was:
 
-**Stubs:** all of lookup, loader, parents, integrity and engine; `clearError`, `reserveMessage`, `setError` and
-`reportEvent`; `pushFromSpare` and `popToSpare`. They return `CS_ERR_NOT_IMPLEMENTED`, `CS_STATUS_ERROR` or a neutral value;
-those that return nothing do nothing. `CS_ERR_NOT_IMPLEMENTED` disappears with the last of them. The tests of
-`project/tests/api` start with `TEST_IGNORE_MESSAGE` until then.
-
-**Known bugs, carried over on purpose:**
-
-| Where | Bug |
-|---|---|
-| `removeFromListData` | Removes the node after the one that matches; never removes the last one; reads through NULL on an empty list. `test_genericList` fails because of it. |
-| list and dictionary | `m_tail` is not updated when the last node is removed, nor by `insertToList`; adding afterwards uses freed memory or loses data. |
-| `Dict` | Keys are compared with `strcmp` whatever `m_kType`: the IDs 0 and 256 are the same key, and an ID without a zero byte is read past its end. `testDictKeyAsNoType` relies on it, and has to change with the fix. |
-| `getFromDictIndex`, `removeFromDictIndex` | Read through NULL when the index is outside the dictionary. |
-| `popFromList` | Removes the first data, not the last. |
-| `csRemoveState`, `csRemoveTransition` | Never free what they remove. |
-| `csCreateStateMachine`, `csAddState`, `csAddTransition` | A lack of memory in the lists is not reported. |
-| `generateStateMachine` | Writes one byte too many when the path has no folder; finds functions by looking for their name anywhere in a line; cuts lines at 255 characters; demands exactly one transition named `in` and one named `out`, against D3. |
-
-The stack that kept the address of a local variable is gone with the old `start`.
+- it writes one byte too many when the path of the JSON file has no folder (a Debug build stops there);
+- it finds functions by looking for their name anywhere in a line, and cuts lines at 255 characters;
+- it demands exactly one transition named `in` and one named `out`, against D3;
+- it writes plain C declarations (`void name();`), which a C++ program cannot use without `extern "C"` or a label.

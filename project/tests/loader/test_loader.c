@@ -1,0 +1,263 @@
+/*
+ * File: test_loader.c
+ * Created Date: Tuesday, December 22nd 2026, 4:08:34 pm
+ * Author: Zentetsu
+ *
+ * ----
+ *
+ * Last Modified: Tue Dec 22 2026
+ * Modified By: Zentetsu
+ *
+ * ----
+ *
+ * Project: CorState
+ * Copyright (c) 2026 Zentetsu
+ *
+ * ----
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * ----
+ * HISTORY:
+ * Date      	By	Comments
+ * ----------	---	---------------------------------------------------------
+ */
+
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "loader/loader.h"
+#include "support/support.h"
+#include "unity.h"
+
+#define MACHINE(states, transitions) "{\"SM\": {\"path\": [\"written.h\", \"written.c\"], \"StateMachine\": {\"State\": {" states "}, \"Transition\": {" transitions "}}}}"
+#define IDLE "\"idle\": {\"id\": 1, \"action\": \"loaderAction\", \"encapsulation\": false}"
+#define START "\"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"loaderEvaluation\"}"
+#define END "\"out\": {\"id\": 1, \"id_in\": 1, \"id_out\": \"inf\", \"evaluation\": \"loaderEvaluation\"}"
+
+static StateMachine* sm = NULL;
+static const char* path = NULL;
+
+/**
+ * Create a machine before each test.
+ */
+void setUp(void) { sm = csCreateStateMachine("loader"); }
+
+/**
+ * Free the machine and remove the file after each test.
+ */
+void tearDown(void) {
+    csFreeStateMachine(&sm);
+
+    if (path != NULL) {
+        remove(path);
+        path = NULL;
+    }
+}
+
+/**
+ * The action that the files name.
+ */
+void loaderAction(void) { addToLog("action"); }
+
+/**
+ * The evaluation that the files name.
+ * @return 1, always true.
+ */
+int loaderEvaluation(void) { return 1; }
+
+/**
+ * Write a file and load it.
+ * @param text The content of the file.
+ * @return The error code.
+ */
+static CsError load(const char* text) {
+    path = writeFile(text);
+
+    return csLoadJSONFile(sm, path, false);
+}
+
+/**
+ * Check that a file is refused, with a message, and that the machine is left empty.
+ * @param error The error code expected.
+ * @param mention What the message must contain.
+ * @param text The content of the file.
+ */
+static void assertRefused(CsError error, const char* mention, const char* text) {
+    TEST_ASSERT_EQUAL_HEX(error, load(text));
+    TEST_ASSERT_EQUAL_HEX(error, csGetError(sm)->m_code);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(csGetError(sm)->m_message, mention), csGetError(sm)->m_message);
+    TEST_ASSERT_EQUAL_INT(0, getDictSize(sm->m_states));
+    TEST_ASSERT_EQUAL_INT(0, getDictSize(sm->m_transitions));
+    TEST_ASSERT_NULL(sm->m_data);
+    TEST_ASSERT_FALSE(sm->m_ready);
+}
+
+/**
+ * A right file is loaded with every key, and the machine is ready.
+ */
+static void testLoad(void) {
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, load(MACHINE("\"work\": {\"id\": 2, \"action\": \"loaderAction\", \"encapsulation\": true}, "
+                                                  "\"step\": {\"id\": 1, \"action\": \"loaderAction\", \"encapsulation\": false, \"parent\": 2}",
+                                                  START ", \"stop\": {\"id\": 7, \"id_in\": 2, \"id_out\": \"inf\", \"interrupt\": true, \"evaluation\": \"loaderEvaluation\"}")));
+    TEST_ASSERT_TRUE(sm->m_ready);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csGetError(sm)->m_code);
+
+    const State* state = findState(sm, 1);
+    TEST_ASSERT_EQUAL_STRING("step", state->m_name);
+    TEST_ASSERT_EQUAL_INT(2, state->m_parentId);
+    TEST_ASSERT_EQUAL_INT(0, state->m_encapsulatedModule);
+    TEST_ASSERT_TRUE(state->m_action == loaderAction);
+    TEST_ASSERT_EQUAL_INT(1, findState(sm, 2)->m_encapsulatedModule);
+
+    const Transition* transition = (const Transition*)getFromDictIndex(sm->m_transitions, 1);
+    TEST_ASSERT_EQUAL_INT(7, transition->m_id);
+    TEST_ASSERT_EQUAL_INT(2, transition->m_idIn);
+    TEST_ASSERT_EQUAL_INT(CS_FINAL, transition->m_idOut);
+    TEST_ASSERT_TRUE(transition->m_interrupt);
+    TEST_ASSERT_TRUE(transition->m_evaluation == loaderEvaluation);
+}
+
+/**
+ * The transitions keep the order of the file, not the order of their IDs (B4).
+ */
+static void testFileOrder(void) {
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, load(MACHINE(IDLE, END ", " START)));
+    TEST_ASSERT_EQUAL_INT(1, csGetTrID((const Transition*)getFromDictIndex(sm->m_transitions, 0)));
+    TEST_ASSERT_EQUAL_INT(0, csGetTrID((const Transition*)getFromDictIndex(sm->m_transitions, 1)));
+}
+
+/**
+ * Every missing name is listed, once each (B13).
+ */
+static void testMissingFunctions(void) {
+    assertRefused(CS_ERR_MISSING_FUNCTION, "functions not found: noAction, noEvaluation, noOther;",
+                  MACHINE("\"a\": {\"id\": 1, \"action\": \"noAction\", \"encapsulation\": false}, \"b\": {\"id\": 2, \"action\": \"noAction\", \"encapsulation\": false}",
+                          "\"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"noEvaluation\"}, "
+                          "\"go\": {\"id\": 1, \"id_in\": 1, \"id_out\": 2, \"evaluation\": \"loaderEvaluation\"}, "
+                          "\"out\": {\"id\": 2, \"id_in\": 2, \"id_out\": \"inf\", \"evaluation\": \"noOther\"}"));
+}
+
+/**
+ * Loading writes no file, even when functions are missing (B20): neither the machine, nor the files it names.
+ */
+static void testNothingWritten(void) {
+    const char* text = MACHINE("\"a\": {\"id\": 1, \"action\": \"noAction\", \"encapsulation\": false}", START);
+    char content[1024] = "";
+
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_MISSING_FUNCTION, load(text));
+
+    FILE* file = fopen(path, "r");
+    TEST_ASSERT_NOT_NULL(file);
+    TEST_ASSERT_EQUAL_size_t(strlen(text), fread(content, 1, sizeof(content) - 1, file));
+    fclose(file);
+    TEST_ASSERT_EQUAL_STRING(text, content);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access("written.h", F_OK));
+    TEST_ASSERT_NOT_EQUAL_INT(0, access("written.c", F_OK));
+}
+
+/**
+ * A file that is missing, a folder and no name at all are refused.
+ */
+static void testUnreadableFile(void) {
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_FILE_NOT_READ, csLoadJSONFile(sm, CS_TEST_OUTPUT_DIR "/missing.json", false));
+    TEST_ASSERT_NOT_NULL(strstr(csGetError(sm)->m_message, "missing.json"));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_FILE_NOT_READ, csLoadJSONFile(sm, CS_TEST_OUTPUT_DIR, false));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_INVALID_ARGUMENT, csLoadJSONFile(sm, NULL, false));
+}
+
+/**
+ * A text that is empty, cut, or followed by something else is not JSON.
+ */
+static void testInvalidJSON(void) {
+    assertRefused(CS_ERR_INVALID_JSON, "JSON", "");
+    assertRefused(CS_ERR_INVALID_JSON, "JSON", "{\"SM\": ");
+    assertRefused(CS_ERR_INVALID_JSON, "JSON", MACHINE(IDLE, START) " more");
+}
+
+/**
+ * JSON that is not a machine is refused.
+ */
+static void testInvalidFormat(void) {
+    assertRefused(CS_ERR_INVALID_FORMAT, "SM.StateMachine", "[]");
+    assertRefused(CS_ERR_INVALID_FORMAT, "SM.StateMachine", "{\"SM\": {\"StateMachine\": {\"State\": {}}}}");
+    assertRefused(CS_ERR_INVALID_FORMAT, "a", MACHINE("\"a\": {\"id\": 1, \"encapsulation\": false}", START));
+    assertRefused(CS_ERR_INVALID_FORMAT, "a", MACHINE("\"a\": {\"id\": 1, \"action\": \"loaderAction\", \"encapsulation\": \"no\"}", START));
+    assertRefused(CS_ERR_INVALID_FORMAT, "in", MACHINE(IDLE, "\"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1}"));
+    assertRefused(CS_ERR_INVALID_FORMAT, "in", MACHINE(IDLE, "\"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"loaderEvaluation\", \"interrupt\": 1}"));
+}
+
+/**
+ * IDs and ends that are not whole numbers in the limits are refused, and never rounded (B14).
+ */
+static void testInvalidNumbers(void) {
+    const char* ids[] = {"1.5", "-1", "2147483647", "1e300", "\"1\"", "null", "true"};
+    char text[1024];
+
+    for (size_t i = 0; i < sizeof(ids) / sizeof(ids[0]); i++) {
+        snprintf(text, sizeof(text), "{\"SM\": {\"StateMachine\": {\"State\": {\"a\": {\"id\": %s, \"action\": \"loaderAction\"}}, \"Transition\": {}}}}", ids[i]);
+        assertRefused(CS_ERR_INVALID_ID, "state a", text);
+
+        snprintf(text, sizeof(text), "{\"SM\": {\"StateMachine\": {\"State\": {}, \"Transition\": {\"t\": {\"id\": %s}}}}}", ids[i]);
+        assertRefused(CS_ERR_INVALID_ID, "transition t", text);
+
+        snprintf(text, sizeof(text), "{\"SM\": {\"StateMachine\": {\"State\": {\"a\": {\"id\": 1, \"parent\": %s, \"action\": \"loaderAction\"}}, \"Transition\": {}}}}", ids[i]);
+        assertRefused(CS_ERR_INVALID_PARENT, "(a)", text);
+    }
+
+    assertRefused(CS_ERR_INVALID_ID, "id_in", MACHINE(IDLE, "\"in\": {\"id\": 0, \"id_in\": \"-inf\", \"id_out\": 1, \"evaluation\": \"loaderEvaluation\"}"));
+    assertRefused(CS_ERR_INVALID_ID, "id_out", MACHINE(IDLE, "\"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": -2147483647, \"evaluation\": \"loaderEvaluation\"}"));
+}
+
+/**
+ * strict reaches the checks (D3).
+ */
+static void testStrict(void) {
+    path = writeFile(MACHINE(IDLE, START));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_FINAL_TRANSITION, csLoadJSONFile(sm, path, true));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csLoadJSONFile(sm, path, false));
+}
+
+/**
+ * A machine can be loaded after a refusal, but not on top of another one, which is left as it was.
+ */
+static void testLoadTwice(void) {
+    assertRefused(CS_ERR_INITIAL_TRANSITION, "initial", MACHINE(IDLE, END));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, load(MACHINE(IDLE, START ", " END)));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_NOT_EMPTY, csLoadJSONFile(sm, path, false));
+    TEST_ASSERT_EQUAL_INT(1, getDictSize(sm->m_states));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
+}
+
+/**
+ * Run the tests of this module.
+ * @return The number of failed tests.
+ */
+int main(void) {
+    UNITY_BEGIN();
+
+    RUN_TEST(testLoad);
+    RUN_TEST(testFileOrder);
+    RUN_TEST(testMissingFunctions);
+    RUN_TEST(testNothingWritten);
+    RUN_TEST(testUnreadableFile);
+    RUN_TEST(testInvalidJSON);
+    RUN_TEST(testInvalidFormat);
+    RUN_TEST(testInvalidNumbers);
+    RUN_TEST(testStrict);
+    RUN_TEST(testLoadTwice);
+
+    return UNITY_END();
+}

@@ -37,6 +37,7 @@
 #ifndef DICTIONARY_H
 #define DICTIONARY_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,19 +63,20 @@ int getDictSize(Dict* dict);
  * Add an entry at the end of a dictionary. The entries keep the order in which they are added.
  * @param dict The dictionary.
  * @param data The data. It is not copied.
- * @param key The key. It is not copied.
+ * @param key The key, of the type given to createDict. It is not copied.
+ * @return Whether it was added; false without memory.
  */
-void addToDict(Dict* dict, void* data, void* key);
+bool addToDict(Dict* dict, void* data, void* key);
 
 /**
- * Remove the entry at an index. Its data is not freed.
+ * Remove the entry at an index. Its data is not freed. Nothing happens when the index is outside the dictionary.
  * @param dict The dictionary.
  * @param index The index.
  */
 void removeFromDictIndex(Dict* dict, int index);
 
 /**
- * Remove the first entry with a key. Its data is not freed.
+ * Remove the first entry with a key. Its data is not freed. Nothing happens when no entry has this key.
  * @param dict The dictionary.
  * @param key The key.
  */
@@ -84,7 +86,7 @@ void removeFromDictKey(Dict* dict, void* key);
  * Get the data at an index.
  * @param dict The dictionary.
  * @param index The index.
- * @return The data.
+ * @return The data, or NULL when the index is outside the dictionary.
  */
 void* getFromDictIndex(Dict* dict, int index);
 
@@ -98,7 +100,7 @@ void* getFromDictKey(Dict* dict, void* key);
 
 /**
  * Free a dictionary, with the lists and dictionaries it contains. Other data is not freed.
- * @param dict The address of the dictionary pointer, set to NULL.
+ * @param dict The address of the dictionary pointer, set to NULL. Nothing happens when it is NULL already.
  */
 void freeDict(Dict** dict);
 

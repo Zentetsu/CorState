@@ -77,9 +77,12 @@ CS_API void csFreeStateMachine(StateMachine** sm);
 /* ------------------------------------------- */
 
 /**
- * Load a machine from a JSON file and check it, so that it is ready to run. Nothing is ever written (B20). Actions and
- * evaluations are looked up by name among the exported functions of the program and of its libraries. On a refusal the
- * machine is left empty, and csGetError tells why, with every missing name (B13, B14).
+ * Load a machine from a JSON file and check it, so that it is ready to run. Nothing is ever written (B20). On a refusal
+ * the machine is left empty, and csGetError tells why, with every missing name (B13, B14).
+ * The actions and the evaluations are the functions that the program declares for its state machine, `void name(void)` and
+ * `int name(void)`, found by their names with dlsym. They must not be static. In C++, each needs its plain name: declare it
+ * extern "C", or with a label, `void name() asm("name");`. The program must export its symbols: the CMake target
+ * CorState::CorState arranges it, otherwise link the program with -rdynamic.
  * @param sm The state machine, still empty.
  * @param filename The path to the JSON file.
  * @param strict Whether the machine must have exactly one final transition (D3).
@@ -142,21 +145,22 @@ CS_API char csGetStEncapsulatedModule(const State* state);
 CS_API void csSetStParent(State* state, int parentId);
 
 /**
- * Free a state that was not added to a machine.
+ * Free a state that no machine owns.
  * @param state The address of the state pointer, set to NULL.
  */
 CS_API void csFreeState(State** state);
 
 /**
- * Add a state to a machine, which then owns it. The machine must be checked again before it runs.
+ * Add a state to a machine, which then owns it. The machine must be checked again before it runs, and a state must not
+ * be changed any more once it is checked.
  * @param sm The state machine.
  * @param state The state.
- * @return The error code.
+ * @return The error code. On an error, the state still belongs to the caller.
  */
 CS_API CsError csAddState(StateMachine* sm, State* state);
 
 /**
- * Remove a state from a machine. The machine must be checked again before it runs.
+ * Remove a state from a machine, and free it. The machine must be checked again before it runs.
  * @param sm The state machine.
  * @param id The ID of the state.
  */
@@ -209,22 +213,22 @@ CS_API void csSetTrInterrupt(Transition* transition, bool interrupt);
 CS_API void csSetEvaluation(Transition* transition, int (*evaluation)(void));
 
 /**
- * Free a transition that was not added to a machine.
+ * Free a transition that no machine owns.
  * @param transition The address of the transition pointer, set to NULL.
  */
 CS_API void csFreeTransition(Transition** transition);
 
 /**
  * Add a transition to a machine, which then owns it. Transitions are tried in the order they are added (B4). The
- * machine must be checked again before it runs.
+ * machine must be checked again before it runs, and a transition must not be changed any more once it is checked.
  * @param sm The state machine.
  * @param transition The transition.
- * @return The error code.
+ * @return The error code. On an error, the transition still belongs to the caller.
  */
 CS_API CsError csAddTransition(StateMachine* sm, Transition* transition);
 
 /**
- * Remove a transition from a machine. The machine must be checked again before it runs.
+ * Remove a transition from a machine, and free it. The machine must be checked again before it runs.
  * @param sm The state machine.
  * @param id The ID of the transition.
  */
@@ -262,14 +266,16 @@ CS_API CsStatus csStart(StateMachine* sm);
 
 /**
  * Put a machine back before its initial transition, whatever happened before, for a caller that uses csStep (B15). The
- * last error and a stop request that is still waiting are forgotten. No function is called.
+ * last error is forgotten, but not a stop request that is still waiting (B16). No function is called.
  * @param sm The state machine.
  */
 CS_API void csRestart(StateMachine* sm);
 
 /**
- * Request the end of a running machine, from any thread or from a signal handler (B16). The current action finishes,
- * then csStart or the next csStep gives CS_STATUS_FINISHED without calling anything more.
+ * Request the end of a machine, from any thread or from a signal handler (B16). The function that is running finishes,
+ * nothing more is called, and the step gives CS_STATUS_FINISHED, as does csStart. A request is never lost: made while no
+ * step is running, it is taken by the next one, before anything is called. Made before the machine is started, or after
+ * it ended, it ends the next start at once; the start after that one runs normally.
  * @param sm The state machine.
  */
 CS_API void csStop(StateMachine* sm);

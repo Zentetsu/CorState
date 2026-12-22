@@ -50,7 +50,7 @@ static void rest(void) {}
 static int always(void) { return 1; }
 
 /**
- * Build a machine as a program does, with the public header and the shared library only. It is compiled as C and as C++.
+ * Build a machine as a program does, with the public header and the shared library only.
  * @return 0 on success.
  */
 int main(void) {
@@ -64,6 +64,8 @@ int main(void) {
 
     int failed = csAddState(sm, state) != CS_ERR_OK || csAddTransition(sm, transition) != CS_ERR_OK || strcmp(csGetName(sm), "machine") != 0;
 
+    failed = failed || csCheckStateMachineIntegrity(sm, false) != CS_ERR_OK || csStep(sm) != CS_STATUS_RUNNING;
+    failed = failed || csStep(sm) != CS_STATUS_ERROR || csGetError(sm)->m_stateId != csGetStID(state);
     csFreeStateMachine(&sm);
 
     return failed || sm != NULL;

@@ -392,21 +392,68 @@ static void testDictKeyAsInt(void) {
 }
 
 /**
- * An integer key and a string key are found in the same dictionary.
+ * Integer keys are compared as integers: 0 and 256 differ only after their first byte, and the largest ID has no byte
+ * equal to 0.
  */
-static void testDictKeyAsNoType(void) {
+static void testDictIntegerKeys(void) {
     Dict* dict = createDict(T_STRING, T_INT);
+    int keys[] = {0, 256, 2147483646};
+    int same[] = {2147483646, 256, 0};
+    int unknown = 512;
 
-    int key1 = 1;
-    addToDict(dict, "Hello", &key1);
-    addToDict(dict, "World", "1");
+    addToDict(dict, "zero", &keys[0]);
+    addToDict(dict, "two hundred and fifty-six", &keys[1]);
+    addToDict(dict, "largest", &keys[2]);
 
-    TEST_ASSERT_EQUAL_STRING("Hello", getFromDictKey(dict, &key1));
-    TEST_ASSERT_EQUAL_STRING("World", getFromDictKey(dict, "1"));
+    TEST_ASSERT_EQUAL_STRING("largest", getFromDictKey(dict, &same[0]));
+    TEST_ASSERT_EQUAL_STRING("two hundred and fifty-six", getFromDictKey(dict, &same[1]));
+    TEST_ASSERT_EQUAL_STRING("zero", getFromDictKey(dict, &same[2]));
+    TEST_ASSERT_NULL(getFromDictKey(dict, &unknown));
+
+    removeFromDictKey(dict, &same[1]);
+    TEST_ASSERT_EQUAL_INT(2, getDictSize(dict));
+    TEST_ASSERT_EQUAL_STRING("zero", getFromDictKey(dict, &same[2]));
 
     freeDict(&dict);
+}
 
-    TEST_ASSERT_NULL(dict);
+/**
+ * Data added after the last entry was removed comes right after the others, and the keys follow.
+ */
+static void testAddAfterRemovingLastEntry(void) {
+    Dict* dict = createDict(T_STRING, T_STRING);
+
+    addToDict(dict, "Hello", "1");
+    addToDict(dict, "World", "2");
+    removeFromDictKey(dict, "2");
+    TEST_ASSERT_EQUAL_PTR(dict->m_head, dict->m_tail);
+    TEST_ASSERT_EQUAL_INT(1, getListSize(dict->m_keys));
+
+    addToDict(dict, "Zentetsu", "3");
+    TEST_ASSERT_EQUAL_INT(2, getDictSize(dict));
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", getFromDictIndex(dict, 1));
+    TEST_ASSERT_EQUAL_STRING("3", getFromList(dict->m_keys, 1));
+
+    freeDict(&dict);
+}
+
+/**
+ * An index outside the dictionary changes nothing and gives nothing.
+ */
+static void testIndexOutsideDict(void) {
+    Dict* dict = createDict(T_STRING, T_STRING);
+
+    TEST_ASSERT_NULL(getFromDictIndex(dict, 0));
+    removeFromDictIndex(dict, 0);
+
+    addToDict(dict, "Hello", "1");
+    TEST_ASSERT_NULL(getFromDictIndex(dict, 1));
+    TEST_ASSERT_NULL(getFromDictIndex(dict, -1));
+    removeFromDictIndex(dict, 1);
+    removeFromDictIndex(dict, -1);
+    TEST_ASSERT_EQUAL_INT(1, getDictSize(dict));
+
+    freeDict(&dict);
 }
 
 /**
@@ -433,7 +480,9 @@ int main(void) {
     RUN_TEST(testPrintDictList);
     RUN_TEST(testPrintDictDict);
     RUN_TEST(testDictKeyAsInt);
-    RUN_TEST(testDictKeyAsNoType);
+    RUN_TEST(testDictIntegerKeys);
+    RUN_TEST(testAddAfterRemovingLastEntry);
+    RUN_TEST(testIndexOutsideDict);
 
     return UNITY_END();
 }

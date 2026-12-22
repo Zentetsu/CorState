@@ -36,6 +36,31 @@
 
 #include "container/dictionary.h"
 
+/**
+ * Find the first entry with a key, compared with the type of the keys.
+ * @param dict The dictionary.
+ * @param key The key.
+ * @return The index of the entry, or -1 when no entry has this key.
+ */
+static int findKey(const Dict* dict, const void* key) {
+    EqFunc eqfct = eqTest(dict->m_kType);
+    int index = 0;
+
+    if (eqfct == NULL) {
+        return -1;
+    }
+
+    for (const NodeDict* node = dict->m_head; node != NULL; node = node->m_next) {
+        if (eqfct(node->m_key, key)) {
+            return index;
+        }
+
+        index++;
+    }
+
+    return -1;
+}
+
 Dict* createDict(int dType, int kType) {
     Dict* dict = (Dict*)malloc(sizeof(Dict));
 
@@ -43,9 +68,16 @@ Dict* createDict(int dType, int kType) {
         return NULL;
     }
 
+    dict->m_keys = createList(kType);
+
+    if (dict->m_keys == NULL) {
+        free(dict);
+
+        return NULL;
+    }
+
     dict->m_head = NULL;
     dict->m_tail = NULL;
-    dict->m_keys = createList(kType);
     dict->m_size = 0;
     dict->m_dType = dType;
     dict->m_kType = kType;
@@ -55,11 +87,17 @@ Dict* createDict(int dType, int kType) {
 
 int getDictSize(Dict* dict) { return dict->m_size; }
 
-void addToDict(Dict* dict, void* data, void* key) {
+bool addToDict(Dict* dict, void* data, void* key) {
     NodeDict* node = (NodeDict*)malloc(sizeof(NodeDict));
 
     if (node == NULL) {
-        return;
+        return false;
+    }
+
+    if (!addToList(dict->m_keys, key)) {
+        free(node);
+
+        return false;
     }
 
     node->m_data = data;
@@ -76,18 +114,18 @@ void addToDict(Dict* dict, void* data, void* key) {
 
     dict->m_size++;
 
-    addToList(dict->m_keys, key);
+    return true;
 }
 
 void removeFromDictIndex(Dict* dict, int index) {
+    if (index < 0 || index >= dict->m_size) {
+        return;
+    }
+
     NodeDict* node = dict->m_head;
     NodeDict* prev = NULL;
 
     for (int i = 0; i < index; i++) {
-        if (node == NULL) {
-            return;
-        }
-
         prev = node;
         node = node->m_next;
     }
@@ -98,66 +136,45 @@ void removeFromDictIndex(Dict* dict, int index) {
         prev->m_next = node->m_next;
     }
 
-    removeFromListData(dict->m_keys, node->m_key, dict->m_kType);
+    if (dict->m_tail == node) {
+        dict->m_tail = prev;
+    }
+
+    removeFromListIndex(dict->m_keys, index);
 
     free(node);
     dict->m_size--;
 }
 
 void removeFromDictKey(Dict* dict, void* key) {
-    NodeDict* node = dict->m_head;
-    NodeDict* prev = NULL;
+    int index = findKey(dict, key);
 
-    while (node != NULL) {
-        if (strcmp(node->m_key, key) == 0) {
-            if (prev == NULL) {
-                dict->m_head = node->m_next;
-            } else {
-                prev->m_next = node->m_next;
-            }
-
-            removeFromListData(dict->m_keys, key, dict->m_kType);
-
-            free(node);
-            dict->m_size--;
-
-            return;
-        }
-
-        prev = node;
-        node = node->m_next;
+    if (index != -1) {
+        removeFromDictIndex(dict, index);
     }
 }
 
 void* getFromDictIndex(Dict* dict, int index) {
+    if (index < 0 || index >= dict->m_size) {
+        return NULL;
+    }
+
     NodeDict* node = dict->m_head;
 
     for (int i = 0; i < index; i++) {
-        if (node == NULL) {
-            return NULL;
-        }
-
         node = node->m_next;
     }
 
     return node->m_data;
 }
 
-void* getFromDictKey(Dict* dict, void* key) {
-    NodeDict* node = dict->m_head;
-
-    while (node != NULL) {
-        if (strcmp(node->m_key, key) == 0) {
-            return node->m_data;
-        }
-
-        node = node->m_next;
-    }
-
-    return NULL;
-}
+void* getFromDictKey(Dict* dict, void* key) { return getFromDictIndex(dict, findKey(dict, key)); }
 
 void freeDict(Dict** dict) {
+    if (*dict == NULL) {
+        return;
+    }
+
     NodeDict* node = (*dict)->m_head;
 
     while (node != NULL) {

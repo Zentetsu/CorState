@@ -1,5 +1,5 @@
 # CorState
-Lightweight and versatile State Machine library
+Lightweight and versatile State Machine library, for programs in C and in C++
 
 ### Features
 * State Machine implementation
@@ -13,9 +13,8 @@ Lightweight and versatile State Machine library
 * Petry Net implementation
 
 ### Status
-The C library is being rewritten on this branch: the API is there, the machines do not run yet. See
-[docs/BEHAVIOR.md](docs/BEHAVIOR.md) for what it must do and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code
-is organized.
+Version 2 of the C library is a rewrite, with a new API. See [docs/BEHAVIOR.md](docs/BEHAVIOR.md) for what a machine does and
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is organized.
 
 ### Building process
 
@@ -26,18 +25,145 @@ is organized.
 Add ``-DBUILD_TESTS=ON`` for the tests, and ``-DBUILD_TOOLS=ON`` for the code generation.
 
 ### Use case
-#### Code generation from JSON file
-```console
-> generateStateMachine -f ./path/to/file.json
-```
-
-#### Build and call
+#### Build a program
 ```cmake
 find_package(CorState REQUIRED)
 target_link_libraries(robot PRIVATE CorState::CorState)
 ```
+C and C++ use the same library, the same header and the same functions. Without CMake, `-rdynamic` is needed to load a file
+(see below):
+```console
+> gcc robot.c -o robot -lCorState -rdynamic
+> g++ robot.cpp -o robot -lCorState -rdynamic
+```
+
+#### Load a machine from a file, in C
 ```c
 #include <corstate/corstate.h>
+#include <stdio.h>
+
+void move(void) { puts("move"); }
+int always(void) { return 1; }
+
+int main(void) {
+    StateMachine* sm = csCreateStateMachine("robot");
+
+    if (csLoadJSONFile(sm, "robot.json", false) != CS_ERR_OK) {
+        fprintf(stderr, "%s\n", csGetError(sm)->m_message);
+        csFreeStateMachine(&sm);
+        return 1;
+    }
+
+    CsStatus status = CS_STATUS_RUNNING;
+    while (status == CS_STATUS_RUNNING) {
+        status = csStep(sm);
+    }
+
+    if (status == CS_STATUS_ERROR) {
+        fprintf(stderr, "%s\n", csGetError(sm)->m_message);
+    }
+
+    csFreeStateMachine(&sm);
+    return status == CS_STATUS_FINISHED ? 0 : 1;
+}
+```
+```json
+{"SM": {"StateMachine": {
+    "State": {"move": {"id": 1, "action": "move", "encapsulation": false}},
+    "Transition": {
+        "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "always"},
+        "out": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "always"}
+    }
+}}}
+```
+The library finds `move` and `always` by their names, with `dlsym`. So these functions must not be `static`, and the program
+must export its symbols: the CMake target arranges it, otherwise pass `-rdynamic` when linking. A function that is not found
+is a refusal, and the message lists them all.
+
+`csStart(sm)` makes all the steps in one call. `csStop(sm)` ends the machine from another thread, from a signal handler or
+from an action: the function that is running finishes, and nothing more is called. A request is never lost: made while the
+machine does not run, it ends the next start.
+
+#### The same in C++
+A C++ compiler changes the name of a function, and `dlsym` looks for the plain one. Give it back in one of these two ways, a
+label or `extern "C"`. A function that keeps its C++ name is refused as missing. `robot.json` is the file above.
+```cpp
+#include <corstate/corstate.h>
+
+#include <iostream>
+
+void move() asm("move");
+
+extern "C" {
+int always();
+}
+
+void move() { std::cout << "move" << std::endl; }
+int always() { return 1; }
+
+int main() {
+    StateMachine* sm = csCreateStateMachine("robot");
+
+    if (csLoadJSONFile(sm, "robot.json", false) != CS_ERR_OK) {
+        std::cerr << csGetError(sm)->m_message << std::endl;
+        csFreeStateMachine(&sm);
+        return 1;
+    }
+
+    CsStatus status = CS_STATUS_RUNNING;
+    while (status == CS_STATUS_RUNNING) {
+        status = csStep(sm);
+    }
+
+    if (status == CS_STATUS_ERROR) {
+        std::cerr << csGetError(sm)->m_message << std::endl;
+    }
+
+    csFreeStateMachine(&sm);
+    return status == CS_STATUS_FINISHED ? 0 : 1;
+}
+```
+
+#### Build a machine by hand
+This program is valid in C and in C++.
+```c
+#include <corstate/corstate.h>
+#include <stdio.h>
+
+static void move(void) { puts("move"); }
+static int always(void) { return 1; }
+
+int main(void) {
+    StateMachine* sm = csCreateStateMachine("robot");
+    State* state = csCreateState(1);
+    Transition* first = csCreateTransition(0);
+    Transition* last = csCreateTransition(1);
+
+    csSetStName(state, "move");
+    csSetStAction(state, move);
+    csSetTrInOutID(first, CS_INITIAL, 1);
+    csSetEvaluation(first, always);
+    csSetTrInOutID(last, 1, CS_FINAL);
+    csSetEvaluation(last, always);
+
+    csAddState(sm, state);
+    csAddTransition(sm, first);
+    csAddTransition(sm, last);
+
+    if (csCheckStateMachineIntegrity(sm, false) != CS_ERR_OK || csStart(sm) != CS_STATUS_FINISHED) {
+        fprintf(stderr, "%s\n", csGetError(sm)->m_message);
+    }
+
+    csFreeStateMachine(&sm);
+    return 0;
+}
+```
+The machine owns what is added to it. It must be checked before it runs, and again after any change. These functions can be
+`static`, and need no plain name in C++: nothing looks for their names.
+
+#### Code generation from JSON file
+```console
+> generateStateMachine -f ./path/to/file.json
 ```
 
 ### More

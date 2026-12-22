@@ -63,16 +63,18 @@ int getListSize(List* list);
  * Add data at the end of a list.
  * @param list The list.
  * @param data The data. It is not copied.
+ * @return Whether it was added; false without memory.
  */
-void addToList(List* list, void* data);
+bool addToList(List* list, void* data);
 
 /**
- * Insert data into a list. Nothing happens when the index is above the size of the list.
+ * Insert data into a list.
  * @param list The list.
  * @param data The data. It is not copied.
- * @param index The index the data will have.
+ * @param index The index the data will have, from 0 to the size of the list.
+ * @return Whether it was inserted; false when the index is outside the list, or without memory.
  */
-void insertToList(List* list, void* data, int index);
+bool insertToList(List* list, void* data, int index);
 
 /**
  * Remove the data at an index. Nothing happens when the index is outside the list.
@@ -82,7 +84,7 @@ void insertToList(List* list, void* data, int index);
 void removeFromListIndex(List* list, int index);
 
 /**
- * Remove the first data equal to a value.
+ * Remove the first data equal to a value. Nothing happens when there is none.
  * @param list The list.
  * @param data The value.
  * @param type The type used to compare them, T_INT to T_CHAR.
@@ -90,11 +92,11 @@ void removeFromListIndex(List* list, int index);
 void removeFromListData(List* list, void* data, int type);
 
 /**
- * Remove the first data of a list.
+ * Remove the last data of a list, the one addToList put there last.
  * @param list The list.
  * @return The data, or NULL when the list is empty.
  */
-void* popFromList(List* list);
+void* popLastFromList(List* list);
 
 /**
  * Get the data at an index.
@@ -114,7 +116,7 @@ char inList(List* list, void* data);
 
 /**
  * Free a list, with the lists and dictionaries it contains. Other data is not freed.
- * @param list The address of the list pointer, set to NULL.
+ * @param list The address of the list pointer, set to NULL. Nothing happens when it is NULL already.
  */
 void freeList(List** list);
 
@@ -139,6 +141,6 @@ bool pushFromSpare(List* list, List* spare, void* data);
  * @param list The list.
  * @param spare The list of the nodes that are not used.
  */
-void popToSpare(List* list, List* spare);
+void popLastToSpare(List* list, List* spare);
 
 #endif /* GENERIC_LIST_H */

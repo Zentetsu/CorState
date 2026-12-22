@@ -46,6 +46,7 @@ It cannot detect:
 - a comment that is wrong but well formed, or a Last Modified date that was not updated;
 - functions written by a macro, or a comment inside the definition of a macro;
 - functions that return a pointer to a function without a typedef, or definitions in the old K&R style;
+- functions inside a class, a namespace or a template, and lambdas: C++ files are read as C with extern "C" and asm labels;
 - names in code that only another platform or another #if branch compiles;
 - some names in the files that include a header missing from the repository (unity.h, and the CorState.h of the old
   C version): an empty header takes its place, and what clang cannot understand without it is not checked;
@@ -63,17 +64,20 @@ import tempfile
 import tokenize
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-C_FILES = (".c", ".h", ".cpp")
+C_FILES = (".c", ".h", ".cpp", ".hpp")
+HEADERS = (".h", ".hpp")
 HASH_FILES = (".cmake", ".cmake.in", ".sh", "CMakeLists.txt")
 MISSING_HEADERS = ("unity.h", "CorState.h")
 CLANG_FLAGS = [
     "-D_POSIX_C_SOURCE=200809L",
     '-DCS_TEST_DATA_DIR=""',
+    '-DCS_TEST_OUTPUT_DIR=""',
     "-DCS_VERSION_MAJOR=0",
     "-DCS_VERSION_MINOR=0",
     "-DCS_VERSION_PATCH=0",
     "-Iproject/cs/include",
     "-Iproject/cs/src",
+    "-Iproject/tests",
     "-ferror-limit=0",
 ]
 
@@ -193,7 +197,7 @@ class Declaration:
         self.is_definition = is_definition
         before = [text for text, _ in tokens[:name_index]]
         self.is_static = "static" in before
-        ignored = ("static", "inline", "extern", "_Noreturn")
+        ignored = ("static", "inline", "extern", "_Noreturn", '"C"')
         self.returns_void = [t for t in before if t not in ignored and not re.fullmatch(r"[A-Z][A-Z0-9_]+", t)] == ["void"]
         self.parameters = parameter_names(tokens[name_index + 2 : closing_index(tokens, name_index + 1)])
 
@@ -407,12 +411,12 @@ def check_c(texts):
 
     """
     parsed = {path: parse_c(text) for path, text in texts.items()}
-    declared = {f.name for path, (functions, _) in parsed.items() if path.endswith(".h") for f in functions}
+    declared = {f.name for path, (functions, _) in parsed.items() if path.endswith(HEADERS) for f in functions}
     problems = []
     for path, (functions, found) in parsed.items():
         problems += [(path, line, message) for line, message in found]
         for function in functions:
-            in_header = path.endswith(".h")
+            in_header = path.endswith(HEADERS)
             if not in_header and not function.is_definition:
                 continue
             documented_elsewhere = not in_header and not function.is_static and function.name in declared
@@ -522,7 +526,7 @@ def run_tidy(path, text, stand_ins):
         list: problems, as (path, line, message)
 
     """
-    language = ["-xc++", "-std=c++17"] if path.endswith(".cpp") else ["-xc", "-std=c11"]
+    language = ["-xc++", "-std=c++17"] if path.endswith((".cpp", ".hpp")) else ["-xc", "-std=c11"]
     command = ["clang-tidy", "--quiet", path, "--"] + language + CLANG_FLAGS + ["-I" + stand_ins]
     result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
     is_partial = any(re.search(r'#include ["<]%s[">]' % re.escape(name), text) for name in MISSING_HEADERS)

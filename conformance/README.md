@@ -19,8 +19,7 @@ cases that the Python and the C version must both pass.
 
 The `cs` target compiles the sources of `project/cs` with `targets/csHarness.c` in a
 temporary folder, and loads each case with `csLoadJSONFile`, then drives it with
-`csStep`. It only needs a C compiler. As long as the library is a skeleton, every
-case fails with `not implemented`.
+`csStep`. It only needs a C compiler. Every case must pass.
 
 The `c` target needs a built copy of the C branch (with its `build/lib`), given
 with `--c-tree` or the `CORSTATE_C_TREE` variable; there is no default. Without

@@ -65,7 +65,6 @@ typedef struct StateMachine {
     Situation m_situation;
     CsStatus m_status; /* of the last step */
     bool m_ready;      /* loaded or checked, and not changed since */
-    bool m_parentsInferred;
     atomic_bool m_stopRequested;
     CsErrorDetail m_error;
     char* m_message; /* the text of m_error, reserved before running */
@@ -73,5 +72,26 @@ typedef struct StateMachine {
     CsReportHandler m_reportHandler;
     void* m_reportData;
 } StateMachine;
+
+/**
+ * Find a state by its ID.
+ * @param sm The state machine.
+ * @param id The ID.
+ * @return The state, or NULL when the machine has none with this ID.
+ */
+State* findState(const StateMachine* sm, int id);
+
+/**
+ * Forget the run of a machine: nothing is active any more, and the next step is the first one. The nodes of the stack
+ * go back to the spare ones. A stop request is not forgotten (B16).
+ * @param sm The state machine.
+ */
+void resetRun(StateMachine* sm);
+
+/**
+ * Remove and free everything a machine contains: states, transitions and the content of the file.
+ * @param sm The state machine.
+ */
+void emptyStateMachine(StateMachine* sm);
 
 #endif /* STATE_MACHINE_H */

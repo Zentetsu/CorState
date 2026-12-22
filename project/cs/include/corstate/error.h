@@ -46,7 +46,6 @@ typedef int CsError;
 /* ------------------------------------------- */
 /* Category 1 - Use of the library             */
 /* ------------------------------------------- */
-#define CS_ERR_NOT_IMPLEMENTED 0x100  /* skeleton only: disappears with the last stub */
 #define CS_ERR_INVALID_ARGUMENT 0x101 /* a pointer that must be given is NULL */
 #define CS_ERR_NO_MEMORY 0x102
 #define CS_ERR_NOT_CHECKED 0x103 /* run before csLoadJSONFile or csCheckStateMachineIntegrity accepted the machine */

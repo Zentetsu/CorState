@@ -40,22 +40,24 @@
 #include "machine/stateMachine.h"
 
 /**
- * Call the evaluations of the candidate transitions, in the exact order of a step, until one is true (B4 to B7, D2).
+ * Call the evaluations of the candidate transitions, in the exact order of a step, until one is true (B4 to B7, D2). A
+ * stop request ends the search before the next call (B16).
  * @param sm The state machine.
  * @return The transition to take, or NULL when none is possible.
  */
 const Transition* selectTransition(StateMachine* sm);
 
 /**
- * Take a transition: leave and enter the levels it crosses, and run the actions of the states entered (B7 to B12).
+ * Take a transition: leave and enter the levels it crosses, and run the actions of the states entered (B7 to B12). A
+ * stop request ends the machine before the next action (B16).
  * @param sm The state machine.
  * @param transition The transition.
- * @return CS_STATUS_RUNNING, or CS_STATUS_FINISHED after a final transition.
+ * @return CS_STATUS_RUNNING, or CS_STATUS_FINISHED after a final transition or a stop request.
  */
 CsStatus takeTransition(StateMachine* sm, const Transition* transition);
 
 /**
- * Make a state the innermost active one, and run its action (B3).
+ * Make a state the innermost active one, report it, and run its action (B3), unless a stop was requested meanwhile (B16).
  * @param sm The state machine.
  * @param state The state.
  */
