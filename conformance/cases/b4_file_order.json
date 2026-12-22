@@ -1,0 +1,34 @@
+{
+  "name": "b4_file_order",
+  "checks": ["B4"],
+  "shows": "Transitions are tried in file order: not by ID, not by name, not by target.",
+  "StateMachine": {
+    "State": {
+      "here": {"id": 5, "action": "here", "encapsulation": false},
+      "low": {"id": 1, "action": "low", "encapsulation": false},
+      "mid": {"id": 2, "action": "mid", "encapsulation": false},
+      "high": {"id": 3, "action": "high", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 5, "evaluation": "start"},
+      "z_first": {"id": 9, "id_in": 5, "id_out": 3, "evaluation": "z_first"},
+      "y_second": {"id": 8, "id_in": 5, "id_out": 2, "evaluation": "y_second"},
+      "x_third": {"id": 7, "id_in": 5, "id_out": 1, "evaluation": "x_third"},
+      "end_high": {"id": 6, "id_in": 3, "id_out": 1, "evaluation": "end_high"},
+      "end_mid": {"id": 5, "id_in": 2, "id_out": 1, "evaluation": "end_mid"},
+      "out": {"id": 4, "id_in": 1, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "answers": {
+    "z_first": [false]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [here]",
+      "z_first=false y_second=true [mid]",
+      "end_mid=true [low]",
+      "end=true"
+    ]
+  }
+}

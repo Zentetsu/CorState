@@ -1,0 +1,30 @@
+{
+  "name": "b11_jump_in",
+  "checks": ["B11"],
+  "shows": "Jumping in runs the action of the container, then of the state reached; the entries are not tried.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": true},
+      "step_a": {"id": 3, "action": "step_a", "encapsulation": false, "parent": 2},
+      "step_b": {"id": 4, "action": "step_b", "encapsulation": false, "parent": 2}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "dive": {"id": 1, "id_in": 1, "id_out": 4, "evaluation": "dive"},
+      "enter": {"id": 2, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "next": {"id": 3, "id_in": 3, "id_out": 4, "evaluation": "next"},
+      "leave": {"id": 4, "id_in": 4, "id_out": -2, "evaluation": "leave"},
+      "out": {"id": 5, "id_in": 2, "id_out": "inf", "evaluation": "done"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [idle]",
+      "dive=true [work] [step_b]",
+      "leave=true",
+      "done=true"
+    ]
+  }
+}

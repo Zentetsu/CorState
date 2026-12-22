@@ -1,0 +1,37 @@
+{
+  "name": "file_without_parent",
+  "checks": ["File format"],
+  "shows": "Without any parent key, the containers are found by following the transitions from each entry.",
+  "StateMachine": {
+    "State": {
+      "outer": {"id": 1, "action": "outer", "encapsulation": true},
+      "inner": {"id": 2, "action": "inner", "encapsulation": true},
+      "leaf": {"id": 3, "action": "leaf", "encapsulation": false},
+      "after": {"id": 4, "action": "after", "encapsulation": false},
+      "rest": {"id": 5, "action": "rest", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "open": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "open"},
+      "enter": {"id": 2, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "leaf_done": {"id": 3, "id_in": 3, "id_out": -2, "evaluation": "leaf_done"},
+      "inner_done": {"id": 4, "id_in": 2, "id_out": 4, "evaluation": "inner_done"},
+      "after_done": {"id": 5, "id_in": 4, "id_out": -1, "evaluation": "after_done"},
+      "outer_done": {"id": 6, "id_in": 1, "id_out": 5, "evaluation": "outer_done"},
+      "out": {"id": 7, "id_in": 5, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [outer]",
+      "open=true [inner]",
+      "enter=true [leaf]",
+      "leaf_done=true",
+      "inner_done=true [after]",
+      "after_done=true",
+      "outer_done=true [rest]",
+      "end=true"
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "b14_exit_from_outside",
+  "checks": ["B14"],
+  "shows": "A transition to the exit of a state is refused when it starts outside that state.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": true},
+      "step": {"id": 3, "action": "step", "encapsulation": false, "parent": 2}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "skip": {"id": 2, "id_in": 1, "id_out": -2, "evaluation": "skip"},
+      "enter": {"id": 3, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "leave": {"id": 4, "id_in": 3, "id_out": -2, "evaluation": "leave"},
+      "out": {"id": 5, "id_in": 2, "id_out": "inf", "evaluation": "done"}
+    }
+  },
+  "expect": {
+    "result": "refused"
+  }
+}

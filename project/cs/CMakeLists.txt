@@ -1,76 +1,158 @@
-cmake_minimum_required(VERSION 3.11)
+# File: CMakeLists.txt
+# Created Date: Thursday, December 26th 2024, 6:19:44 pm
+# Author: Zentetsu
+#
+# ----
+#
+# Last Modified: Tue Dec 22 2026
+# Modified By: Zentetsu
+#
+# ----
+#
+# Project: CorState
+# Copyright (c) 2024 Zentetsu
+#
+# ----
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+#
+# ----
+# HISTORY:
+# Date      	By	Comments
+# ----------	---	---------------------------------------------------------
 
-# Define folders
-set(SRC_DIR ${CMAKE_SOURCE_DIR}/project/CorState/src)
-set(INCLUDE_DIR ${CMAKE_SOURCE_DIR}/project/CorState/include)
+cmake_minimum_required(VERSION 3.15)
 
-# CorState files
-set(CorState_HEADER
-    ${INCLUDE_DIR}/CorState.h
-    ${INCLUDE_DIR}/genericList.h
-    ${INCLUDE_DIR}/dictionary.h
-    ${INCLUDE_DIR}/stateMachine.h
-    ${INCLUDE_DIR}/state.h
-    ${INCLUDE_DIR}/transition.h
-    ${INCLUDE_DIR}/dataType.h
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+
+set(SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src)
+set(INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+# -----------------------------------------------------------------------------
+# Sources — one block per module (docs/ARCHITECTURE.md)
+# -----------------------------------------------------------------------------
+set(CS_SOURCES
+    # container
+    ${SRC_DIR}/container/dataType.c
+    ${SRC_DIR}/container/genericList.c
+    ${SRC_DIR}/container/dictionary.c
+    # machine
+    ${SRC_DIR}/machine/state.c
+    ${SRC_DIR}/machine/transition.c
+    ${SRC_DIR}/machine/stateMachine.c
+    # report — D1, B17
+    ${SRC_DIR}/report/report.c
+    # integrity — B14, D3, File format
+    ${SRC_DIR}/integrity/parents.c
+    ${SRC_DIR}/integrity/integrity.c
+    # loader — B13, B20
+    ${SRC_DIR}/loader/lookup.c
+    ${SRC_DIR}/loader/loader.c
+    # engine — B1 to B12, B15, B16
+    ${SRC_DIR}/engine/engine.c
+    # vendored
+    ${SRC_DIR}/vendor/cjson/cJSON.c
 )
 
-set(CorState_SOURCE
-    ${SRC_DIR}/genericList.c
-    ${SRC_DIR}/dictionary.c
-    ${SRC_DIR}/stateMachine.c
-    ${SRC_DIR}/state.c
-    ${SRC_DIR}/transition.c
-    ${SRC_DIR}/dataType.c
+set_source_files_properties(${SRC_DIR}/vendor/cjson/cJSON.c PROPERTIES COMPILE_FLAGS "-w")
+
+# -----------------------------------------------------------------------------
+# Every source is compiled once ...
+# -----------------------------------------------------------------------------
+add_library(corstate_objects OBJECT ${CS_SOURCES})
+
+set_target_properties(corstate_objects PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    C_VISIBILITY_PRESET hidden            # only functions marked CS_API are exported
 )
 
-# Define the executable
-add_library(CorState SHARED ${CorState_HEADER} ${CorState_SOURCE})
+target_include_directories(corstate_objects PRIVATE
+    ${INCLUDE_DIR}
+    ${SRC_DIR}
+)
+
+# -----------------------------------------------------------------------------
+# ... and packaged twice
+#
+# -rdynamic is passed on to the programs that link the library: the loader finds
+# their actions and evaluations by name only if the program exports them.
+# -----------------------------------------------------------------------------
+# The shared library programs link: public headers only.
+add_library(CorState SHARED $<TARGET_OBJECTS:corstate_objects>)
 
 set_target_properties(CorState PROPERTIES
-    PUBLIC_HEADER "${CorState_HEADER}"
+    VERSION ${PROJECT_VERSION}
+    SOVERSION ${PROJECT_VERSION_MAJOR}
 )
 
-target_link_libraries(CorState PUBLIC json-c::json-c)
-
-# target_include_directories(CorState PUBLIC ${INCLUDE_DIR})
 target_include_directories(CorState PUBLIC
     $<BUILD_INTERFACE:${INCLUDE_DIR}>
-    $<INSTALL_INTERFACE:include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
+target_link_libraries(CorState PRIVATE ${CMAKE_DL_LIBS})
+target_link_options(CorState INTERFACE -rdynamic)
 
-set_target_properties(CorState PROPERTIES
-    INSTALL_RPATH_USE_LINK_PATH TRUE
-    BUILD_WITH_INSTALL_RPATH TRUE
+# A static library for the tests and the tools: internal headers reachable. Not installed.
+add_library(corstate_static STATIC $<TARGET_OBJECTS:corstate_objects>)
+
+target_include_directories(corstate_static PUBLIC
+    ${INCLUDE_DIR}
+    ${SRC_DIR}
 )
+target_link_libraries(corstate_static PUBLIC ${CMAKE_DL_LIBS})
+target_link_options(corstate_static INTERFACE -rdynamic)
 
-# Install the executable
-install(TARGETS CorState
-    EXPORT CorStateTargets
-    LIBRARY DESTINATION lib
-    ARCHIVE DESTINATION lib
-    PUBLIC_HEADER DESTINATION include/CorState
-)
-
-# Export the targets to a file
-install(EXPORT CorStateTargets
-    FILE CorStateTargets.cmake
-    NAMESPACE CorState::
-    DESTINATION lib/cmake/CorState
-)
-
-# Generate the Config.cmake file
-include(CMakePackageConfigHelpers)
+# -----------------------------------------------------------------------------
+# CMake package config
+# -----------------------------------------------------------------------------
 configure_package_config_file(
     ${CMAKE_SOURCE_DIR}/cmake/CorStateConfig.cmake.in
     ${CMAKE_CURRENT_BINARY_DIR}/CorStateConfig.cmake
-    INSTALL_DESTINATION lib/cmake/CorState
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CorState
 )
 
-# Install the Config.cmake file
+write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/CorStateConfigVersion.cmake
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion
+)
+
 install(FILES
     ${CMAKE_CURRENT_BINARY_DIR}/CorStateConfig.cmake
-    DESTINATION lib/cmake/CorState
+    ${CMAKE_CURRENT_BINARY_DIR}/CorStateConfigVersion.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CorState
 )
 
-add_custom_target(install_corstate DEPENDS CorState)
+# -----------------------------------------------------------------------------
+# Install rules
+# -----------------------------------------------------------------------------
+install(TARGETS CorState
+    EXPORT CorStateTargets
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+
+# Public headers: corstate.h, types.h and error.h only
+install(DIRECTORY ${INCLUDE_DIR}/corstate
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+
+# CMake export targets — allows find_package(CorState)
+install(EXPORT CorStateTargets
+    FILE CorStateTargets.cmake
+    NAMESPACE CorState::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/CorState
+)

@@ -1,0 +1,21 @@
+{
+  "name": "b14_parents_form_a_loop",
+  "checks": ["B14"],
+  "shows": "Two states that contain each other are refused.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "x": {"id": 2, "action": "x", "encapsulation": true, "parent": 3},
+      "y": {"id": 3, "action": "y", "encapsulation": true, "parent": 2}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "into_y": {"id": 1, "id_in": -2, "id_out": 3, "evaluation": "into_y"},
+      "into_x": {"id": 2, "id_in": -3, "id_out": 2, "evaluation": "into_x"},
+      "out": {"id": 3, "id_in": 1, "id_out": "inf", "evaluation": "go"}
+    }
+  },
+  "expect": {
+    "result": "refused"
+  }
+}

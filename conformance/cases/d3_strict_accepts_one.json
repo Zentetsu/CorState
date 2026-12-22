@@ -1,0 +1,22 @@
+{
+  "name": "d3_strict_accepts_one",
+  "checks": ["D3"],
+  "shows": "With strict, a machine with one final transition loads and runs.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "out": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "strict": true,
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [idle]",
+      "end=true"
+    ]
+  }
+}

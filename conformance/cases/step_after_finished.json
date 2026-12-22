@@ -1,0 +1,26 @@
+{
+  "name": "step_after_finished",
+  "checks": ["Exact order"],
+  "shows": "Steps after the end call nothing and still give finished, until the machine is started again.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "out": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "starts": 2,
+  "steps": 4,
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [idle]",
+      "end=true",
+      "(start-again)",
+      "start=true [idle]",
+      "end=true"
+    ]
+  }
+}

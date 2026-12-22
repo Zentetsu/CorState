@@ -1,0 +1,24 @@
+{
+  "name": "b1_state_ids_are_whole_numbers",
+  "checks": ["B1"],
+  "shows": "The action run is that of the state reached, also when the IDs are 0 and 256.",
+  "StateMachine": {
+    "State": {
+      "zero": {"id": 0, "action": "zero", "encapsulation": false},
+      "big": {"id": 256, "action": "big", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 0, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 0, "id_out": 256, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 256, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [zero]",
+      "go=true [big]",
+      "end=true"
+    ]
+  }
+}

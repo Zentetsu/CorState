@@ -5,12 +5,12 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 25 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -37,31 +37,21 @@
 #ifndef TRANSITION_H
 #define TRANSITION_H
 
-#include <dlfcn.h>
-#include <json.h>
-#include <math.h>
-#include <stdio.h>
-#include <string.h>
-
-#include "dataType.h"
-
-extern int nb_transitions;
+#include "corstate/corstate.h"
 
 typedef struct Transition {
-    int id;
-    int id_in;
-    int id_out;
-    int (*evaluation)();
-
+    int m_id;
+    int m_idIn;
+    int m_idOut;
+    int (*m_evaluation)();
+    bool m_interrupt;
 } Transition;
 
-Transition *createTransition();
-int getTrID(Transition *transition);
-void initTrByTFF(Transition *transition, struct json_object *parsed_transition);
-void setTrInOutID(Transition *transition, int id_in, int id_out);
-void getTrInOutID(Transition *transition, int *id_in, int *id_out);
-void setEvaluation(Transition *transition, int (*evaluation)());
-int evaluate(Transition *transition);
-void freeTransition(Transition **transition);
+/**
+ * Call the evaluation of a transition.
+ * @param transition The transition.
+ * @return The result of the evaluation, any value other than 0 being true (B6), or 0 without evaluation.
+ */
+int evaluate(const Transition* transition);
 
-#endif
+#endif /* TRANSITION_H */

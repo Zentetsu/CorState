@@ -1,0 +1,249 @@
+# CorState behaviour rules
+
+Status: version 1.2 (2026-12-22). Decisions D1 to D3 and rules B1 to B20 are
+agreed. Version 1.1 settles the unclear points found while writing the shared
+tests (marked *1.1*), and 1.2 four more (marked *1.2*). Nothing here is
+implemented yet.
+
+These rules say what a CorState machine does when it runs. The C and the Python
+version must both follow them, and the shared tests check them. C is the main
+version (it runs on the robots); Python offers the same behaviour.
+
+"Today" describes the current code. B1 to B12 and the decisions were measured by
+running the same 18 small machines through both versions; the loading rules come
+from reading the code.
+
+## Decisions
+
+### D1. What happens when no transition is possible? (decided)
+
+**It is an error of design, and the machine stops with an error**, as today.
+Whoever draws the machine must plan for transitions that are not ready: a state
+that has to wait needs a transition to itself.
+
+- The self-loop runs the action again at each turn (B3). To do something once
+  and then wait, use two states: `start_motor -> wait_motor`, with the self-loop
+  on `wait_motor`.
+- The self-loop must be the last transition of its state in file order. An
+  `always` self-loop placed earlier hides the transitions after it.
+- A self-loop on an encapsulating state leaves it and enters it again, so the
+  inner machine restarts. To wait before leaving `X`, wait in a state inside
+  `X`, before its exit.
+- The error must be impossible to miss: Python raises an exception, C returns
+  an error status, and both name the state that is blocked. *Today Python
+  prints `ERROR` and returns normally.*
+- *1.1* The error carries the ID of the blocked state; its message also gives
+  the state's name in the file. An initial transition that is false is the
+  same error, with no state.
+
+### D2. When can an encapsulating state be left? (decided)
+
+Take `work`, which contains `step_a -> step_b`, and a transition `work -> done`.
+
+Today: `work -> done` is tried while the inner states run, mixed with their
+transitions in file order. So if its evaluation is `always`, `work` is left as
+soon as `step_a` has no other possible transition, and `step_b` never runs. But
+the same mechanism is useful to interrupt `work`, and the C test `test_2`
+relies on it.
+
+The file does not say which of the two is meant.
+
+**Two kinds of transition leave an encapsulating state.**
+
+| Kind | Tried | Use |
+|---|---|---|
+| Normal (default) | Only once the inner machine has reached its exit (`-X`) | `work` is finished, continue |
+| Interrupt (`"interrupt": true` in the file) | At every step while the state is active (just entered, running or done), before every other transition, outermost state first. One exception: an interrupt `X -> -X` is not tried once `X` is done | Emergency stop, timeout, lost connection |
+
+Consequences: an optional key is added to the file, the designer draws
+interrupts differently, and existing machines that rely on interrupting must
+mark those transitions.
+
+*1.1* The C `test_2` shows that the key alone may not be enough. Its transition
+7 (`1 -> 5`, always true) is taken today only because the inner machine gets
+blocked. Marked as an interrupt it fires at once and the inner states never
+run; left normal, the blocked inner state is an error (D1). That machine needs
+its evaluation changed as well.
+
+### D3. How many final transitions? (decided)
+
+Today: exactly one, otherwise the machine does not start.
+
+In automata theory there is exactly one initial state but a *set* of final
+states, which can hold several or be empty. UML state machines allow the same.
+
+**Any number, including none.**
+
+- None: a robot's main machine that never ends. Today it needs a final
+  transition that is never taken.
+- Several: finished, aborted, failed. This is only a convenience, since they
+  can all lead to one last state.
+- The designer replaces error E2 by a warning when there is none, because it
+  can also be a mistake.
+- **Strict option.** For whoever wants the classic convention checked: with
+  `strict` on, a machine must have exactly one final transition. The runtimes
+  take it when loading and refuse the machine otherwise; the designer has the
+  same setting and reports an error instead of the warning. Off by default.
+
+## Rules
+
+### Steps
+
+- **B1** A machine advances in steps. One step tries the candidate transitions
+  in order, takes the first whose evaluation is true, and runs the action of
+  the state it reaches. A step takes at most one transition.
+- **B2** The caller can run one step at a time and gets back `running`,
+  `finished` or `error` (D1). A step never waits by itself, so a machine can
+  live inside a control loop. `start()` remains, and repeats steps until the
+  end.
+- **B3** An action runs once each time its state is entered. A self-loop enters
+  the state again.
+- **B4** At one level, transitions are tried in file order.
+- **B5** The evaluation of a transition is called at most once per step, and
+  only when its turn comes. Two transitions sharing one function count
+  separately. *Today it can be called up to three times in one pass.*
+- **B6** Any non-zero (C) or truthy (Python) result is true. *Today C accepts
+  only `1`.*
+
+### Nesting
+
+- **B7** Entering an encapsulating state `X` runs the action of `X`. The next
+  step tries the interrupts, then the entries `-X -> ...`.
+- **B8** `... -> -X` ends the inner machine and runs no action. `X` is still
+  active, and the next step tries the interrupts, then its normal transitions
+  (D2). If none is true, it is an error (D1).
+- **B9** Leaving `X`, normally or by an interrupt, leaves everything inside it.
+  None of its transitions is tried afterwards. *Today `X` stays active after a
+  normal exit, so the state after it can run twice.*
+- **B10** Nesting works the same at any depth. *Today, with two levels or more:
+  C forgets the outer levels, and in Python an outer transition taken during an
+  exit skips the next action and blocks the machine.*
+- **B11** A transition may join a state inside `X` and a state outside it.
+  Jumping out leaves `X` and every level crossed. Jumping in enters every level
+  crossed and runs their actions, outermost first, then the action of the state
+  reached. *Today it is accepted, but the machine loses track: after a jump
+  out, the transitions of `X` are still tried from the outside state; after a
+  jump in, the action of `X` never runs.* This needs the `parent` key (see File
+  format).
+- **B12** A transition to `"inf"` ends the whole machine, also from inside.
+
+### Loading, ending, errors
+
+- **B13** Loading fails, with the names listed, when an action or evaluation
+  does not exist. *Today the Python loader never fails here, because it first
+  writes an empty function for every missing name into the Python file (see
+  B20); C loads the file, skips the action, or treats the evaluation as false.*
+- **B14** Loading also fails without exactly one initial transition, with two
+  states or two transitions sharing an ID, with a transition to an unknown
+  state, with an encapsulating state of ID 0 (`-0` equals `0`), with `interrupt`
+  on a transition that does not leave an encapsulating state, or with `parent`
+  keys that contradict `encapsulation` or form a loop. *1.1* Also: a transition
+  from an unknown state; a transition to `-X` that starts neither at `X`, nor
+  inside it, nor at its entry `-X`; an ID that is not a whole number from 0 to
+  2147483646. *1.2* Also `-X`, as a start or a finish, where `X` is not an
+  encapsulating state. When a refusal may come from a file without `parent`
+  keys being read differently from its drawing, the message says so and
+  suggests adding them.
+- **B15** Starting a machine again begins from the initial transition, whatever
+  happened before.
+- **B16** A stop can be requested from outside, for example from another thread.
+  The current action finishes, then the machine ends.
+- **B17** The machine can report what it does: transition taken, state entered,
+  inner machine finished, end, error. The shared tests compare this report, and the
+  designer can later use it to show a running machine.
+
+- **B20** Loading never writes a file. Creating the missing functions
+  is a separate, explicit command, as the C branch already does with its
+  `generateStateMachine` tool. *Today the Python `loadJSON` appends empty
+  functions and variables to the user's Python file each time it finds one
+  missing, so a misspelt name silently becomes a function that does nothing.*
+
+### C version, for the robots
+
+- **B18** After loading, a step allocates no memory, opens no file and prints
+  nothing.
+- **B19** Several machines can run in one process without sharing anything.
+
+## Exact order of a step
+
+The machine keeps the active state and, above it, the states that contain it.
+An active encapsulating state `X` is in one of three situations: just entered
+(nothing inside has started), running (a state inside it is active), or done
+(its inner machine reached `-X`).
+
+1. Before the first step nothing is active, and the only candidate is the
+   initial transition.
+2. Otherwise the candidates are, in this order:
+   1. the interrupt transitions of every active encapsulating state, outermost
+      state first, in file order within one state (except an interrupt
+      `X -> -X` once `X` is done, see below);
+   2. then, for the innermost active state `S`:
+      - `S` is not encapsulating: the transitions that start at `S`;
+      - `S` is just entered: the entries `-S -> ...`;
+      - `S` is done: the normal transitions that start at `S`;
+
+      in file order.
+3. Evaluations are called in that order, and the first true one is taken. The
+   others are not called.
+4. Taking a transition:
+   - to `"inf"`: the machine is finished;
+   - to `-X`: every level inside `X` is left, `X` becomes done, no action runs;
+   - to a state `T`: the levels that do not contain `T` are left; the levels
+     containing `T` that were not active are entered, outermost first, each
+     running its action; then `T` is entered and its action runs. If `T` is
+     encapsulating it is just entered. A transition from a state to itself
+     leaves it and enters it again.
+5. If no evaluation was true, the step is an error and names `S` (D1).
+6. *1.1* After `finished` or `error`, a further step calls nothing and gives the
+   same result, until the machine is started again (B15).
+
+*1.1* Two cases that follow from point 4 without a special rule:
+
+- From a done state `X` to a state inside it: `X` stays active and its action
+  does not run again; only the inner state is entered.
+- `X -> -X`: `X` becomes done, or stays done, and nothing runs. As an interrupt
+  it ends the inner machine at once and lets the normal exits of `X` follow.
+  *1.2* For that reason an interrupt `X -> -X` is not tried once `X` is done:
+  otherwise an evaluation that stays true, such as a stop button held down,
+  would be taken again at every step and `X` would never be left.
+- An interrupt `X -> X` whose evaluation stays true restarts `X` at every step
+  and runs its action each time. This follows the rules; the evaluation must
+  become false again for the inner machine to advance.
+
+## File format
+
+Two optional keys are added. A file without them means what it means today.
+
+- Transition: `"interrupt": true` (D2). Only on a transition that starts at an
+  encapsulating state.
+- State: `"parent": <id>`, the state that directly contains it; absent for a
+  state at the top level. `encapsulation` stays, and must be true exactly for
+  the states named as a parent.
+- A file with no `parent` key at all (written by hand, or older): the container
+  of each state is worked out by following the transitions from each entry
+  `-X -> ...`. A state that can be reached at two different levels makes the
+  file ambiguous, and it is refused with a message asking for `parent` keys.
+- *1.1* In such a file the reading can differ from the drawing: a state reached
+  only by a jump out of `X` is taken to be inside `X`, and a state that nothing
+  reaches is taken to be at the top level. A state marked `encapsulation: true`
+  with no entry, or an entry `-X -> ...` for a state not marked, is refused.
+  The designer always writes `parent`, so its files are never read this way.
+- `strict` (D3) is not in the file: it is given when loading.
+
+## Changes in the designer
+
+- Interrupt transitions: the `interrupt` key, a different line, and a way to
+  switch a transition between the two kinds (D2).
+- A warning when a self-loop is not the last transition tried in its state (D1).
+- E2 becomes a warning, for no final transition only; with the strict setting it
+  stays an error and also covers several final transitions (D3).
+- The `parent` key is written for every nested state, from the drawing (B11).
+- Missing functions stay a warning (W6), and the designer can offer the
+  "create missing functions" command (B20).
+
+## Shared tests
+
+Each test is a machine, the answers its evaluations give, and the expected
+sequence of evaluation calls and actions, with the final result. The same files
+are run by both versions. Rules about the calling interface (B2, B16, B18, B19)
+are checked by each version's own tests.

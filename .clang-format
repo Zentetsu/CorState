@@ -4,16 +4,6 @@ TabWidth: 4
 UseTab: Never
 ColumnLimit: 200
 
-IdentifierNaming:
-    ClassCase: UpperCamelCase  # Specifies that class names should use UpperCamelCase
-    FunctionCase: lowerCamelCase
-    NamespaceCase: lower_case
-    VariableCase: lowerCamelCase
-    FieldPrefix: d_
-    MemberCase: lowerCamelCase
-    MemberPrefix: m_
-    BooleanCase: lowerCamelCase
-
 BraceWrapping:
   AfterClass: true           # Place opening brace for classes on a new line
   AfterControlStatement: true  # Place opening brace for if, for, while, etc., on a new line

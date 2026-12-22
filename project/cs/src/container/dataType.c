@@ -5,12 +5,12 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 25 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -34,20 +34,9 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "../include/dataType.h"
+#include "container/dataType.h"
 
 int isinfInt(int value) { return value == INT_INFINITY; }
-
-void cleanName(char *name) {
-    char *pr = name, *pw = name;
-
-    while (*pr) {
-        *pw = *pr++;
-        pw += (*pw != '\\' && *pw != '\"');
-    }
-
-    *pw = '\0';
-}
 
 EqFunc eqTest(const int type) {
     switch (type) {
@@ -66,12 +55,12 @@ EqFunc eqTest(const int type) {
     }
 }
 
-int eqInt(const void *a, const void *b) { return (*(int *)a == *(int *)b) ? 1 : 0; }
+int eqInt(const void* a, const void* b) { return (*(int*)a == *(int*)b) ? 1 : 0; }
 
-int eqFloat(const void *a, const void *b) { return (*(float *)a == *(float *)b) ? 1 : 0; }
+int eqFloat(const void* a, const void* b) { return (*(float*)a == *(float*)b) ? 1 : 0; }
 
-int eqDouble(const void *a, const void *b) { return (*(double *)a == *(double *)b) ? 1 : 0; }
+int eqDouble(const void* a, const void* b) { return (*(double*)a == *(double*)b) ? 1 : 0; }
 
-int eqString(const void *a, const void *b) { return (strcmp((char *)a, (char *)b) == 0) ? 1 : 0; }
+int eqString(const void* a, const void* b) { return (strcmp((char*)a, (char*)b) == 0) ? 1 : 0; }
 
-int eqChar(const void *a, const void *b) { return (*(char *)a == *(char *)b) ? 1 : 0; }
+int eqChar(const void* a, const void* b) { return (*(char*)a == *(char*)b) ? 1 : 0; }

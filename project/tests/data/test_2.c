@@ -5,12 +5,12 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 26 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -34,76 +34,91 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "../include/test_2.h"
+/* The functions named by test_2.json, found by their names. */
 
-int test_1 = 0;
-int test_3 = 0;
-int test_5 = 0;
+static int enteredS0 = 0;
+static int enteredS2 = 0;
 
-/* STATE DEFINITION */
-void fa_2_0() {
-    /* printf("State fa_2_0 executed\n"); */
-    test_1 = 1;
-}
+/**
+ * Action of the state s0.
+ */
+void fa20(void) { enteredS0 = 1; }
 
-void fa_2_1() { /* printf("State fa_2_1 executed\n"); */ }
+/**
+ * Action of the state s1.
+ */
+void fa21(void) {}
 
-void fa_2_2() {
-    /* printf("State fa_2_2 executed\n"); */
-    test_3 = 1;
-}
+/**
+ * Action of the state s2.
+ */
+void fa22(void) { enteredS2 = 1; }
 
-void fa_2_3() {
-    /* printf("State fa_2_3 executed\n"); */
-    test_5 = 1;
-}
+/**
+ * Action of the state s3.
+ */
+void fa23(void) {}
 
-void fa_2_4() { /* printf("State fa_2_4 executed\n"); */ }
+/**
+ * Action of the state s4.
+ */
+void fa24(void) {}
 
-void fa_2_5() { /* printf("State fa_2_5 executed\n"); */ }
+/**
+ * Action of the state s5.
+ */
+void fa25(void) {}
 
-/* TRANSITION DEFINITION */
-int ft_2_0() {
-    /* printf("Transition ft_2_0 executed\n"); */
-    return 1;
-}
+/**
+ * Evaluation of the transition in.
+ * @return 1, always true.
+ */
+int ft20(void) { return 1; }
 
-int ft_2_1() {
-    /* printf("Transition ft_2_1 executed\n"); */
-    return test_1;
-}
+/**
+ * Evaluation of the transition t0, true once s0 was entered.
+ * @return Whether that state was entered.
+ */
+int ft21(void) { return enteredS0; }
 
-int ft_2_2() {
-    /* printf("Transition ft_2_2 executed\n"); */
-    return 1;
-}
+/**
+ * Evaluation of the transition t1.
+ * @return 1, always true.
+ */
+int ft22(void) { return 1; }
 
-int ft_2_3() {
-    /* printf("Transition ft_2_3 executed\n"); */
-    return test_3;
-}
+/**
+ * Evaluation of the transition t2, true once s2 was entered.
+ * @return Whether that state was entered.
+ */
+int ft23(void) { return enteredS2; }
 
-int ft_2_4() {
-    /* printf("Transition ft_2_4 executed\n"); */
-    return 0;
-}
+/**
+ * Evaluation of the transition t3.
+ * @return 0, never true.
+ */
+int ft24(void) { return 0; }
 
-int ft_2_5() {
-    /* printf("Transition ft_2_5 executed\n"); */
-    return 0;
-}
+/**
+ * Evaluation of the transition t4.
+ * @return 0, never true.
+ */
+int ft25(void) { return 0; }
 
-int ft_2_6() {
-    /* printf("Transition ft_2_6 executed\n"); */
-    return 1;
-}
+/**
+ * Evaluation of the transition out.
+ * @return 1, always true.
+ */
+int ft26(void) { return 1; }
 
-int ft_2_7() {
-    /* printf("Transition ft_2_7 executed\n"); */
-    return 1;
-}
+/**
+ * Evaluation of the transition t7.
+ * @return 1, always true.
+ */
+int ft27(void) { return 1; }
 
-int ft_2_8() {
-    /* printf("Transition ft_2_8 executed\n"); */
-    return 1;
-}
+/**
+ * Evaluation of the transition t8.
+ * @return 1, always true.
+ */
+int ft28(void) { return 1; }

@@ -1,0 +1,32 @@
+{
+  "name": "b7_entries_in_file_order",
+  "checks": ["B7"],
+  "shows": "The entries are tried in file order, and the normal exit is not tried with them.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step_a": {"id": 2, "action": "step_a", "encapsulation": false, "parent": 1},
+      "step_b": {"id": 3, "action": "step_b", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "out": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "done"},
+      "enter_b": {"id": 2, "id_in": -1, "id_out": 3, "evaluation": "enter_b"},
+      "enter_a": {"id": 3, "id_in": -1, "id_out": 2, "evaluation": "enter_a"},
+      "leave_a": {"id": 4, "id_in": 2, "id_out": -1, "evaluation": "leave_a"},
+      "leave_b": {"id": 5, "id_in": 3, "id_out": -1, "evaluation": "leave_b"}
+    }
+  },
+  "answers": {
+    "enter_b": [false]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "enter_b=false enter_a=true [step_a]",
+      "leave_a=true",
+      "done=true"
+    ]
+  }
+}

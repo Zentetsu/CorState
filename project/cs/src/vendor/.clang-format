@@ -1,0 +1,3 @@
+# Third-party code is never reformatted (docs/ARCHITECTURE.md).
+DisableFormat: true
+SortIncludes: Never

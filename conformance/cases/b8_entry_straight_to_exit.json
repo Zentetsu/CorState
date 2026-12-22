@@ -1,0 +1,26 @@
+{
+  "name": "b8_entry_straight_to_exit",
+  "checks": ["B8"],
+  "shows": "An entry can go straight to the exit: the inner machine is done without running anything.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "skip": {"id": 1, "id_in": -1, "id_out": -1, "evaluation": "skip"},
+      "enter": {"id": 2, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 3, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "out": {"id": 4, "id_in": 1, "id_out": "inf", "evaluation": "done"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "skip=true",
+      "done=true"
+    ]
+  }
+}

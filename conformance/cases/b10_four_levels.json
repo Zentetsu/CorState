@@ -1,0 +1,42 @@
+{
+  "name": "b10_four_levels",
+  "checks": ["B10"],
+  "shows": "Four levels: after each exit, the machine continues at the level just above.",
+  "StateMachine": {
+    "State": {
+      "l1": {"id": 1, "action": "l1", "encapsulation": true},
+      "l2": {"id": 2, "action": "l2", "encapsulation": true, "parent": 1},
+      "l3": {"id": 3, "action": "l3", "encapsulation": true, "parent": 2},
+      "leaf": {"id": 4, "action": "leaf", "encapsulation": false, "parent": 3},
+      "after_l3": {"id": 5, "action": "after_l3", "encapsulation": false, "parent": 2},
+      "after_l2": {"id": 6, "action": "after_l2", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter_1": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter_1"},
+      "enter_2": {"id": 2, "id_in": -2, "id_out": 3, "evaluation": "enter_2"},
+      "enter_3": {"id": 3, "id_in": -3, "id_out": 4, "evaluation": "enter_3"},
+      "exit_3": {"id": 4, "id_in": 4, "id_out": -3, "evaluation": "exit_3"},
+      "done_3": {"id": 5, "id_in": 3, "id_out": 5, "evaluation": "done_3"},
+      "exit_2": {"id": 6, "id_in": 5, "id_out": -2, "evaluation": "exit_2"},
+      "done_2": {"id": 7, "id_in": 2, "id_out": 6, "evaluation": "done_2"},
+      "exit_1": {"id": 8, "id_in": 6, "id_out": -1, "evaluation": "exit_1"},
+      "out": {"id": 9, "id_in": 1, "id_out": "inf", "evaluation": "done_1"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [l1]",
+      "enter_1=true [l2]",
+      "enter_2=true [l3]",
+      "enter_3=true [leaf]",
+      "exit_3=true",
+      "done_3=true [after_l3]",
+      "exit_2=true",
+      "done_2=true [after_l2]",
+      "exit_1=true",
+      "done_1=true"
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "b14_encapsulating_without_children",
+  "checks": ["B14"],
+  "shows": "With parent keys, a state with encapsulation true must be the parent of a state.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1},
+      "rest": {"id": 3, "action": "rest", "encapsulation": true}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "done": {"id": 3, "id_in": 1, "id_out": 3, "evaluation": "done"},
+      "out": {"id": 4, "id_in": 3, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "refused"
+  }
+}

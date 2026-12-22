@@ -1,0 +1,30 @@
+{
+  "name": "b8_blocked_after_exit",
+  "checks": ["B8", "D1"],
+  "shows": "The inner machine is done but no normal exit is true: an error naming the encapsulating state.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "out": {"id": 3, "id_in": 1, "id_out": "inf", "evaluation": "done"}
+    }
+  },
+  "answers": {
+    "done": [false]
+  },
+  "expect": {
+    "result": "error",
+    "blocked": 1,
+    "trace": [
+      "start=true [work]",
+      "enter=true [step]",
+      "leave=true",
+      "done=false"
+    ]
+  }
+}

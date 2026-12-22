@@ -1,16 +1,16 @@
 /*
- * File: main_GSM.c
+ * File: main.c
  * Created Date: Wednesday, December 18th 2024, 8:22:16 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Thu Dec 26 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -34,12 +34,24 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "../../version.h"
-#include "../include/generateStateMachine.h"
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
 
-void printVersion() { printf("Version: %d.%d.%d\n", PROJECT_VERSION_MAJOR, PROJECT_VERSION_MINOR, PROJECT_VERSION_PATCH); }
+#include "generateStateMachine.h"
 
-int main(int argc, char *argv[]) {
+/**
+ * Print the version of the tool.
+ */
+static void printVersion(void) { printf("Version: %d.%d.%d\n", CS_VERSION_MAJOR, CS_VERSION_MINOR, CS_VERSION_PATCH); }
+
+/**
+ * Generate the missing functions of a machine, or print the version.
+ * @param argc The number of arguments.
+ * @param argv The arguments: -f and the path to the JSON file, or -v.
+ * @return 0, or 1 on an error.
+ */
+int main(int argc, char* argv[]) {
     if (argc == 1) {
         printf("Usage: %s -f <filename> | -v\n", argv[0]);
         return 1;

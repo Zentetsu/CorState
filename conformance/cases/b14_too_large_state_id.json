@@ -1,0 +1,19 @@
+{
+  "name": "b14_too_large_state_id",
+  "checks": ["B14"],
+  "shows": "2147483647 is refused as a state ID: C uses it for inf.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2147483647, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2147483647, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 2147483647, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "refused"
+  }
+}

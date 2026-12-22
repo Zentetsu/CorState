@@ -1,0 +1,35 @@
+{
+  "name": "d2_interrupt_to_the_outer_exit",
+  "checks": ["D2", "B8"],
+  "shows": "The interrupt X -> -X of an outer state is still tried when only its inner state is done.",
+  "StateMachine": {
+    "State": {
+      "outer": {"id": 1, "action": "outer", "encapsulation": true},
+      "inner": {"id": 2, "action": "inner", "encapsulation": true, "parent": 1},
+      "leaf": {"id": 3, "action": "leaf", "encapsulation": false, "parent": 2}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "finish_inner": {"id": 1, "id_in": 2, "id_out": -2, "evaluation": "finish_inner", "interrupt": true},
+      "finish_outer": {"id": 2, "id_in": 1, "id_out": -1, "evaluation": "finish_outer", "interrupt": true},
+      "open": {"id": 3, "id_in": -1, "id_out": 2, "evaluation": "open"},
+      "enter": {"id": 4, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "leaf_done": {"id": 5, "id_in": 3, "id_out": -2, "evaluation": "leaf_done"},
+      "inner_done": {"id": 6, "id_in": 2, "id_out": -1, "evaluation": "inner_done"},
+      "out": {"id": 7, "id_in": 1, "id_out": "inf", "evaluation": "outer_done"}
+    }
+  },
+  "answers": {
+    "finish_outer": [false, false, true]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [outer]",
+      "finish_outer=false open=true [inner]",
+      "finish_outer=false finish_inner=true",
+      "finish_outer=true",
+      "outer_done=true"
+    ]
+  }
+}

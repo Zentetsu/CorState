@@ -1,0 +1,31 @@
+{
+  "name": "b15_again_after_an_error",
+  "checks": ["B15", "D1"],
+  "shows": "A machine that stopped with an error starts again from its initial transition.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "starts": 2,
+  "answers": {
+    "go": [false, true]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [idle]",
+      "go=false",
+      "(start-again)",
+      "start=true [idle]",
+      "go=true [work]",
+      "end=true"
+    ]
+  }
+}

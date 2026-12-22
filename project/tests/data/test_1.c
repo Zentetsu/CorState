@@ -5,12 +5,12 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 26 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -34,25 +34,32 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "../include/test_1.h"
+/* The functions named by test_1.json, found by their names. */
 
-/* STATE DEFINITION */
-void fa_1_1() { /* printf("fa1\n"); */ }
+/**
+ * Action of the state s0.
+ */
+void fa11(void) {}
 
-void fa_1_2() { /* printf("fa2\n"); */ }
+/**
+ * Action of the state s1.
+ */
+void fa12(void) {}
 
-/* TRANSITION DEFINITION */
-int ft_1_1() {
-    /* printf("ft1\n"); */
-    return 1;
-}
+/**
+ * Evaluation of the transition in.
+ * @return 1, always true.
+ */
+int ft11(void) { return 1; }
 
-int ft_1_2() {
-    /* printf("ft2\n"); */
-    return 1;
-}
+/**
+ * Evaluation of the transition out.
+ * @return 1, always true.
+ */
+int ft12(void) { return 1; }
 
-int ft_1_3() {
-    /* printf("ft3\n"); */
-    return 1;
-}
+/**
+ * Evaluation of the transition t0.
+ * @return 1, always true.
+ */
+int ft13(void) { return 1; }

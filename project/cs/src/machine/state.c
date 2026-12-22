@@ -5,12 +5,12 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 25 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -34,56 +34,45 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "../include/state.h"
+#include "machine/state.h"
 
-int nb_states = 0;
+#include <stdlib.h>
 
-State *createState() {
-    State *st = (State *)malloc(sizeof(State));
+State* csCreateState(int id) {
+    State* st = (State*)malloc(sizeof(State));
 
     if (st == NULL) {
         return NULL;
     }
 
-    st->id = nb_states;
-    st->action = NULL;
-    st->encapsulated_module = 0;
-
-    nb_states++;
+    st->m_id = id;
+    st->m_action = NULL;
+    st->m_encapsulatedModule = 0;
+    st->m_name = NULL;
+    st->m_parentId = CS_NO_ID;
 
     return st;
 }
 
-int getStID(State *state) { return state->id; }
+int csGetStID(const State* state) { return state->m_id; }
 
-void initStByTFF(State *state, struct json_object *parsed_transition) {
-    struct json_object *id = json_object_object_get(parsed_transition, "id");
-    struct json_object *action = json_object_object_get(parsed_transition, "action");
-    struct json_object *encapsulation = json_object_object_get(parsed_transition, "encapsulation");
+void csSetStName(State* state, const char* name) { state->m_name = name; }
 
-    state->id = json_object_get_int(id);
-    state->encapsulated_module = json_object_get_boolean(encapsulation);
+void csSetStAction(State* state, void (*fct)(void)) { state->m_action = fct; }
 
-    void *handle = dlopen(NULL, RTLD_LAZY);
-    char *action_name = (char *)json_object_to_json_string(action);
-    cleanName(action_name);
-    state->action = dlsym(handle, action_name);
-    dlclose(handle);
-}
+void csSetStEncapsulatedModule(State* state, char encapsulatedModule) { state->m_encapsulatedModule = encapsulatedModule; }
 
-void setStAction(State *state, void (*fct)()) { state->action = fct; }
+char csGetStEncapsulatedModule(const State* state) { return state->m_encapsulatedModule; }
 
-void setStEncapsulatedModule(State *state, char encapsulated_module) { state->encapsulated_module = encapsulated_module; }
+void csSetStParent(State* state, int parentId) { state->m_parentId = parentId; }
 
-char getStEncapsulatedModule(State *state) { return state->encapsulated_module; }
-
-void action(State *state) {
-    if (state->action != NULL) {
-        state->action();
+void runAction(const State* state) {
+    if (state->m_action != NULL) {
+        state->m_action();
     }
 }
 
-void freeState(State **state) {
+void csFreeState(State** state) {
     if (*state != NULL) {
         free(*state);
         *state = NULL;

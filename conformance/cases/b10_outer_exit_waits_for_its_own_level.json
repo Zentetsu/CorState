@@ -1,0 +1,34 @@
+{
+  "name": "b10_outer_exit_waits_for_its_own_level",
+  "checks": ["B10", "D2"],
+  "shows": "The end of the innermost machine does not let the outermost state be left.",
+  "StateMachine": {
+    "State": {
+      "outer": {"id": 1, "action": "outer", "encapsulation": true},
+      "inner": {"id": 2, "action": "inner", "encapsulation": true, "parent": 1},
+      "leaf": {"id": 3, "action": "leaf", "encapsulation": false, "parent": 2},
+      "after": {"id": 4, "action": "after", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "open": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "open"},
+      "enter": {"id": 2, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "leaf_done": {"id": 3, "id_in": 3, "id_out": -2, "evaluation": "leaf_done"},
+      "out": {"id": 4, "id_in": 1, "id_out": "inf", "evaluation": "outer_done"},
+      "inner_done": {"id": 5, "id_in": 2, "id_out": 4, "evaluation": "inner_done"},
+      "after_done": {"id": 6, "id_in": 4, "id_out": -1, "evaluation": "after_done"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [outer]",
+      "open=true [inner]",
+      "enter=true [leaf]",
+      "leaf_done=true",
+      "inner_done=true [after]",
+      "after_done=true",
+      "outer_done=true"
+    ]
+  }
+}

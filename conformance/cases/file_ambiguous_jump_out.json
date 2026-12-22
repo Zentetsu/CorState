@@ -1,0 +1,24 @@
+{
+  "name": "file_ambiguous_jump_out",
+  "checks": ["File format"],
+  "shows": "Without parent keys, a state reached both from inside and from outside is refused, and the message asks for them.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false},
+      "rest": {"id": 3, "action": "rest", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "escape": {"id": 2, "id_in": 2, "id_out": 3, "evaluation": "escape"},
+      "leave": {"id": 3, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "done": {"id": 4, "id_in": 1, "id_out": 3, "evaluation": "done"},
+      "out": {"id": 5, "id_in": 3, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "refused",
+    "mentions": ["parent"]
+  }
+}

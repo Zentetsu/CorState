@@ -1,0 +1,20 @@
+{
+  "name": "d3_strict_refuses_none",
+  "checks": ["D3"],
+  "shows": "With strict, a machine without a final transition is refused.",
+  "StateMachine": {
+    "State": {
+      "ping": {"id": 1, "action": "ping", "encapsulation": false},
+      "pong": {"id": 2, "action": "pong", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "to_pong": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "to_pong"},
+      "to_ping": {"id": 2, "id_in": 2, "id_out": 1, "evaluation": "to_ping"}
+    }
+  },
+  "strict": true,
+  "expect": {
+    "result": "refused"
+  }
+}

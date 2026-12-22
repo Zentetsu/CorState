@@ -1,0 +1,36 @@
+{
+  "name": "d2_interrupt_before_normal_exit",
+  "checks": ["D2", "B8"],
+  "shows": "Once the inner machine is done, interrupts still come before normal transitions.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1},
+      "rest": {"id": 3, "action": "rest", "encapsulation": false},
+      "halt": {"id": 4, "action": "halt", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "done": {"id": 3, "id_in": 1, "id_out": 3, "evaluation": "done"},
+      "stop": {"id": 4, "id_in": 1, "id_out": 4, "evaluation": "stop", "interrupt": true},
+      "out": {"id": 5, "id_in": 3, "id_out": "inf", "evaluation": "end"},
+      "halted": {"id": 6, "id_in": 4, "id_out": 3, "evaluation": "halted"}
+    }
+  },
+  "answers": {
+    "stop": [false, false, true]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "stop=false enter=true [step]",
+      "stop=false leave=true",
+      "stop=true [halt]",
+      "halted=true [rest]",
+      "end=true"
+    ]
+  }
+}

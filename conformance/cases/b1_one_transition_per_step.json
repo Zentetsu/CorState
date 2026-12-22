@@ -1,0 +1,26 @@
+{
+  "name": "b1_one_transition_per_step",
+  "checks": ["B1"],
+  "shows": "A step takes one transition only, even when the next one is true; the initial one is a step.",
+  "StateMachine": {
+    "State": {
+      "a": {"id": 1, "action": "a", "encapsulation": false},
+      "b": {"id": 2, "action": "b", "encapsulation": false},
+      "c": {"id": 3, "action": "c", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "to_b": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "to_b"},
+      "to_c": {"id": 2, "id_in": 2, "id_out": 3, "evaluation": "to_c"},
+      "out": {"id": 3, "id_in": 3, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "steps": 2,
+  "expect": {
+    "result": "running",
+    "trace": [
+      "start=true [a]",
+      "to_b=true [b]"
+    ]
+  }
+}

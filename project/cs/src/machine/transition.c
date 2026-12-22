@@ -5,12 +5,12 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 25 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -34,67 +34,51 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "../include/transition.h"
+#include "machine/transition.h"
 
-int nb_transitions = 0;
+#include <stdlib.h>
 
-Transition *createTransition() {
-    Transition *tr = (Transition *)malloc(sizeof(Transition));
+Transition* csCreateTransition(int id) {
+    Transition* tr = (Transition*)malloc(sizeof(Transition));
 
     if (tr == NULL) {
         return NULL;
     }
 
-    tr->id = nb_transitions;
-    tr->id_in = -1;
-    tr->id_out = -1;
-    tr->evaluation = NULL;
-
-    nb_transitions++;
+    tr->m_id = id;
+    tr->m_idIn = -1;
+    tr->m_idOut = -1;
+    tr->m_evaluation = NULL;
+    tr->m_interrupt = false;
 
     return tr;
 }
 
-int getTrID(Transition *transition) { return transition->id; }
+int csGetTrID(const Transition* transition) { return transition->m_id; }
 
-void initTrByTFF(Transition *transition, struct json_object *parsed_transition) {
-    struct json_object *id = json_object_object_get(parsed_transition, "id");
-    struct json_object *id_in = json_object_object_get(parsed_transition, "id_in");
-    struct json_object *id_out = json_object_object_get(parsed_transition, "id_out");
-    struct json_object *evaluation = json_object_object_get(parsed_transition, "evaluation");
-
-    transition->id = json_object_get_int(id);
-    transition->id_in = (strcmp(json_object_to_json_string(id_in), "\"inf\"") == 0 ? INT_INFINITY : json_object_get_int(id_in));
-    transition->id_out = (strcmp(json_object_to_json_string(id_out), "\"inf\"") == 0 ? -INT_INFINITY : json_object_get_int(id_out));
-
-    void *handle = dlopen(NULL, RTLD_LAZY);
-    char *evaluation_name = (char *)json_object_to_json_string(evaluation);
-    cleanName(evaluation_name);
-    transition->evaluation = dlsym(handle, evaluation_name);
-    dlclose(handle);
+void csSetTrInOutID(Transition* transition, int idIn, int idOut) {
+    transition->m_idIn = idIn;
+    transition->m_idOut = idOut;
 }
 
-void setTrInOutID(Transition *transition, int id_in, int id_out) {
-    transition->id_in = id_in;
-    transition->id_out = id_out;
+void csGetTrInOutID(const Transition* transition, int* idIn, int* idOut) {
+    *idIn = transition->m_idIn;
+    *idOut = transition->m_idOut;
 }
 
-void getTrInOutID(Transition *transition, int *id_in, int *id_out) {
-    *id_in = transition->id_in;
-    *id_out = transition->id_out;
-}
+void csSetTrInterrupt(Transition* transition, bool interrupt) { transition->m_interrupt = interrupt; }
 
-void setEvaluation(Transition *transition, int (*evaluation)()) { transition->evaluation = evaluation; }
+void csSetEvaluation(Transition* transition, int (*evaluation)(void)) { transition->m_evaluation = evaluation; }
 
-int evaluate(Transition *transition) {
-    if (transition->evaluation != NULL) {
-        return transition->evaluation();
+int evaluate(const Transition* transition) {
+    if (transition->m_evaluation != NULL) {
+        return transition->m_evaluation();
     }
 
     return 0;
 }
 
-void freeTransition(Transition **transition) {
+void csFreeTransition(Transition** transition) {
     if (*transition != NULL) {
         free(*transition);
         *transition = NULL;

@@ -1,0 +1,30 @@
+{
+  "name": "b5_shared_evaluation",
+  "checks": ["B5"],
+  "shows": "Two transitions sharing one evaluation function count separately: it is called for each.",
+  "StateMachine": {
+    "State": {
+      "here": {"id": 1, "action": "here", "encapsulation": false},
+      "first": {"id": 2, "action": "first", "encapsulation": false},
+      "second": {"id": 3, "action": "second", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "to_first": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "ready"},
+      "to_second": {"id": 2, "id_in": 1, "id_out": 3, "evaluation": "ready"},
+      "back": {"id": 3, "id_in": 2, "id_out": 3, "evaluation": "back"},
+      "out": {"id": 4, "id_in": 3, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "answers": {
+    "ready": [false, true]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [here]",
+      "ready=false ready=true [second]",
+      "end=true"
+    ]
+  }
+}

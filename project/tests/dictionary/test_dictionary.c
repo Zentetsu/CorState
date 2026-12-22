@@ -1,16 +1,16 @@
 /*
- * File: test_Dict.c
+ * File: test_dictionary.c
  * Created Date: Sunday, December 22nd 2024, 2:11:57 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Thu Dec 26 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -34,24 +34,41 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "../include/test_Dict.h"
+#include "container/dictionary.h"
+#include "unity.h"
 
-void test_createDict() {
-    Dict *dict = createDict(T_STRING, T_STRING);
+/**
+ * Nothing to prepare before a test.
+ */
+void setUp(void) {}
+
+/**
+ * Nothing to clean after a test.
+ */
+void tearDown(void) {}
+
+/**
+ * A new dictionary is empty.
+ */
+static void testCreateDict(void) {
+    Dict* dict = createDict(T_STRING, T_STRING);
 
     TEST_ASSERT_NOT_NULL(dict);
-    TEST_ASSERT_NULL(dict->head);
-    TEST_ASSERT_NULL(dict->tail);
-    TEST_ASSERT_EQUAL_INT(0, dict->size);
-    TEST_ASSERT_NOT_NULL(dict->keys);
+    TEST_ASSERT_NULL(dict->m_head);
+    TEST_ASSERT_NULL(dict->m_tail);
+    TEST_ASSERT_EQUAL_INT(0, dict->m_size);
+    TEST_ASSERT_NOT_NULL(dict->m_keys);
 
     freeDict(&dict);
 
     TEST_ASSERT_NULL(dict);
 }
 
-void test_getDictSize() {
-    Dict *dict = createDict(T_STRING, T_STRING);
+/**
+ * The size follows the entries added.
+ */
+static void testGetDictSize(void) {
+    Dict* dict = createDict(T_STRING, T_STRING);
 
     TEST_ASSERT_EQUAL_INT(0, getDictSize(dict));
 
@@ -66,58 +83,70 @@ void test_getDictSize() {
     TEST_ASSERT_NULL(dict);
 }
 
-void test_addToDict() {
-    Dict *dict = createDict(T_STRING, T_STRING);
+/**
+ * An entry is added at the end, with its key.
+ */
+static void testAddToDict(void) {
+    Dict* dict = createDict(T_STRING, T_STRING);
 
     addToDict(dict, "Hello", "1");
-    TEST_ASSERT_EQUAL_STRING("Hello", dict->head->data);
-    TEST_ASSERT_EQUAL_STRING("1", dict->head->key);
-    TEST_ASSERT_EQUAL_STRING("1", getFromList(dict->keys, 0));
+    TEST_ASSERT_EQUAL_STRING("Hello", dict->m_head->m_data);
+    TEST_ASSERT_EQUAL_STRING("1", dict->m_head->m_key);
+    TEST_ASSERT_EQUAL_STRING("1", getFromList(dict->m_keys, 0));
 
     addToDict(dict, "World", "2");
-    TEST_ASSERT_EQUAL_STRING("World", dict->head->next->data);
-    TEST_ASSERT_EQUAL_STRING("2", dict->head->next->key);
-    TEST_ASSERT_EQUAL_STRING("2", getFromList(dict->keys, 1));
+    TEST_ASSERT_EQUAL_STRING("World", dict->m_head->m_next->m_data);
+    TEST_ASSERT_EQUAL_STRING("2", dict->m_head->m_next->m_key);
+    TEST_ASSERT_EQUAL_STRING("2", getFromList(dict->m_keys, 1));
 
     freeDict(&dict);
 
     TEST_ASSERT_NULL(dict);
 }
 
-void test_removeFromDictIndex() {
-    Dict *dict = createDict(T_STRING, T_STRING);
+/**
+ * The entry at the index is removed, with its key.
+ */
+static void testRemoveFromDictIndex(void) {
+    Dict* dict = createDict(T_STRING, T_STRING);
 
     addToDict(dict, "Hello", "1");
     addToDict(dict, "World", "2");
 
     removeFromDictIndex(dict, 0);
-    TEST_ASSERT_EQUAL_STRING("World", dict->head->data);
-    TEST_ASSERT_EQUAL_STRING("2", dict->head->key);
-    TEST_ASSERT_EQUAL_STRING("2", getFromList(dict->keys, 0));
+    TEST_ASSERT_EQUAL_STRING("World", dict->m_head->m_data);
+    TEST_ASSERT_EQUAL_STRING("2", dict->m_head->m_key);
+    TEST_ASSERT_EQUAL_STRING("2", getFromList(dict->m_keys, 0));
 
     freeDict(&dict);
 
     TEST_ASSERT_NULL(dict);
 }
 
-void test_removeFromDictKey() {
-    Dict *dict = createDict(T_STRING, T_STRING);
+/**
+ * The entry with the key is removed, with its key.
+ */
+static void testRemoveFromDictKey(void) {
+    Dict* dict = createDict(T_STRING, T_STRING);
 
     addToDict(dict, "Hello", "1");
     addToDict(dict, "World", "2");
 
     removeFromDictKey(dict, "1");
-    TEST_ASSERT_EQUAL_STRING("World", dict->head->data);
-    TEST_ASSERT_EQUAL_STRING("2", dict->head->key);
-    TEST_ASSERT_EQUAL_STRING("2", getFromList(dict->keys, 0));
+    TEST_ASSERT_EQUAL_STRING("World", dict->m_head->m_data);
+    TEST_ASSERT_EQUAL_STRING("2", dict->m_head->m_key);
+    TEST_ASSERT_EQUAL_STRING("2", getFromList(dict->m_keys, 0));
 
     freeDict(&dict);
 
     TEST_ASSERT_NULL(dict);
 }
 
-void test_getFromDictIndex() {
-    Dict *dict = createDict(T_STRING, T_STRING);
+/**
+ * Data is found by its index.
+ */
+static void testGetFromDictIndex(void) {
+    Dict* dict = createDict(T_STRING, T_STRING);
 
     addToDict(dict, "Hello", "1");
     addToDict(dict, "World", "2");
@@ -130,8 +159,11 @@ void test_getFromDictIndex() {
     TEST_ASSERT_NULL(dict);
 }
 
-void test_getFromDictKey() {
-    Dict *dict = createDict(T_STRING, T_STRING);
+/**
+ * Data is found by its key.
+ */
+static void testGetFromDictKey(void) {
+    Dict* dict = createDict(T_STRING, T_STRING);
 
     addToDict(dict, "Hello", "1");
     addToDict(dict, "World", "2");
@@ -144,22 +176,28 @@ void test_getFromDictKey() {
     TEST_ASSERT_NULL(dict);
 }
 
-void test_getKeys() {
-    Dict *dict = createDict(T_STRING, T_STRING);
+/**
+ * The keys are listed in the order they are added.
+ */
+static void testGetKeys(void) {
+    Dict* dict = createDict(T_STRING, T_STRING);
 
     addToDict(dict, "Hello", "1");
     addToDict(dict, "World", "2");
 
-    TEST_ASSERT_EQUAL_STRING("1", getFromList(dict->keys, 0));
-    TEST_ASSERT_EQUAL_STRING("2", getFromList(dict->keys, 1));
+    TEST_ASSERT_EQUAL_STRING("1", getFromList(dict->m_keys, 0));
+    TEST_ASSERT_EQUAL_STRING("2", getFromList(dict->m_keys, 1));
 
     freeDict(&dict);
 
     TEST_ASSERT_NULL(dict);
 }
 
-void test_freeDict() {
-    Dict *dict = createDict(T_STRING, T_STRING);
+/**
+ * Freeing a dictionary clears its pointer.
+ */
+static void testFreeDict(void) {
+    Dict* dict = createDict(T_STRING, T_STRING);
 
     addToDict(dict, "Hello", "1");
     addToDict(dict, "World", "2");
@@ -169,8 +207,11 @@ void test_freeDict() {
     TEST_ASSERT_NULL(dict);
 }
 
-void test_printDict_INT() {
-    Dict *dict = createDict(T_INT, T_STRING);
+/**
+ * A dictionary of integers is printed.
+ */
+static void testPrintDictInt(void) {
+    Dict* dict = createDict(T_INT, T_STRING);
 
     int i1 = 10;
     int i2 = 20;
@@ -186,8 +227,11 @@ void test_printDict_INT() {
     TEST_ASSERT_NULL(dict);
 }
 
-void test_printDict_FLOAT() {
-    Dict *dict = createDict(T_FLOAT, T_STRING);
+/**
+ * A dictionary of floats is printed.
+ */
+static void testPrintDictFloat(void) {
+    Dict* dict = createDict(T_FLOAT, T_STRING);
 
     float f1 = 10.5;
     float f2 = 20.5;
@@ -203,8 +247,11 @@ void test_printDict_FLOAT() {
     TEST_ASSERT_NULL(dict);
 }
 
-void test_printDict_DOUBLE() {
-    Dict *dict = createDict(T_DOUBLE, T_STRING);
+/**
+ * A dictionary of doubles is printed.
+ */
+static void testPrintDictDouble(void) {
+    Dict* dict = createDict(T_DOUBLE, T_STRING);
 
     double d1 = 10.5;
     double d2 = 20.5;
@@ -220,8 +267,11 @@ void test_printDict_DOUBLE() {
     TEST_ASSERT_NULL(dict);
 }
 
-void test_printDict_STRING() {
-    Dict *dict = createDict(T_STRING, T_STRING);
+/**
+ * A dictionary of strings is printed.
+ */
+static void testPrintDictString(void) {
+    Dict* dict = createDict(T_STRING, T_STRING);
 
     addToDict(dict, "Hello", "1");
     addToDict(dict, "World", "2");
@@ -234,8 +284,11 @@ void test_printDict_STRING() {
     TEST_ASSERT_NULL(dict);
 }
 
-void test_printDict_CHAR() {
-    Dict *dict = createDict(T_CHAR, T_STRING);
+/**
+ * A dictionary of characters is printed.
+ */
+static void testPrintDictChar(void) {
+    Dict* dict = createDict(T_CHAR, T_STRING);
 
     char c1 = 'a';
     char c2 = 'b';
@@ -251,12 +304,15 @@ void test_printDict_CHAR() {
     TEST_ASSERT_NULL(dict);
 }
 
-void test_printDict_LIST() {
-    Dict *dict = createDict(T_LIST, T_STRING);
+/**
+ * A dictionary of lists is printed.
+ */
+static void testPrintDictList(void) {
+    Dict* dict = createDict(T_LIST, T_STRING);
 
-    List *list1 = createList(T_STRING);
-    List *list2 = createList(T_STRING);
-    List *list3 = createList(T_STRING);
+    List* list1 = createList(T_STRING);
+    List* list2 = createList(T_STRING);
+    List* list3 = createList(T_STRING);
 
     addToList(list1, "Hello");
     addToList(list1, "World");
@@ -282,12 +338,15 @@ void test_printDict_LIST() {
     TEST_ASSERT_NULL(list3);
 }
 
-void test_printDict_DICT() {
-    Dict *dict = createDict(T_DICT, T_STRING);
+/**
+ * A dictionary of dictionaries is printed.
+ */
+static void testPrintDictDict(void) {
+    Dict* dict = createDict(T_DICT, T_STRING);
 
-    Dict *dict1 = createDict(T_STRING, T_STRING);
-    Dict *dict2 = createDict(T_STRING, T_STRING);
-    Dict *dict3 = createDict(T_STRING, T_STRING);
+    Dict* dict1 = createDict(T_STRING, T_STRING);
+    Dict* dict2 = createDict(T_STRING, T_STRING);
+    Dict* dict3 = createDict(T_STRING, T_STRING);
 
     addToDict(dict1, "Hello", "1");
     addToDict(dict1, "World", "2");
@@ -313,8 +372,11 @@ void test_printDict_DICT() {
     TEST_ASSERT_NULL(dict3);
 }
 
-void test_dictKeyAsInt() {
-    Dict *dict = createDict(T_STRING, T_INT);
+/**
+ * Data is found by an integer key.
+ */
+static void testDictKeyAsInt(void) {
+    Dict* dict = createDict(T_STRING, T_INT);
 
     int key1 = 1;
     int key2 = 2;
@@ -329,8 +391,11 @@ void test_dictKeyAsInt() {
     TEST_ASSERT_NULL(dict);
 }
 
-void test_dictKeyasNoType() {
-    Dict *dict = createDict(T_STRING, T_INT);
+/**
+ * An integer key and a string key are found in the same dictionary.
+ */
+static void testDictKeyAsNoType(void) {
+    Dict* dict = createDict(T_STRING, T_INT);
 
     int key1 = 1;
     addToDict(dict, "Hello", &key1);
@@ -342,4 +407,33 @@ void test_dictKeyasNoType() {
     freeDict(&dict);
 
     TEST_ASSERT_NULL(dict);
+}
+
+/**
+ * Run the tests of this module.
+ * @return The number of failed tests.
+ */
+int main(void) {
+    UNITY_BEGIN();
+
+    RUN_TEST(testCreateDict);
+    RUN_TEST(testGetDictSize);
+    RUN_TEST(testAddToDict);
+    RUN_TEST(testRemoveFromDictIndex);
+    RUN_TEST(testRemoveFromDictKey);
+    RUN_TEST(testGetFromDictIndex);
+    RUN_TEST(testGetFromDictKey);
+    RUN_TEST(testGetKeys);
+    RUN_TEST(testFreeDict);
+    RUN_TEST(testPrintDictInt);
+    RUN_TEST(testPrintDictFloat);
+    RUN_TEST(testPrintDictDouble);
+    RUN_TEST(testPrintDictString);
+    RUN_TEST(testPrintDictChar);
+    RUN_TEST(testPrintDictList);
+    RUN_TEST(testPrintDictDict);
+    RUN_TEST(testDictKeyAsInt);
+    RUN_TEST(testDictKeyAsNoType);
+
+    return UNITY_END();
 }

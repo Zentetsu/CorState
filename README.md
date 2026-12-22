@@ -5,7 +5,6 @@ Lightweight and versatile State Machine library
 * State Machine implementation
 * Load structure from JSON file
 * GUI editor
-* Include ``List`` and ``Dict``
 
 ### Ongoing
 * Documentation
@@ -13,16 +12,18 @@ Lightweight and versatile State Machine library
 ### Future improvement
 * Petry Net implementation
 
+### Status
+The C library is being rewritten on this branch: the API is there, the machines do not run yet. See
+[docs/BEHAVIOR.md](docs/BEHAVIOR.md) for what it must do and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code
+is organized.
+
 ### Building process
 
 ```console
-> git clone -b C git@github.com:Zentetsu/CorState.git
-> cd CorState
-> mkdir build
-> cd build
-> cmake .. # CONDA ENV add: -DCMAKE_PREFIX_PATH="$CONDA_PREFIX;$CONDA_PREFIX/lib/cmake" -DCMAKE_INSTALL_PREFIX=$CONDA_PREFIX
-> make && make install
+> cmake -B build # CONDA ENV add: -DCMAKE_INSTALL_PREFIX=$CONDA_PREFIX
+> cmake --build build && cmake --install build
 ```
+Add ``-DBUILD_TESTS=ON`` for the tests, and ``-DBUILD_TOOLS=ON`` for the code generation.
 
 ### Use case
 #### Code generation from JSON file
@@ -31,9 +32,12 @@ Lightweight and versatile State Machine library
 ```
 
 #### Build and call
-Can be with CMake like a normal lib and can be include as follow:
+```cmake
+find_package(CorState REQUIRED)
+target_link_libraries(robot PRIVATE CorState::CorState)
+```
 ```c
-#include <CorState.h>
+#include <corstate/corstate.h>
 ```
 
 ### More

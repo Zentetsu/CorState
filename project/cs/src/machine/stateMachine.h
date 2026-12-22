@@ -5,12 +5,12 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 26 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -37,32 +37,41 @@
 #ifndef STATE_MACHINE_H
 #define STATE_MACHINE_H
 
-#include <json.h>
-#include <math.h>
+#include <stdatomic.h>
+#include <stddef.h>
 
-#include "dictionary.h"
-#include "genericList.h"
-#include "state.h"
-#include "transition.h"
+#include "container/dictionary.h"
+#include "container/genericList.h"
+#include "corstate/corstate.h"
+#include "machine/state.h"
+#include "machine/transition.h"
+#include "vendor/cjson/cJSON.h"
+
+/* Where the innermost active state is, when it is encapsulating ("Exact order of a step"). It is running when it is
+ * active without being the innermost one. */
+typedef enum Situation {
+    SITUATION_NONE,    /* not encapsulating, or nothing is active */
+    SITUATION_ENTERED, /* nothing inside has started */
+    SITUATION_DONE     /* its inner machine reached its exit */
+} Situation;
 
 typedef struct StateMachine {
-    char *name;
-    Dict *states;
-    Dict *transitions;
-    List *states_stack;
-    struct json_object *data;
+    char* m_name;
+    Dict* m_states;
+    Dict* m_transitions;
+    List* m_statesStack; /* the ID of every active state, outermost first; the last one is the innermost */
+    cJSON* m_data;
+    List* m_spareStack; /* the nodes m_statesStack does not use, so that a step allocates none */
+    Situation m_situation;
+    CsStatus m_status; /* of the last step */
+    bool m_ready;      /* loaded or checked, and not changed since */
+    bool m_parentsInferred;
+    atomic_bool m_stopRequested;
+    CsErrorDetail m_error;
+    char* m_message; /* the text of m_error, reserved before running */
+    size_t m_messageSize;
+    CsReportHandler m_reportHandler;
+    void* m_reportData;
 } StateMachine;
 
-StateMachine *createStateMachine(char *name);
-char *getName(StateMachine *sm);
-int start(StateMachine *sm);
-void addState(StateMachine *sm, void *state_data, char SFF);
-void dellState(StateMachine *sm, int id);
-void addTransition(StateMachine *sm, void *transition_data, char TFF);
-void dellTransition(StateMachine *sm, int id);
-char checkStateMachineIntegrity(StateMachine *sm);
-void freeStateMachine(StateMachine **sm);
-int loadJSONFile(StateMachine *sm, const void *filename);
-int initSMByTFF(StateMachine *sm);
-
-#endif
+#endif /* STATE_MACHINE_H */

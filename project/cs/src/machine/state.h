@@ -5,12 +5,12 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 25 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -37,28 +37,20 @@
 #ifndef STATE_H
 #define STATE_H
 
-#include <dlfcn.h>
-#include <json.h>
-#include <math.h>
-#include <stdio.h>
-
-#include "dataType.h"
-
-extern int nb_states;
+#include "corstate/corstate.h"
 
 typedef struct State {
-    int id;
-    void (*action)();
-    char encapsulated_module;
+    int m_id;
+    void (*m_action)();
+    char m_encapsulatedModule;
+    const char* m_name;
+    int m_parentId;
 } State;
 
-State *createState();
-int getStID(State *state);
-void initStByTFF(State *state, struct json_object *parsed_transition);
-void setStAction(State *state, void (*action)());
-void setStEncapsulatedModule(State *state, char encapsulated_module);
-char getStEncapsulatedModule(State *state);
-void action(State *state);
-void freeState(State **state);
+/**
+ * Run the action of a state, if it has one.
+ * @param state The state.
+ */
+void runAction(const State* state);
 
-#endif
+#endif /* STATE_H */

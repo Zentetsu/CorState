@@ -5,12 +5,12 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 26 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -37,23 +37,108 @@
 #ifndef GENERIC_LIST_H
 #define GENERIC_LIST_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "dataType.h"
-#include "dictionary.h"
+#include "container/dataType.h"
+#include "container/dictionary.h"
 
-List *createList(int type);
-int getListSize(List *list);
-void addToList(List *list, void *data);
-void insertToList(List *list, void *data, int index);
-void removeFromListIndex(List *list, int index);
-void removeFromListData(List *list, void *data, int type);
-void *popFromList(List *list);
-void *getFromList(List *list, int index);
-char inList(List *list, void *data);
-void freeList(List **list);
-void printList(List *list, char end);
+/**
+ * Create an empty list.
+ * @param type The type of the data, T_INT to T_DICT, or NO_TYPE.
+ * @return The list, or NULL without memory.
+ */
+List* createList(int type);
 
-#endif
+/**
+ * Get the number of data in a list.
+ * @param list The list.
+ * @return The number of data.
+ */
+int getListSize(List* list);
+
+/**
+ * Add data at the end of a list.
+ * @param list The list.
+ * @param data The data. It is not copied.
+ */
+void addToList(List* list, void* data);
+
+/**
+ * Insert data into a list. Nothing happens when the index is above the size of the list.
+ * @param list The list.
+ * @param data The data. It is not copied.
+ * @param index The index the data will have.
+ */
+void insertToList(List* list, void* data, int index);
+
+/**
+ * Remove the data at an index. Nothing happens when the index is outside the list.
+ * @param list The list.
+ * @param index The index.
+ */
+void removeFromListIndex(List* list, int index);
+
+/**
+ * Remove the first data equal to a value.
+ * @param list The list.
+ * @param data The value.
+ * @param type The type used to compare them, T_INT to T_CHAR.
+ */
+void removeFromListData(List* list, void* data, int type);
+
+/**
+ * Remove the first data of a list.
+ * @param list The list.
+ * @return The data, or NULL when the list is empty.
+ */
+void* popFromList(List* list);
+
+/**
+ * Get the data at an index.
+ * @param list The list.
+ * @param index The index.
+ * @return The data, or NULL when the index is outside the list.
+ */
+void* getFromList(List* list, int index);
+
+/**
+ * Check whether a list contains a value.
+ * @param list The list.
+ * @param data The value, compared with the type of the list.
+ * @return 1 if the list contains it, 0 otherwise.
+ */
+char inList(List* list, void* data);
+
+/**
+ * Free a list, with the lists and dictionaries it contains. Other data is not freed.
+ * @param list The address of the list pointer, set to NULL.
+ */
+void freeList(List** list);
+
+/**
+ * Print a list on the standard output.
+ * @param list The list.
+ * @param end The character printed after it, or NO_CHAR for none.
+ */
+void printList(List* list, char end);
+
+/**
+ * Add data at the end of a list without allocating memory, with a node taken from another list (B18).
+ * @param list The list.
+ * @param spare The list of the nodes that are not used.
+ * @param data The data. It is not copied.
+ * @return Whether a node was left.
+ */
+bool pushFromSpare(List* list, List* spare, void* data);
+
+/**
+ * Remove the last data of a list without freeing memory, and give its node to another list (B18).
+ * @param list The list.
+ * @param spare The list of the nodes that are not used.
+ */
+void popToSpare(List* list, List* spare);
+
+#endif /* GENERIC_LIST_H */

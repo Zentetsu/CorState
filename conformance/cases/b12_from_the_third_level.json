@@ -1,0 +1,28 @@
+{
+  "name": "b12_from_the_third_level",
+  "checks": ["B12"],
+  "shows": "A transition to inf ends the whole machine from any depth.",
+  "StateMachine": {
+    "State": {
+      "outer": {"id": 1, "action": "outer", "encapsulation": true},
+      "inner": {"id": 2, "action": "inner", "encapsulation": true, "parent": 1},
+      "leaf": {"id": 3, "action": "leaf", "encapsulation": false, "parent": 2}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "open": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "open"},
+      "enter": {"id": 2, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "out": {"id": 3, "id_in": 3, "id_out": "inf", "evaluation": "abort"},
+      "leaf_done": {"id": 4, "id_in": 3, "id_out": -2, "evaluation": "leaf_done"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [outer]",
+      "open=true [inner]",
+      "enter=true [leaf]",
+      "abort=true"
+    ]
+  }
+}

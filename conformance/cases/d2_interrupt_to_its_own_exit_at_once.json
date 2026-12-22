@@ -1,0 +1,31 @@
+{
+  "name": "d2_interrupt_to_its_own_exit_at_once",
+  "checks": ["D2", "B8"],
+  "shows": "An interrupt X -> -X is tried when X is just entered: the inner machine is skipped.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step_a": {"id": 2, "action": "step_a", "encapsulation": false, "parent": 1},
+      "step_b": {"id": 3, "action": "step_b", "encapsulation": false, "parent": 1},
+      "rest": {"id": 4, "action": "rest", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "finish": {"id": 1, "id_in": 1, "id_out": -1, "evaluation": "finish", "interrupt": true},
+      "enter": {"id": 2, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "next": {"id": 3, "id_in": 2, "id_out": 3, "evaluation": "next"},
+      "leave": {"id": 4, "id_in": 3, "id_out": -1, "evaluation": "leave"},
+      "done": {"id": 5, "id_in": 1, "id_out": 4, "evaluation": "done"},
+      "out": {"id": 6, "id_in": 4, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "finish=true",
+      "done=true [rest]",
+      "end=true"
+    ]
+  }
+}

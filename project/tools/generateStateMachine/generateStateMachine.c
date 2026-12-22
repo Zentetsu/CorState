@@ -5,12 +5,12 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 26 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -34,53 +34,55 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "../include/generateStateMachine.h"
+#include "generateStateMachine.h"
 
-void initBySFF(const char *message) { printf("%s", message); }
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-int checkJSONIntegrity(struct json_object *parsed_json) {
-    struct json_object *sm_main;
-    if (json_object_object_get_ex(parsed_json, "SM", &sm_main) == 0) {
+int checkJSONIntegrity(cJSON* parsedJson) {
+    cJSON* val;
+    cJSON* smMain;
+    if ((smMain = cJSON_GetObjectItemCaseSensitive(parsedJson, "SM")) == NULL) {
         perror("StateMachine JSON file is not well formatted.\n");
 
         return 1;
     }
 
-    struct json_object *sm_path;
-    struct json_object *sm_details;
-    if ((json_object_object_get_ex(sm_main, "path", &sm_path) == 0) || (json_object_object_get_ex(sm_main, "StateMachine", &sm_details) == 0)) {
+    cJSON* smPath;
+    cJSON* smDetails;
+    if (((smPath = cJSON_GetObjectItemCaseSensitive(smMain, "path")) == NULL) || ((smDetails = cJSON_GetObjectItemCaseSensitive(smMain, "StateMachine")) == NULL)) {
         perror("path and/or StateMachine are not in JSON file.\n");
 
         return 1;
     }
 
-    if (json_object_get_type(sm_path) != json_type_array) {
+    if (!cJSON_IsArray(smPath)) {
         perror("Path is not an array in JSON file.\n");
 
         return 1;
     }
 
-    int array_len = json_object_array_length(sm_path);
-    if (array_len != 2) {
+    int arrayLen = cJSON_GetArraySize(smPath);
+    if (arrayLen != 2 || !cJSON_IsString(cJSON_GetArrayItem(smPath, 0)) || !cJSON_IsString(cJSON_GetArrayItem(smPath, 1))) {
         perror("Path are not correctly defined.\n");
 
         return 1;
     }
 
-    struct json_object *sm_variables;
-    struct json_object *sm_states;
-    struct json_object *sm_transitions;
-    if ((json_object_object_get_ex(sm_details, "Variable", &sm_variables) == 0) || (json_object_object_get_ex(sm_details, "State", &sm_states) == 0) ||
-        (json_object_object_get_ex(sm_details, "Transition", &sm_transitions) == 0)) {
+    cJSON* smStates;
+    cJSON* smTransitions;
+    if (!cJSON_HasObjectItem(smDetails, "Variable") || ((smStates = cJSON_GetObjectItemCaseSensitive(smDetails, "State")) == NULL) ||
+        ((smTransitions = cJSON_GetObjectItemCaseSensitive(smDetails, "Transition")) == NULL)) {
         perror("Variable, State and/or Transition are not in JSON file.\n");
 
         return 1;
     }
 
     {
-        json_object_object_foreach(sm_states, key, val) {
-            (void)key;
-            if ((strstr(json_object_to_json_string(val), "\"id\"") == 0) || (strstr(json_object_to_json_string(val), "\"action\"") == 0)) {
+        cJSON_ArrayForEach(val, smStates) {
+            if (!cJSON_HasObjectItem(val, "id") || !cJSON_IsString(cJSON_GetObjectItemCaseSensitive(val, "action"))) {
                 perror("id and/or action are not in JSON file.\n");
 
                 return 1;
@@ -90,14 +92,12 @@ int checkJSONIntegrity(struct json_object *parsed_json) {
 
     {
         int check = 0;
-        json_object_object_foreach(sm_transitions, key, val) {
-            (void)key;
-            if (strcmp(key, "in") == 0 || strcmp(key, "out") == 0) {
+        cJSON_ArrayForEach(val, smTransitions) {
+            if (strcmp(val->string, "in") == 0 || strcmp(val->string, "out") == 0) {
                 check++;
             }
 
-            if ((strstr(json_object_to_json_string(val), "\"id_in\"") == 0) || (strstr(json_object_to_json_string(val), "\"id_out\"") == 0) ||
-                (strstr(json_object_to_json_string(val), "\"evaluation\"") == 0)) {
+            if (!cJSON_HasObjectItem(val, "id_in") || !cJSON_HasObjectItem(val, "id_out") || !cJSON_IsString(cJSON_GetObjectItemCaseSensitive(val, "evaluation"))) {
                 perror("id_in, id_out and/or evaluation are not in JSON file.\n");
 
                 return 1;
@@ -114,29 +114,27 @@ int checkJSONIntegrity(struct json_object *parsed_json) {
     return 0;
 }
 
-int generateStateMachineStructure(struct json_object *parsed_json) {
-    struct json_object *sm_main = json_object_object_get(parsed_json, "SM");
-    struct json_object *sm_path = json_object_object_get(sm_main, "path");
-    struct json_object *sm_details = json_object_object_get(sm_main, "StateMachine");
+int generateStateMachineStructure(cJSON* parsedJson) {
+    cJSON* smMain = cJSON_GetObjectItemCaseSensitive(parsedJson, "SM");
+    cJSON* smPath = cJSON_GetObjectItemCaseSensitive(smMain, "path");
+    cJSON* smDetails = cJSON_GetObjectItemCaseSensitive(smMain, "StateMachine");
 
-    struct json_object *path_header = json_object_array_get_idx(sm_path, 0);
-    struct json_object *path_source = json_object_array_get_idx(sm_path, 1);
+    cJSON* pathHeader = cJSON_GetArrayItem(smPath, 0);
+    cJSON* pathSource = cJSON_GetArrayItem(smPath, 1);
 
-    if (createFile((char *)json_object_to_json_string(path_header), sm_details, 0)) {
+    if (createFile(pathHeader->valuestring, smDetails, 0)) {
         return 1;
     }
 
-    if (createFile((char *)json_object_to_json_string(path_source), sm_details, 1)) {
+    if (createFile(pathSource->valuestring, smDetails, 1)) {
         return 1;
     }
 
     return 0;
 }
 
-int createFile(char *filename, struct json_object *sm_details, int type) {
-    cleanPath(filename);
-
-    FILE *file = fopen(filename, "r");
+int createFile(char* filename, cJSON* smDetails, int type) {
+    FILE* file = fopen(filename, "r");
     if (file == NULL) {
         file = fopen(filename, "w+");
         if (file == NULL) {
@@ -153,18 +151,19 @@ int createFile(char *filename, struct json_object *sm_details, int type) {
         }
     }
 
-    struct json_object *sm_states = json_object_object_get(sm_details, "State");
-    struct json_object *sm_transitions = json_object_object_get(sm_details, "Transition");
-    char *end = (type == 0) ? ";" : " {}";
+    cJSON* smStates = cJSON_GetObjectItemCaseSensitive(smDetails, "State");
+    cJSON* smTransitions = cJSON_GetObjectItemCaseSensitive(smDetails, "Transition");
+    cJSON* val;
+    char* end = (type == 0) ? ";" : " {}";
 
-    char *name = (char *)malloc(sizeof(char) * strlen(filename));
+    char* name = (char*)malloc(sizeof(char) * strlen(filename));
     getName(name, filename);
 
     fseek(file, 0, SEEK_END);
-    long file_size = ftell(file);
+    long fileSize = ftell(file);
     fseek(file, 0, SEEK_SET);
 
-    if (file_size == 0) {
+    if (fileSize == 0) {
         if (type == 0) {
             fprintf(file, "#ifndef %s\n", name);
             fprintf(file, "#define %s\n\n", name);
@@ -174,21 +173,17 @@ int createFile(char *filename, struct json_object *sm_details, int type) {
 
         {
             fprintf(file, "/* STATE DEFINITION */\n");
-            json_object_object_foreach(sm_states, key, val) {
-                struct json_object *sm_state = json_object_object_get(sm_states, key);
-                char *state_name = (char *)json_object_to_json_string(json_object_object_get(sm_state, "action"));
-                cleanPath(state_name);
-                fprintf(file, "void %s()%s\n\n", state_name, end);
+            cJSON_ArrayForEach(val, smStates) {
+                char* stateName = cJSON_GetObjectItemCaseSensitive(val, "action")->valuestring;
+                fprintf(file, "void %s()%s\n\n", stateName, end);
             }
         }
 
         {
             fprintf(file, "/* TRANSITION DEFINITION */\n");
-            json_object_object_foreach(sm_transitions, key, val) {
-                struct json_object *sm_transition = json_object_object_get(sm_transitions, key);
-                char *transition_name = (char *)json_object_to_json_string(json_object_object_get(sm_transition, "evaluation"));
-                cleanPath(transition_name);
-                fprintf(file, "int %s()%s\n\n", transition_name, end);
+            cJSON_ArrayForEach(val, smTransitions) {
+                char* transitionName = cJSON_GetObjectItemCaseSensitive(val, "evaluation")->valuestring;
+                fprintf(file, "int %s()%s\n\n", transitionName, end);
             }
         }
 
@@ -197,45 +192,40 @@ int createFile(char *filename, struct json_object *sm_details, int type) {
         }
         fclose(file);
     } else {
-        FILE *temp_file = fopen("TEMP_GSM", "w+");
+        FILE* tempFile = fopen("TEMP_GSM", "w+");
 
-        if (temp_file == NULL) {
+        if (tempFile == NULL) {
             perror("Error creating file.\n");
 
             return 1;
         }
-        if (checkIn(file, temp_file, sm_states, "action", type)) {
+        if (checkIn(file, tempFile, smStates, "action", type)) {
             return 1;
         }
-        if (checkIn(file, temp_file, sm_transitions, "evaluation", type)) {
+        if (checkIn(file, tempFile, smTransitions, "evaluation", type)) {
             return 1;
         }
 
-        fclose(temp_file);
+        fclose(tempFile);
         fclose(file);
 
         remove(filename);
         rename("TEMP_GSM", filename);
     }
 
-    // for v in self.__data["StateMachine"]["Variable"].keys():
-    //     if True not in [v in l for l in lines]:
-    //         file_sm.write(v + " = " + str(self.__data["StateMachine"]["Variable"][v]) + "\n")
-
     return 0;
 }
 
-int checkIn(FILE *file, FILE *temp_file, struct json_object *sm_parts, const char *sub_key, int type) {
+int checkIn(FILE* file, FILE* tempFile, cJSON* smParts, const char* subKey, int type) {
+    cJSON* val;
     char line[256];
 
     char writing = 0;
     char check = 0;
     char error = (type == 0) ? 3 : 0;
 
-    json_object_object_foreach(sm_parts, key, val) {
-        struct json_object *sm_part = json_object_object_get(sm_parts, key);
-        char *part_name = (char *)json_object_to_json_string(json_object_object_get(sm_part, sub_key));
-        cleanPath(part_name);
+    cJSON_ArrayForEach(val, smParts) {
+        char* partName = cJSON_GetObjectItemCaseSensitive(val, subKey)->valuestring;
 
         fseek(file, 0, SEEK_SET);
         char found = 0;
@@ -255,12 +245,12 @@ int checkIn(FILE *file, FILE *temp_file, struct json_object *sm_parts, const cha
                 error--;
             }
 
-            if (strstr(line, part_name)) {
+            if (strstr(line, partName)) {
                 found = 1;
             }
 
-            if (((writing == 0) && (strcmp(sub_key, "action") == 0)) || ((writing == 1) && (strcmp(sub_key, "evaluation") == 0))) {
-                fprintf(temp_file, "%s", line);
+            if (((writing == 0) && (strcmp(subKey, "action") == 0)) || ((writing == 1) && (strcmp(subKey, "evaluation") == 0))) {
+                fprintf(tempFile, "%s", line);
             }
         }
 
@@ -275,30 +265,19 @@ int checkIn(FILE *file, FILE *temp_file, struct json_object *sm_parts, const cha
         writing = 2;
 
         if (found == 0) {
-            fprintf(temp_file, "%s %s()%s\n", (strcmp(sub_key, "action") == 0) ? "void" : "int", part_name, type == 0 ? ";" : " {}");
+            fprintf(tempFile, "%s %s()%s\n", (strcmp(subKey, "action") == 0) ? "void" : "int", partName, type == 0 ? ";" : " {}");
         }
     }
 
-    if ((type == 0) && (strcmp(sub_key, "evaluation") == 0)) {
-        fprintf(temp_file, "#endif\n");
+    if ((type == 0) && (strcmp(subKey, "evaluation") == 0)) {
+        fprintf(tempFile, "#endif\n");
     }
 
     return 0;
 }
 
-void cleanPath(char *path) {
-    char *pr = path, *pw = path;
-
-    while (*pr) {
-        *pw = *pr++;
-        pw += (*pw != '\\' && *pw != '\"');
-    }
-
-    *pw = '\0';
-}
-
-void getName(char *name, const char *path) {
-    const char *p = path + strlen(path);
+void getName(char* name, const char* path) {
+    const char* p = path + strlen(path);
 
     while (p >= path && *p != '\\' && *p != '/') {
         p--;
@@ -306,7 +285,7 @@ void getName(char *name, const char *path) {
 
     strcpy(name, p + 1);
 
-    for (char *c = name; *c; ++c) {
+    for (char* c = name; *c; ++c) {
         if (*c == '.') {
             *c = '_';
         } else if (islower(*c)) {
@@ -315,37 +294,37 @@ void getName(char *name, const char *path) {
     }
 }
 
-int loadJSONFile(const void *filename) {
-    FILE *file = fopen(filename, "r");
+int loadJSONFile(const void* filename) {
+    FILE* file = fopen(filename, "r");
 
     fseek(file, 0, SEEK_END);
     long filesize = ftell(file);
     fseek(file, 0, SEEK_SET);
 
-    char *content = (char *)malloc(filesize + 1);
+    char* content = (char*)malloc(filesize + 1);
     fread(content, 1, filesize, file);
     content[filesize] = '\0';
 
     fclose(file);
 
-    struct json_object *parsed_json = json_tokener_parse(content);
+    cJSON* parsedJson = cJSON_Parse(content);
     free(content);
 
-    if (parsed_json == NULL) {
+    if (parsedJson == NULL) {
         printf("Error parsing JSON\n");
 
         return 1;
     }
 
-    if (checkJSONIntegrity(parsed_json)) {
+    if (checkJSONIntegrity(parsedJson)) {
         return 1;
     }
 
-    if (generateStateMachineStructure(parsed_json)) {
+    if (generateStateMachineStructure(parsedJson)) {
         return 1;
     }
 
-    json_object_put(parsed_json);
+    cJSON_Delete(parsedJson);
 
     return 0;
 }

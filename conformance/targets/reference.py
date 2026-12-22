@@ -1,0 +1,95 @@
+"""
+File: reference.py
+Created Date: Tuesday, December 22nd 2026, 2:14:03 pm
+Author: Zentetsu
+
+----
+
+Last Modified: Tue Dec 22 2026
+Modified By: Zentetsu
+
+----
+
+Project: CorState
+Copyright (c) 2026 Zentetsu
+
+----
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+----
+
+HISTORY:
+Date      	By	Comments
+----------	---	---------------------------------------------------------
+"""  # noqa
+
+"""Target `reference`: the model of docs/BEHAVIOR.md."""
+
+from reference.model import LoadError, Machine
+
+from .common import RESTART, Outcome, Script
+
+MAX_STEPS = 1000
+
+
+def prepare(options):
+    """Get the target ready.
+
+    Args:
+        options (argparse.Namespace): options of the command line
+
+    Returns:
+        str: why the target cannot be used, or None
+
+    """
+    return None
+
+
+def close():
+    """Clean after the last case."""
+    pass
+
+
+def run(case):
+    """Run a case on the model.
+
+    Args:
+        case (dict): case, as read from its file
+
+    Returns:
+        Outcome: what it did
+
+    """
+    script = Script(case, limit=10 * MAX_STEPS)
+    try:
+        machine = Machine(case["StateMachine"], script.functions, case.get("strict", False))
+    except LoadError as error:
+        return Outcome("refused", message=str(error))
+
+    trace = []
+    for start in range(case.get("starts", 1)):
+        if start:
+            machine.restart()
+            trace.append(RESTART)
+        for _ in range(case.get("steps", MAX_STEPS)):
+            script.log.clear()
+            result = machine.step()
+            if script.log:
+                trace.append(" ".join(script.log))
+            if result != "running" and "steps" not in case:
+                break
+    if result == "running" and "steps" not in case:
+        result = "endless"
+    return Outcome(result, trace, blocked=machine.blocked, message=machine.message)

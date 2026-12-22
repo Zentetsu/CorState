@@ -1,16 +1,16 @@
 /*
- * File: test_GL.c
+ * File: test_genericList.c
  * Created Date: Sunday, December 22nd 2024, 2:11:25 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Thu Dec 26 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -34,23 +34,40 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "../include/test_List.h"
+#include "container/genericList.h"
+#include "unity.h"
 
-void test_createList() {
-    List *list = createList(T_STRING);
+/**
+ * Nothing to prepare before a test.
+ */
+void setUp(void) {}
+
+/**
+ * Nothing to clean after a test.
+ */
+void tearDown(void) {}
+
+/**
+ * A new list is empty.
+ */
+static void testCreateList(void) {
+    List* list = createList(T_STRING);
 
     TEST_ASSERT_NOT_NULL(list);
-    TEST_ASSERT_NULL(list->head);
-    TEST_ASSERT_NULL(list->tail);
-    TEST_ASSERT_EQUAL(0, list->size);
+    TEST_ASSERT_NULL(list->m_head);
+    TEST_ASSERT_NULL(list->m_tail);
+    TEST_ASSERT_EQUAL(0, list->m_size);
 
     freeList(&list);
 
     TEST_ASSERT_NULL(list);
 }
 
-void test_getListSize() {
-    List *list = createList(T_STRING);
+/**
+ * The size follows the data added.
+ */
+static void testGetListSize(void) {
+    List* list = createList(T_STRING);
 
     TEST_ASSERT_EQUAL(0, getListSize(list));
 
@@ -65,78 +82,93 @@ void test_getListSize() {
     TEST_ASSERT_NULL(list);
 }
 
-void test_addToList() {
-    List *list = createList(T_STRING);
+/**
+ * Data is added at the end.
+ */
+static void testAddToList(void) {
+    List* list = createList(T_STRING);
 
     addToList(list, "Hello");
-    TEST_ASSERT_EQUAL_STRING("Hello", list->head->data);
+    TEST_ASSERT_EQUAL_STRING("Hello", list->m_head->m_data);
 
     addToList(list, "World");
-    TEST_ASSERT_EQUAL_STRING("World", list->head->next->data);
+    TEST_ASSERT_EQUAL_STRING("World", list->m_head->m_next->m_data);
 
     freeList(&list);
 
     TEST_ASSERT_NULL(list);
 }
 
-void test_insertToList() {
-    List *list = createList(T_STRING);
+/**
+ * Data is inserted at the index, also at the start.
+ */
+static void testInsertToList(void) {
+    List* list = createList(T_STRING);
 
     addToList(list, "Hello");
     addToList(list, "World");
 
     insertToList(list, "Zentetsu", 1);
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->head->next->data);
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->m_head->m_next->m_data);
 
     insertToList(list, "Toto", 0);
-    TEST_ASSERT_EQUAL_STRING("Toto", list->head->data);
+    TEST_ASSERT_EQUAL_STRING("Toto", list->m_head->m_data);
 
     insertToList(list, "Tata", 0);
-    TEST_ASSERT_EQUAL_STRING("Tata", list->head->data);
+    TEST_ASSERT_EQUAL_STRING("Tata", list->m_head->m_data);
 
     freeList(&list);
 
     TEST_ASSERT_NULL(list);
 }
 
-void test_removeFromListIndex() {
-    List *list = createList(T_STRING);
+/**
+ * The data at the index is removed, also the first.
+ */
+static void testRemoveFromListIndex(void) {
+    List* list = createList(T_STRING);
 
     addToList(list, "Hello");
     addToList(list, "World");
     addToList(list, "Zentetsu");
 
     removeFromListIndex(list, 1);
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->head->next->data);
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->m_head->m_next->m_data);
 
     removeFromListIndex(list, 0);
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->head->data);
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->m_head->m_data);
 
     freeList(&list);
 
     TEST_ASSERT_NULL(list);
 }
 
-void test_removeFromListData() {
-    List *list = createList(T_STRING);
+/**
+ * The data equal to the value is removed, also the first.
+ */
+static void testRemoveFromListData(void) {
+    List* list = createList(T_STRING);
 
     addToList(list, "Hello");
     addToList(list, "World");
     addToList(list, "Zentetsu");
 
     removeFromListData(list, "World", T_STRING);
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->head->next->data);
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->m_head->m_next->m_data);
 
     removeFromListData(list, "Hello", T_STRING);
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->head->data);
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->m_head->m_data);
 
     freeList(&list);
 
     TEST_ASSERT_NULL(list);
 }
 
-void test_getFromList() {
-    List *list = createList(T_STRING);
+/**
+ * Data is found by its index.
+ */
+static void testGetFromList(void) {
+    List* list = createList(T_STRING);
 
     addToList(list, "Hello");
     addToList(list, "World");
@@ -151,8 +183,11 @@ void test_getFromList() {
     TEST_ASSERT_NULL(list);
 }
 
-void test_inList() {
-    List *list = createList(T_STRING);
+/**
+ * A value is found only when the list contains it.
+ */
+static void testInList(void) {
+    List* list = createList(T_STRING);
 
     addToList(list, "Hello");
     addToList(list, "World");
@@ -168,8 +203,11 @@ void test_inList() {
     TEST_ASSERT_NULL(list);
 }
 
-void test_freeList() {
-    List *list = createList(T_STRING);
+/**
+ * Freeing a list clears its pointer.
+ */
+static void testFreeList(void) {
+    List* list = createList(T_STRING);
 
     addToList(list, "Hello");
     addToList(list, "World");
@@ -180,8 +218,11 @@ void test_freeList() {
     TEST_ASSERT_NULL(list);
 }
 
-void test_printList_INT() {
-    List *list = createList(T_INT);
+/**
+ * A list of integers is printed.
+ */
+static void testPrintListInt(void) {
+    List* list = createList(T_INT);
 
     int i1 = 10;
     int i2 = 20;
@@ -197,8 +238,11 @@ void test_printList_INT() {
     TEST_ASSERT_NULL(list);
 }
 
-void test_printList_FLOAT() {
-    List *list = createList(T_FLOAT);
+/**
+ * A list of floats is printed.
+ */
+static void testPrintListFloat(void) {
+    List* list = createList(T_FLOAT);
 
     float f1 = 10.5;
     float f2 = 20.5;
@@ -214,8 +258,11 @@ void test_printList_FLOAT() {
     TEST_ASSERT_NULL(list);
 }
 
-void test_printList_DOUBLE() {
-    List *list = createList(T_DOUBLE);
+/**
+ * A list of doubles is printed.
+ */
+static void testPrintListDouble(void) {
+    List* list = createList(T_DOUBLE);
 
     double d1 = 10.5;
     double d2 = 20.5;
@@ -231,8 +278,11 @@ void test_printList_DOUBLE() {
     TEST_ASSERT_NULL(list);
 }
 
-void test_printList_STRING() {
-    List *list = createList(T_STRING);
+/**
+ * A list of strings is printed.
+ */
+static void testPrintListString(void) {
+    List* list = createList(T_STRING);
 
     addToList(list, "Hello");
     addToList(list, "World");
@@ -245,8 +295,11 @@ void test_printList_STRING() {
     TEST_ASSERT_NULL(list);
 }
 
-void test_printList_CHAR() {
-    List *list = createList(T_CHAR);
+/**
+ * A list of characters is printed.
+ */
+static void testPrintListChar(void) {
+    List* list = createList(T_CHAR);
 
     char c1 = 'a';
     char c2 = 'b';
@@ -262,11 +315,14 @@ void test_printList_CHAR() {
     TEST_ASSERT_NULL(list);
 }
 
-void test_printList_LIST() {
-    List *list = createList(T_LIST);
-    List *list1 = createList(T_STRING);
-    List *list2 = createList(T_STRING);
-    List *list3 = createList(T_STRING);
+/**
+ * A list of lists is freed with what it contains.
+ */
+static void testPrintListList(void) {
+    List* list = createList(T_LIST);
+    List* list1 = createList(T_STRING);
+    List* list2 = createList(T_STRING);
+    List* list3 = createList(T_STRING);
 
     addToList(list1, "Hello");
     addToList(list1, "World");
@@ -293,4 +349,30 @@ void test_printList_LIST() {
     TEST_ASSERT_NULL(list1);
     TEST_ASSERT_NULL(list2);
     TEST_ASSERT_NULL(list3);
+}
+
+/**
+ * Run the tests of this module.
+ * @return The number of failed tests.
+ */
+int main(void) {
+    UNITY_BEGIN();
+
+    RUN_TEST(testCreateList);
+    RUN_TEST(testGetListSize);
+    RUN_TEST(testAddToList);
+    RUN_TEST(testInsertToList);
+    RUN_TEST(testRemoveFromListIndex);
+    RUN_TEST(testRemoveFromListData);
+    RUN_TEST(testGetFromList);
+    RUN_TEST(testInList);
+    RUN_TEST(testFreeList);
+    RUN_TEST(testPrintListInt);
+    RUN_TEST(testPrintListFloat);
+    RUN_TEST(testPrintListDouble);
+    RUN_TEST(testPrintListString);
+    RUN_TEST(testPrintListChar);
+    RUN_TEST(testPrintListList);
+
+    return UNITY_END();
 }

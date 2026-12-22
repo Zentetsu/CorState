@@ -1,16 +1,16 @@
 /*
- * File: state.c
+ * File: genericList.c
  * Created Date: Friday, December 20th 2024, 2:21:58 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Thu Dec 26 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -34,189 +34,189 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "../include/genericList.h"
+#include "container/genericList.h"
 
-List *createList(int type) {
-    List *list = (List *)malloc(sizeof(List));
+List* createList(int type) {
+    List* list = (List*)malloc(sizeof(List));
 
     if (list == NULL) {
         return NULL;
     }
 
-    list->head = NULL;
-    list->tail = NULL;
-    list->size = 0;
-    list->type = type;
+    list->m_head = NULL;
+    list->m_tail = NULL;
+    list->m_size = 0;
+    list->m_type = type;
 
     return list;
 }
 
-int getListSize(List *list) { return list->size; }
+int getListSize(List* list) { return list->m_size; }
 
-void addToList(List *list, void *data) {
-    NodeList *node = (NodeList *)malloc(sizeof(NodeList));
+void addToList(List* list, void* data) {
+    NodeList* node = (NodeList*)malloc(sizeof(NodeList));
 
     if (node == NULL) {
         return;
     }
 
-    node->data = data;
-    node->next = NULL;
+    node->m_data = data;
+    node->m_next = NULL;
 
-    if (list->head == NULL) {
-        list->head = node;
-        list->tail = node;
+    if (list->m_head == NULL) {
+        list->m_head = node;
+        list->m_tail = node;
     } else {
-        list->tail->next = node;
-        list->tail = node;
+        list->m_tail->m_next = node;
+        list->m_tail = node;
     }
 
-    list->size++;
+    list->m_size++;
 }
 
-void insertToList(List *list, void *data, int index) {
-    if (index > list->size) {
+void insertToList(List* list, void* data, int index) {
+    if (index > list->m_size) {
         return;
     }
 
-    NodeList *node = (NodeList *)malloc(sizeof(NodeList));
+    NodeList* node = (NodeList*)malloc(sizeof(NodeList));
 
     if (node == NULL) {
         return;
     }
 
-    node->data = data;
+    node->m_data = data;
 
     if (index == 0) {
-        node->next = list->head;
-        list->head = node;
-        list->size++;
+        node->m_next = list->m_head;
+        list->m_head = node;
+        list->m_size++;
 
         return;
     }
 
-    NodeList *temp = list->head;
+    NodeList* temp = list->m_head;
 
     for (int i = 0; i < index - 1; i++) {
-        temp = temp->next;
+        temp = temp->m_next;
     }
 
-    node->next = temp->next;
-    temp->next = node;
+    node->m_next = temp->m_next;
+    temp->m_next = node;
 
-    list->size++;
+    list->m_size++;
 }
 
-void removeFromListIndex(List *list, int index) {
-    if (index >= list->size) {
+void removeFromListIndex(List* list, int index) {
+    if (index >= list->m_size) {
         return;
     }
 
-    NodeList *node = list->head;
+    NodeList* node = list->m_head;
 
     if (index == 0) {
-        list->head = node->next;
+        list->m_head = node->m_next;
         free(node);
-        list->size--;
+        list->m_size--;
 
         return;
     }
 
     for (int i = 0; i < index - 1; i++) {
-        node = node->next;
+        node = node->m_next;
     }
 
-    NodeList *temp = node->next;
-    node->next = temp->next;
+    NodeList* temp = node->m_next;
+    node->m_next = temp->m_next;
     free(temp);
 
-    list->size--;
+    list->m_size--;
 }
 
-void removeFromListData(List *list, void *data, int type) {
-    NodeList *node = list->head;
+void removeFromListData(List* list, void* data, int type) {
+    NodeList* node = list->m_head;
 
     EqFunc eqfct = eqTest(type);
 
-    if (eqfct(node->data, data)) {
-        list->head = node->next;
+    if (eqfct(node->m_data, data)) {
+        list->m_head = node->m_next;
         free(node);
-        list->size--;
+        list->m_size--;
 
         return;
     }
 
-    while (node->next != NULL) {
-        if (eqfct(node->data, data)) {
-            NodeList *temp = node->next;
-            node->next = temp->next;
+    while (node->m_next != NULL) {
+        if (eqfct(node->m_data, data)) {
+            NodeList* temp = node->m_next;
+            node->m_next = temp->m_next;
             free(temp);
 
-            list->size--;
+            list->m_size--;
 
             return;
         }
 
-        node = node->next;
+        node = node->m_next;
     }
 }
 
-void *popFromList(List *list) {
-    if (list->size == 0) {
+void* popFromList(List* list) {
+    if (list->m_size == 0) {
         return NULL;
     }
 
-    NodeList *node = list->head;
-    void *data = node->data;
+    NodeList* node = list->m_head;
+    void* data = node->m_data;
 
-    list->head = node->next;
+    list->m_head = node->m_next;
     free(node);
-    list->size--;
+    list->m_size--;
 
     return data;
 }
 
-void *getFromList(List *list, int index) {
-    if (index >= list->size) {
+void* getFromList(List* list, int index) {
+    if (index >= list->m_size) {
         return NULL;
     }
 
-    NodeList *node = list->head;
+    NodeList* node = list->m_head;
 
     for (int i = 0; i < index; i++) {
-        node = node->next;
+        node = node->m_next;
     }
 
-    return node->data;
+    return node->m_data;
 }
 
-char inList(List *list, void *data) {
-    NodeList *node = list->head;
+char inList(List* list, void* data) {
+    NodeList* node = list->m_head;
 
     while (node != NULL) {
-        switch (list->type) {
+        switch (list->m_type) {
             case T_INT:
-                if (*(int *)node->data == *(int *)data) {
+                if (*(int*)node->m_data == *(int*)data) {
                     return 1;
                 }
                 break;
             case T_FLOAT:
-                if (*(float *)node->data == *(float *)data) {
+                if (*(float*)node->m_data == *(float*)data) {
                     return 1;
                 }
                 break;
             case T_DOUBLE:
-                if (*(double *)node->data == *(double *)data) {
+                if (*(double*)node->m_data == *(double*)data) {
                     return 1;
                 }
                 break;
             case T_STRING:
-                if (strcmp((char *)node->data, (char *)data) == 0) {
+                if (strcmp((char*)node->m_data, (char*)data) == 0) {
                     return 1;
                 }
                 break;
             case T_CHAR:
-                if (*(char *)node->data == *(char *)data) {
+                if (*(char*)node->m_data == *(char*)data) {
                     return 1;
                 }
                 break;
@@ -225,25 +225,25 @@ char inList(List *list, void *data) {
                 break;
         }
 
-        node = node->next;
+        node = node->m_next;
     }
 
     return 0;
 }
 
-void freeList(List **list) {
-    NodeList *node = (*list)->head;
+void freeList(List** list) {
+    NodeList* node = (*list)->m_head;
 
     while (node != NULL) {
-        NodeList *temp = node;
-        node = node->next;
+        NodeList* temp = node;
+        node = node->m_next;
 
-        switch ((*list)->type) {
+        switch ((*list)->m_type) {
             case T_LIST:
-                freeList((List **)&temp->data);
+                freeList((List**)&temp->m_data);
                 break;
             case T_DICT:
-                freeDict((Dict **)&temp->data);
+                freeDict((Dict**)&temp->m_data);
                 break;
             default:
                 break;
@@ -256,38 +256,38 @@ void freeList(List **list) {
     *list = NULL;
 }
 
-void printList(List *list, char end) {
-    NodeList *node = list->head;
+void printList(List* list, char end) {
+    NodeList* node = list->m_head;
 
     printf("[");
     while (node != NULL) {
-        switch (list->type) {
+        switch (list->m_type) {
             case T_INT:
-                printf("%d", *(int *)node->data);
+                printf("%d", *(int*)node->m_data);
                 break;
             case T_FLOAT:
-                printf("%f", *(float *)node->data);
+                printf("%f", *(float*)node->m_data);
                 break;
             case T_DOUBLE:
-                printf("%f", *(double *)node->data);
+                printf("%f", *(double*)node->m_data);
                 break;
             case T_STRING:
-                printf("%s", (char *)node->data);
+                printf("%s", (char*)node->m_data);
                 break;
             case T_CHAR:
-                printf("%c", *(char *)node->data);
+                printf("%c", *(char*)node->m_data);
                 break;
             case T_DICT:
-                printDict(node->data, (char)NO_CHAR);
+                printDict(node->m_data, (char)NO_CHAR);
                 break;
             case T_LIST:
-                printList(node->data, (char)NO_CHAR);
+                printList(node->m_data, (char)NO_CHAR);
                 break;
             default:
                 break;
         }
 
-        node = node->next;
+        node = node->m_next;
 
         if (node != NULL) {
             printf(", ");
@@ -300,3 +300,7 @@ void printList(List *list, char end) {
         printf("]");
     }
 }
+
+bool pushFromSpare(List* list, List* spare, void* data) { return false; }
+
+void popToSpare(List* list, List* spare) {}

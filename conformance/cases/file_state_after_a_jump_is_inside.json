@@ -1,0 +1,31 @@
+{
+  "name": "file_state_after_a_jump_is_inside",
+  "checks": ["File format"],
+  "shows": "Without parent keys, a state reached only by a jump out is taken to be inside: the interrupts are still tried from it.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false},
+      "rest": {"id": 3, "action": "rest", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "stop": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "stop", "interrupt": true},
+      "enter": {"id": 2, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "escape": {"id": 3, "id_in": 2, "id_out": 3, "evaluation": "escape"},
+      "out": {"id": 4, "id_in": 3, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "answers": {
+    "stop": [false]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "stop=false enter=true [step]",
+      "stop=false escape=true [rest]",
+      "stop=false end=true"
+    ]
+  }
+}

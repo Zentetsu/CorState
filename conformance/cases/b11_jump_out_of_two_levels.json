@@ -1,0 +1,38 @@
+{
+  "name": "b11_jump_out_of_two_levels",
+  "checks": ["B11"],
+  "shows": "Jumping out of two levels at once leaves both.",
+  "StateMachine": {
+    "State": {
+      "outer": {"id": 1, "action": "outer", "encapsulation": true},
+      "inner": {"id": 2, "action": "inner", "encapsulation": true, "parent": 1},
+      "leaf": {"id": 3, "action": "leaf", "encapsulation": false, "parent": 2},
+      "rest": {"id": 4, "action": "rest", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "open": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "open"},
+      "enter": {"id": 2, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "escape": {"id": 3, "id_in": 3, "id_out": 4, "evaluation": "escape"},
+      "leaf_done": {"id": 4, "id_in": 3, "id_out": -2, "evaluation": "leaf_done"},
+      "inner_done": {"id": 5, "id_in": 2, "id_out": -1, "evaluation": "inner_done"},
+      "outer_done": {"id": 6, "id_in": 1, "id_out": 4, "evaluation": "outer_done"},
+      "out": {"id": 7, "id_in": 4, "id_out": "inf", "evaluation": "ready"},
+      "stay": {"id": 8, "id_in": 4, "id_out": 4, "evaluation": "stay"}
+    }
+  },
+  "answers": {
+    "ready": [false, true]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [outer]",
+      "open=true [inner]",
+      "enter=true [leaf]",
+      "escape=true [rest]",
+      "ready=false stay=true [rest]",
+      "ready=true"
+    ]
+  }
+}

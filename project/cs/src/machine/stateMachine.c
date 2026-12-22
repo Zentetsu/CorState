@@ -5,12 +5,12 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 26 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -34,236 +34,98 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "../include/stateMachine.h"
+#include "machine/stateMachine.h"
 
-StateMachine *createStateMachine(char *name) {
-    StateMachine *sm = (StateMachine *)malloc(sizeof(StateMachine));
+#include <stdlib.h>
+
+StateMachine* csCreateStateMachine(const char* name) {
+    StateMachine* sm = (StateMachine*)malloc(sizeof(StateMachine));
 
     if (sm == NULL) {
         return NULL;
     }
 
-    sm->name = name;
-    sm->states = createDict(-1, T_INT);
-    sm->transitions = createDict(-1, T_INT);
-    sm->states_stack = createList(T_INT);
-    sm->data = NULL;
+    sm->m_name = (char*)name;
+    sm->m_states = createDict(-1, T_INT);
+    sm->m_transitions = createDict(-1, T_INT);
+    sm->m_statesStack = createList(T_INT);
+    sm->m_data = NULL;
+    sm->m_spareStack = createList(T_INT);
+    sm->m_situation = SITUATION_NONE;
+    sm->m_status = CS_STATUS_RUNNING;
+    sm->m_ready = false;
+    sm->m_parentsInferred = false;
+    atomic_init(&sm->m_stopRequested, false);
+    sm->m_error.m_code = CS_ERR_OK;
+    sm->m_error.m_stateId = CS_NO_ID;
+    sm->m_error.m_message = "";
+    sm->m_message = NULL;
+    sm->m_messageSize = 0;
+    sm->m_reportHandler = NULL;
+    sm->m_reportData = NULL;
 
     return sm;
 }
 
-char *getName(StateMachine *sm) { return sm->name; }
+const char* csGetName(const StateMachine* sm) { return sm->m_name; }
 
-int start(StateMachine *sm) {
-    if (checkStateMachineIntegrity(sm) == 0) {
-        perror("ERROR in start: state machine integrity check failed");
-        return 1;
+CsError csAddState(StateMachine* sm, State* state) {
+    if (state == NULL) {
+        return CS_ERR_INVALID_ARGUMENT;
     }
 
-    char breaked = 1;
-    Transition *tr = NULL;
-    int in_id, out_id;
+    sm->m_ready = false;
+    addToDict(sm->m_states, state, (void*)&state->m_id);
 
-    int state_id = INT_INFINITY;
-    char next_transition = 0;
-
-    int state_id_enc = 0;
-    State *st = NULL;
-
-    while (breaked == 1) {
-        breaked = 0;
-
-        for (int i = 0; i < sm->transitions->keys->size; i++) {
-            tr = (Transition *)getFromList(sm->transitions->keys, i);
-            getTrInOutID(tr, &in_id, &out_id);
-
-            if (((in_id == state_id) || ((-in_id == state_id) && (state_id != -INT_INFINITY))) && (evaluate(tr) == 1) && next_transition == 0) {
-                state_id = out_id;
-
-                breaked = 1;
-                break;
-            }
-
-            if ((in_id == -state_id) && (evaluate(tr) == 1) && next_transition == 1) {
-                state_id = out_id;
-                next_transition = 0;
-
-                breaked = 1;
-                break;
-            }
-
-            if ((inList(sm->states_stack, (void *)&in_id)) && (evaluate(tr) == 1)) {
-                state_id = out_id;
-
-                while (inList(sm->states_stack, (void *)&in_id)) {
-                    popFromList(sm->states_stack);
-                }
-
-                breaked = 1;
-                break;
-            }
-        }
-
-        if ((breaked == 1) && (state_id != -INT_INFINITY)) {
-            if ((state_id != -INT_INFINITY) && (state_id >= 0) && next_transition == 0) {
-                st = (State *)getFromDictKey(sm->states, (void *)&state_id);
-
-                if (st->encapsulated_module == 1) {
-                    state_id_enc = state_id;
-                    addToList(sm->states_stack, (void *)&state_id_enc);
-                }
-
-                action((State *)getFromDictKey(sm->states, (void *)&state_id));
-            } else if ((state_id != -INT_INFINITY) && (state_id < 0)) {
-                next_transition = 1;
-            }
-        } else {
-            breaked = 0;
-        }
-    }
-
-    if (state_id != -INT_INFINITY) {
-        perror("ERROR in runStateMachine: no transition found\n");
-        return 1;
-    }
-
-    return 0;
+    return CS_ERR_OK;
 }
 
-void addState(StateMachine *sm, void *state_data, char SFF) {
-    State *st = NULL;
-
-    if (SFF == 1) {
-        struct json_object *c_state_data = (struct json_object *)state_data;
-        st = createState();
-        initStByTFF(st, c_state_data);
-    } else if (state_data != NULL) {
-        st = (State *)state_data;
-    } else {
-        perror("ERROR: no state data");
-        return;
-    }
-
-    addToDict(sm->states, st, (void *)&st->id);
+void csRemoveState(StateMachine* sm, int id) {
+    sm->m_ready = false;
+    removeFromDictKey(sm->m_states, (void*)&id);
 }
 
-void dellState(StateMachine *sm, int id) { removeFromDictKey(sm->states, (void *)&id); }
-
-void addTransition(StateMachine *sm, void *transition_data, char TFF) {
-    Transition *tr = NULL;
-
-    if (TFF == 1) {
-        struct json_object *c_transition_data = (struct json_object *)transition_data;
-        tr = createTransition();
-        initTrByTFF(tr, c_transition_data);
-    } else if (transition_data != NULL) {
-        tr = (Transition *)transition_data;
-    } else {
-        perror("ERROR: no transition data");
-        return;
+CsError csAddTransition(StateMachine* sm, Transition* transition) {
+    if (transition == NULL) {
+        return CS_ERR_INVALID_ARGUMENT;
     }
 
-    addToDict(sm->transitions, tr, (void *)&tr->id);
+    sm->m_ready = false;
+    addToDict(sm->m_transitions, transition, (void*)&transition->m_id);
+
+    return CS_ERR_OK;
 }
 
-void dellTransition(StateMachine *sm, int id) { removeFromDictKey(sm->transitions, (void *)&id); }
-
-char checkStateMachineIntegrity(StateMachine *sm) {
-    int in_test = 0;
-    int out_test = 0;
-
-    for (int i = 0; i < sm->transitions->size; i++) {
-        Transition *tr = (Transition *)getFromDictIndex(sm->transitions, i);
-        int in_id, out_id;
-        getTrInOutID(tr, &in_id, &out_id);
-
-        in_test = (isinfInt(in_id) && inList(sm->states->keys, (void *)&out_id)) ? in_test + 1 : in_test;
-        out_test = (isinfInt(-out_id) && inList(sm->states->keys, (void *)&in_id)) ? out_test + 1 : out_test;
-    }
-
-    return in_test == 1 && out_test == 1;
+void csRemoveTransition(StateMachine* sm, int id) {
+    sm->m_ready = false;
+    removeFromDictKey(sm->m_transitions, (void*)&id);
 }
 
-void freeStateMachine(StateMachine **sm) {
+void csFreeStateMachine(StateMachine** sm) {
     if (*sm != NULL) {
-        State *st = NULL;
-        for (int i = 0; i < (*sm)->states->size; i++) {
-            st = (State *)getFromDictIndex((*sm)->states, i);
-            freeState((State **)&st);
+        State* st = NULL;
+        for (int i = 0; i < (*sm)->m_states->m_size; i++) {
+            st = (State*)getFromDictIndex((*sm)->m_states, i);
+            csFreeState((State**)&st);
         }
 
-        Transition *tr = NULL;
-        for (int i = 0; i < (*sm)->transitions->size; i++) {
-            tr = (Transition *)getFromDictIndex((*sm)->transitions, i);
-            freeTransition((Transition **)&tr);
+        Transition* tr = NULL;
+        for (int i = 0; i < (*sm)->m_transitions->m_size; i++) {
+            tr = (Transition*)getFromDictIndex((*sm)->m_transitions, i);
+            csFreeTransition((Transition**)&tr);
         }
 
-        if ((*sm)->data != NULL) {
-            json_object_put((*sm)->data);
+        if ((*sm)->m_data != NULL) {
+            cJSON_Delete((*sm)->m_data);
         }
 
-        freeDict(&((*sm)->states));
-        freeDict(&((*sm)->transitions));
-        freeList(&((*sm)->states_stack));
+        freeDict(&((*sm)->m_states));
+        freeDict(&((*sm)->m_transitions));
+        freeList(&((*sm)->m_statesStack));
+        freeList(&((*sm)->m_spareStack));
+        free((*sm)->m_message);
         free(*sm);
 
         *sm = NULL;
     }
-}
-
-int loadJSONFile(StateMachine *sm, const void *filename) {
-    FILE *file = fopen(filename, "r");
-
-    if (file == NULL) {
-        perror("ERROR: file not found\n");
-
-        return 1;
-    }
-
-    fseek(file, 0, SEEK_END);
-    long filesize = ftell(file);
-    fseek(file, 0, SEEK_SET);
-
-    char *content = (char *)malloc(filesize + 1);
-    fread(content, 1, filesize, file);
-    content[filesize] = '\0';
-
-    fclose(file);
-
-    struct json_object *parsed_json = json_tokener_parse(content);
-    free(content);
-
-    if (parsed_json == NULL) {
-        printf("Error parsing JSON\n");
-
-        return 1;
-    }
-
-    sm->data = parsed_json;
-
-    return initSMByTFF(sm);
-}
-
-int initSMByTFF(StateMachine *sm) {
-    struct json_object *sm_main = json_object_object_get(sm->data, "SM");
-    struct json_object *sm_details = json_object_object_get(sm_main, "StateMachine");
-
-    struct json_object *sm_states = json_object_object_get(sm_details, "State");
-    struct json_object *sm_transitions = json_object_object_get(sm_details, "Transition");
-
-    {
-        json_object_object_foreach(sm_states, key, val) {
-            (void)key;
-            addState(sm, val, 1);
-        }
-    }
-
-    {
-        json_object_object_foreach(sm_transitions, key, val) {
-            (void)key;
-            addTransition(sm, val, 1);
-        }
-    }
-
-    return 0;
 }

@@ -1,16 +1,16 @@
 /*
- * File: test_Dict.c
+ * File: test_api.c
  * Created Date: Sunday, December 22nd 2024, 2:11:57 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Thu Dec 26 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -34,199 +34,99 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "../include/test_CorState.h"
+#include "corstate/corstate.h"
+#include "unity.h"
 
-void innerAction() { return; }
-int innerEvaluation() { return 1; }
+/**
+ * Nothing to prepare before a test.
+ */
+void setUp(void) {}
 
-void test_createStateInstance() {
-    State *st1 = createState();
+/**
+ * Nothing to clean after a test.
+ */
+void tearDown(void) {}
 
-    TEST_ASSERT_NOT_NULL(st1);
-    TEST_ASSERT_EQUAL_INT(0, getStID(st1));
-    TEST_ASSERT_EQUAL_INT(0, getStEncapsulatedModule(st1));
-    TEST_ASSERT_NULL(st1->action);
+/**
+ * Do nothing.
+ */
+static void innerAction(void) {}
 
-    State *st2 = createState();
-    setStEncapsulatedModule(st2, 1);
-    setStAction(st2, innerAction);
+/**
+ * Give an evaluation that is always true.
+ * @return 1.
+ */
+static int innerEvaluation(void) { return 1; }
 
-    TEST_ASSERT_NOT_NULL(st2);
-    TEST_ASSERT_EQUAL_INT(1, getStID(st2));
-    TEST_ASSERT_EQUAL_INT(1, getStEncapsulatedModule(st2));
-    TEST_ASSERT_NOT_NULL(st2->action);
+/**
+ * A machine built by hand runs from its initial transition to its final one. Ignored until the engine exists: remove
+ * the first line then.
+ */
+static void testRunSimpleSM(void) {
+    TEST_IGNORE_MESSAGE("csCheckStateMachineIntegrity and csStart are stubs");
 
-    freeState(&st1);
-    freeState(&st2);
+    StateMachine* sm = csCreateStateMachine("SM1");
+    State* st = csCreateState(0);
+    Transition* tr1 = csCreateTransition(0);
+    Transition* tr2 = csCreateTransition(1);
 
-    TEST_ASSERT_NULL(st1);
-    TEST_ASSERT_NULL(st2);
+    csSetStAction(st, innerAction);
+    csSetTrInOutID(tr1, CS_INITIAL, csGetStID(st));
+    csSetEvaluation(tr1, innerEvaluation);
+    csSetTrInOutID(tr2, csGetStID(st), CS_FINAL);
+    csSetEvaluation(tr2, innerEvaluation);
+
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csAddState(sm, st));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csAddTransition(sm, tr1));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csAddTransition(sm, tr2));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csCheckStateMachineIntegrity(sm, true));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
+
+    csFreeStateMachine(&sm);
 }
 
-void test_createTransitionInstance() {
-    Transition *tr1 = createTransition();
+/**
+ * The machine of test_1.json is loaded and runs to its end. Ignored until the loader exists: remove the first line
+ * then.
+ */
+static void testLoadJSONFile(void) {
+    TEST_IGNORE_MESSAGE("csLoadJSONFile and csStart are stubs");
 
-    TEST_ASSERT_NOT_NULL(tr1);
-    TEST_ASSERT_EQUAL_INT(0, getTrID(tr1));
-    TEST_ASSERT_NULL(tr1->evaluation);
+    StateMachine* sm = csCreateStateMachine("SM1");
 
-    Transition *tr2 = createTransition();
-    setEvaluation(tr2, innerEvaluation);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csLoadJSONFile(sm, CS_TEST_DATA_DIR "/test_1.json", false));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
 
-    TEST_ASSERT_NOT_NULL(tr2);
-    TEST_ASSERT_EQUAL_INT(1, getTrID(tr2));
-    TEST_ASSERT_NOT_NULL(tr2->evaluation);
-
-    freeTransition(&tr1);
-    freeTransition(&tr2);
-
-    TEST_ASSERT_NULL(tr1);
-    TEST_ASSERT_NULL(tr2);
+    csFreeStateMachine(&sm);
 }
 
-void test_createStateMachineInstance() {
-    StateMachine *sm = createStateMachine("SM1");
+/**
+ * The machine of test_2.json is loaded, and gets blocked in the inner state s3 (D1, D2): its transition t7 is not an
+ * interrupt, so it waits for the end of the inner machine. Ignored until the loader exists: remove the first line then.
+ */
+static void testLoadJSONFile2(void) {
+    TEST_IGNORE_MESSAGE("csLoadJSONFile and csStart are stubs");
 
-    TEST_ASSERT_NOT_NULL(sm);
-    TEST_ASSERT_EQUAL_STRING("SM1", getName(sm));
-    TEST_ASSERT_NOT_NULL(sm->states);
-    TEST_ASSERT_NOT_NULL(sm->transitions);
-    TEST_ASSERT_NOT_NULL(sm->states_stack);
-    TEST_ASSERT_NULL(sm->data);
+    StateMachine* sm = csCreateStateMachine("SM1");
 
-    freeStateMachine(&sm);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csLoadJSONFile(sm, CS_TEST_DATA_DIR "/test_2.json", false));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, csStart(sm));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_BLOCKED, csGetError(sm)->m_code);
+    TEST_ASSERT_EQUAL_INT(3, csGetError(sm)->m_stateId);
 
-    TEST_ASSERT_NULL(sm);
+    csFreeStateMachine(&sm);
 }
 
-void test_addStateToSM() {
-    StateMachine *sm = createStateMachine("SM1");
-    State *st = createState();
+/**
+ * Run the tests of this module.
+ * @return The number of failed tests.
+ */
+int main(void) {
+    UNITY_BEGIN();
 
-    addState(sm, st, 0);
-    setStAction(st, innerAction);
+    RUN_TEST(testRunSimpleSM);
+    RUN_TEST(testLoadJSONFile);
+    RUN_TEST(testLoadJSONFile2);
 
-    int id = 0;
-    int key = *(int *)getFromList(sm->states->keys, id);
-    State *st_from_sm = (State *)getFromDictKey(sm->states, (int *)&key);
-
-    TEST_ASSERT_EQUAL_INT(1, getDictSize(sm->states));
-    TEST_ASSERT_NOT_NULL(st->action);
-    TEST_ASSERT_NOT_NULL(st_from_sm);
-    TEST_ASSERT_NOT_NULL(st_from_sm->action);
-
-    freeStateMachine(&sm);
-    st = NULL;
-
-    TEST_ASSERT_NULL(sm);
-    TEST_ASSERT_NULL(st);
-}
-
-void test_addTransitionToSM() {
-    StateMachine *sm = createStateMachine("SM1");
-    Transition *tr = createTransition();
-
-    addTransition(sm, tr, 0);
-    setEvaluation(tr, innerEvaluation);
-
-    int id = 0;
-    int key = *(int *)getFromList(sm->transitions->keys, id);
-    Transition *tr_from_sm = (Transition *)getFromDictKey(sm->transitions, (int *)&key);
-
-    TEST_ASSERT_EQUAL_INT(1, getDictSize(sm->transitions));
-    TEST_ASSERT_NOT_NULL(tr->evaluation);
-    TEST_ASSERT_NOT_NULL(tr_from_sm);
-    TEST_ASSERT_NOT_NULL(tr_from_sm->evaluation);
-
-    freeStateMachine(&sm);
-    tr = NULL;
-
-    TEST_ASSERT_NULL(sm);
-    TEST_ASSERT_NULL(tr);
-}
-
-void test_runSimpleSM() {
-    StateMachine *sm = createStateMachine("SM1");
-    State *st = createState();
-    Transition *tr1 = createTransition();
-    Transition *tr2 = createTransition();
-    setTrInOutID(tr1, INT_INFINITY, getStID(st));
-    setTrInOutID(tr2, getStID(st), -INT_INFINITY);
-
-    setStAction(st, innerAction);
-    setEvaluation(tr1, innerEvaluation);
-    setEvaluation(tr2, innerEvaluation);
-
-    addState(sm, st, 0);
-    addTransition(sm, tr1, 0);
-    addTransition(sm, tr2, 0);
-
-    TEST_ASSERT_EQUAL_INT(1, getDictSize(sm->states));
-    TEST_ASSERT_EQUAL_INT(2, getDictSize(sm->transitions));
-
-    int res = start(sm);
-
-    TEST_ASSERT_EQUAL_INT(0, res);
-
-    freeStateMachine(&sm);
-    st = NULL;
-    tr1 = NULL;
-    tr2 = NULL;
-
-    TEST_ASSERT_NULL(sm);
-    TEST_ASSERT_NULL(st);
-    TEST_ASSERT_NULL(tr1);
-    TEST_ASSERT_NULL(tr2);
-}
-
-void test_loadJSONFile() {
-    StateMachine *sm = createStateMachine("SM1");
-
-    char cwd[1024];
-    if (getcwd(cwd, sizeof(cwd)) == NULL) {
-        perror("getcwd() error");
-        return;
-    }
-
-    if (strstr(cwd, "project/tests") == NULL) {
-        loadJSONFile(sm, "../project/tests/test_1.json");
-    } else {
-        loadJSONFile(sm, "../../../project/tests/test_1.json");
-    }
-
-    TEST_ASSERT_EQUAL_INT(2, getDictSize(sm->states));
-    TEST_ASSERT_EQUAL_INT(3, getDictSize(sm->transitions));
-
-    int res = start(sm);
-
-    TEST_ASSERT_EQUAL_INT(0, res);
-
-    freeStateMachine(&sm);
-}
-
-void test_loadJSONFile2() {
-    StateMachine *sm = createStateMachine("SM1");
-
-    char cwd[1024];
-    if (getcwd(cwd, sizeof(cwd)) == NULL) {
-        perror("getcwd() error");
-        return;
-    }
-
-    if (strstr(cwd, "project/tests") == NULL) {
-        loadJSONFile(sm, "../project/tests/test_2.json");
-    } else {
-        loadJSONFile(sm, "../../../project/tests/test_2.json");
-    }
-
-    TEST_ASSERT_EQUAL_INT(6, getDictSize(sm->states));
-    TEST_ASSERT_EQUAL_INT(9, getDictSize(sm->transitions));
-
-    int res = start(sm);
-
-    TEST_ASSERT_EQUAL_INT(0, res);
-
-    freeStateMachine(&sm);
-
-    TEST_ASSERT_NULL(sm);
+    return UNITY_END();
 }

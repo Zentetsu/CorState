@@ -1,0 +1,20 @@
+{
+  "name": "file_encapsulating_without_entry",
+  "checks": ["File format"],
+  "shows": "Without parent keys, a state marked encapsulating but without any entry is refused; the message suggests parent keys.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": true}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "refused",
+    "mentions": ["parent"]
+  }
+}

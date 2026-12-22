@@ -1,16 +1,16 @@
 /*
- * File: dictionary.c
+ * File: dictionary.h
  * Created Date: Friday, December 20th 2024, 2:21:58 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Thu Dec 26 2024
+ * Last Modified: Tue Dec 22 2026
  * Modified By: Zentetsu
  *
  * ----
  *
- * Project: src
+ * Project: CorState
  * Copyright (c) 2024 Zentetsu
  *
  * ----
@@ -26,7 +26,7 @@
  * GNU General Public License for more details.
  *
  * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <http: //www.gnu.org/licenses/>.
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * ----
  * HISTORY:
@@ -41,16 +41,72 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "genericList.h"
+#include "container/genericList.h"
 
-Dict *createDict(int d_type, int k_type);
-int getDictSize(Dict *dict);
-void addToDict(Dict *dict, void *data, void *key);
-void removeFromDictIndex(Dict *dict, int index);
-void removeFromDictKey(Dict *dict, void *key);
-void *getFromDictIndex(Dict *dict, int index);
-void *getFromDictKey(Dict *dict, void *key);
-void freeDict(Dict **dict);
-void printDict(Dict *dict, char end);
+/**
+ * Create an empty dictionary.
+ * @param dType The type of the data, T_INT to T_DICT, or NO_TYPE.
+ * @param kType The type of the keys, T_INT to T_CHAR.
+ * @return The dictionary, or NULL without memory.
+ */
+Dict* createDict(int dType, int kType);
 
-#endif
+/**
+ * Get the number of entries in a dictionary.
+ * @param dict The dictionary.
+ * @return The number of entries.
+ */
+int getDictSize(Dict* dict);
+
+/**
+ * Add an entry at the end of a dictionary. The entries keep the order in which they are added.
+ * @param dict The dictionary.
+ * @param data The data. It is not copied.
+ * @param key The key. It is not copied.
+ */
+void addToDict(Dict* dict, void* data, void* key);
+
+/**
+ * Remove the entry at an index. Its data is not freed.
+ * @param dict The dictionary.
+ * @param index The index.
+ */
+void removeFromDictIndex(Dict* dict, int index);
+
+/**
+ * Remove the first entry with a key. Its data is not freed.
+ * @param dict The dictionary.
+ * @param key The key.
+ */
+void removeFromDictKey(Dict* dict, void* key);
+
+/**
+ * Get the data at an index.
+ * @param dict The dictionary.
+ * @param index The index.
+ * @return The data.
+ */
+void* getFromDictIndex(Dict* dict, int index);
+
+/**
+ * Get the data of the first entry with a key.
+ * @param dict The dictionary.
+ * @param key The key.
+ * @return The data, or NULL when no entry has this key.
+ */
+void* getFromDictKey(Dict* dict, void* key);
+
+/**
+ * Free a dictionary, with the lists and dictionaries it contains. Other data is not freed.
+ * @param dict The address of the dictionary pointer, set to NULL.
+ */
+void freeDict(Dict** dict);
+
+/**
+ * Print a dictionary on the standard output.
+ * @param dict The dictionary.
+ * @param end The character printed after it, or NO_CHAR for none.
+ */
+void printDict(Dict* dict, char end);
+
+#endif /* DICTIONARY_H */

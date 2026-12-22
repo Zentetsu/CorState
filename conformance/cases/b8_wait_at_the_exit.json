@@ -1,0 +1,32 @@
+{
+  "name": "b8_wait_at_the_exit",
+  "checks": ["B8"],
+  "shows": "X -> -X as a normal transition waits once the inner machine is done, without running anything again.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "out": {"id": 3, "id_in": 1, "id_out": "inf", "evaluation": "done"},
+      "wait": {"id": 4, "id_in": 1, "id_out": -1, "evaluation": "wait"}
+    }
+  },
+  "answers": {
+    "done": [false, false, true]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "enter=true [step]",
+      "leave=true",
+      "done=false wait=true",
+      "done=false wait=true",
+      "done=true"
+    ]
+  }
+}

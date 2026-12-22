@@ -1,0 +1,36 @@
+{
+  "name": "d2_interrupt_to_itself",
+  "checks": ["D2", "B9"],
+  "shows": "An interrupt from an encapsulating state to itself restarts its inner machine.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step_a": {"id": 2, "action": "step_a", "encapsulation": false, "parent": 1},
+      "step_b": {"id": 3, "action": "step_b", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "reset": {"id": 1, "id_in": 1, "id_out": 1, "evaluation": "reset", "interrupt": true},
+      "enter": {"id": 2, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "next": {"id": 3, "id_in": 2, "id_out": 3, "evaluation": "next"},
+      "leave": {"id": 4, "id_in": 3, "id_out": -1, "evaluation": "leave"},
+      "out": {"id": 5, "id_in": 1, "id_out": "inf", "evaluation": "done"}
+    }
+  },
+  "answers": {
+    "reset": [false, false, true, false]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "reset=false enter=true [step_a]",
+      "reset=false next=true [step_b]",
+      "reset=true [work]",
+      "reset=false enter=true [step_a]",
+      "reset=false next=true [step_b]",
+      "reset=false leave=true",
+      "reset=false done=true"
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "b14_no_initial",
+  "checks": ["B14"],
+  "shows": "A machine without an initial transition is refused.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false}
+    },
+    "Transition": {
+      "out": {"id": 0, "id_in": 1, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "refused"
+  }
+}
