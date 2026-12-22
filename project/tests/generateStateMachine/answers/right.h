@@ -37,15 +37,17 @@
 #ifndef ANSWER_RIGHT_H
 #define ANSWER_RIGHT_H
 
+#include <corstate/corstate.h>
+
 /**
  * An action that is found by its name.
  */
-void answerAction(void);
+CS_ACTION(answerAction);
 
 /**
  * The evaluation of every transition.
  * @return 1, always true.
  */
-int answerEvaluation(void);
+CS_EVALUATION(answerEvaluation);
 
 #endif /* ANSWER_RIGHT_H */

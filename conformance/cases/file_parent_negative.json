@@ -1,0 +1,21 @@
+{
+  "name": "file_parent_negative",
+  "checks": ["File format"],
+  "shows": "parent is an ID when it is present: -1 is refused.",
+  "StateMachine": {
+    "State": {
+      "box": {"id": 1, "action": "box", "encapsulation": true},
+      "inner": {"id": 2, "action": "inner", "encapsulation": false, "parent": -1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "early": {"id": 3, "id_in": 1, "id_out": "inf", "evaluation": "early"}
+    }
+  },
+  "expect": {
+    "result": "refused",
+    "mentions": ["parent"]
+  }
+}

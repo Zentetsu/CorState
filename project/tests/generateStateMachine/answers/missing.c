@@ -36,4 +36,4 @@
 
 #include "missing.h"
 
-int answerEvaluation(void) { return 1; }
+CS_EVALUATION(answerEvaluation) { return 1; }

@@ -37,15 +37,17 @@
 #ifndef ANSWER_EXTERN_C_HPP
 #define ANSWER_EXTERN_C_HPP
 
+#include <corstate/corstate.h>
+
 /**
  * An action that is found by its name.
  */
-extern "C" void answerAction();
+extern "C" void csAction_answerAction();
 
 /**
  * The evaluation of every transition.
  * @return 1, always true.
  */
-int answerEvaluation() asm("answerEvaluation");
+CS_EVALUATION(answerEvaluation);
 
 #endif /* ANSWER_EXTERN_C_HPP */

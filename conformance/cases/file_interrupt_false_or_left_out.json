@@ -1,0 +1,28 @@
+{
+  "name": "file_interrupt_false_or_left_out",
+  "checks": ["File format"],
+  "shows": "interrupt may be false or left out, with the same meaning: the transition waits for the inner machine.",
+  "StateMachine": {
+    "State": {
+      "box": {"id": 1, "action": "box", "encapsulation": true},
+      "inner": {"id": 2, "action": "inner", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "early": {"id": 3, "id_in": 1, "id_out": "inf", "interrupt": false, "evaluation": "early"},
+      "late": {"id": 4, "id_in": 1, "id_out": "inf", "evaluation": "late"}
+    }
+  },
+  "answers": {"early": [false]},
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [box]",
+      "enter=true [inner]",
+      "leave=true",
+      "early=false late=true"
+    ]
+  }
+}

@@ -40,6 +40,7 @@
 #include <string.h>
 
 #include "loader/loader.h"
+#include "paths.h"
 
 /**
  * Stand for any action.
@@ -56,24 +57,24 @@ static int anyEvaluation(void) { return 0; }
  * Accept the name of any action.
  * @param name The name.
  * @param action Receives a function.
- * @return true.
+ * @return CS_ERR_OK, or CS_ERR_MISSING_FUNCTION for no name.
  */
-static bool acceptAction(const char* name, void (**action)(void)) {
+static CsError acceptAction(const char* name, void (**action)(void)) {
     *action = anyAction;
 
-    return name != NULL;
+    return name != NULL ? CS_ERR_OK : CS_ERR_MISSING_FUNCTION;
 }
 
 /**
  * Accept the name of any evaluation.
  * @param name The name.
  * @param evaluation Receives a function.
- * @return true.
+ * @return CS_ERR_OK, or CS_ERR_MISSING_FUNCTION for no name.
  */
-static bool acceptEvaluation(const char* name, int (**evaluation)(void)) {
+static CsError acceptEvaluation(const char* name, int (**evaluation)(void)) {
     *evaluation = anyEvaluation;
 
-    return name != NULL;
+    return name != NULL ? CS_ERR_OK : CS_ERR_MISSING_FUNCTION;
 }
 
 /**
@@ -110,23 +111,13 @@ bool isUsableName(const char* name, bool isCpp) {
 }
 
 /**
- * Check whether a path ends as a C++ header or source does.
- * @param path The path.
- * @return Whether it is C++.
- */
-static bool isCppPath(const char* path) {
-    const char* extension = strrchr(getFileName(path), '.');
-
-    return extension != NULL && isInList(extension, " .cpp .cc .cxx .hpp .hh .hxx ");
-}
-
-/**
  * Read the path key: the header, then the source.
  * @param machine The machine.
  * @param path The path to the JSON file, for the messages.
+ * @param isOutsideAllowed Whether these files may be out of the current folder.
  * @return Whether it is right; if not, a message was printed.
  */
-static bool readPaths(MachineFile* machine, const char* path) {
+static bool readPaths(MachineFile* machine, const char* path, bool isOutsideAllowed) {
     const cJSON* paths = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(machine->m_sm->m_data, "SM"), "path");
     const cJSON* header = cJSON_GetArrayItem(paths, 0);
     const cJSON* source = cJSON_GetArrayItem(paths, 1);
@@ -141,8 +132,19 @@ static bool readPaths(MachineFile* machine, const char* path) {
     machine->m_isSourceCpp = isCppPath(machine->m_sourcePath);
     machine->m_isCpp = machine->m_isSourceCpp || isCppPath(machine->m_headerPath);
 
-    if (*getFileName(machine->m_headerPath) == '\0' || *getFileName(machine->m_sourcePath) == '\0' || strcmp(machine->m_headerPath, machine->m_sourcePath) == 0) {
-        printMessage("%s: SM.path must name two different files", path);
+    if (!hasCodeExtension(machine->m_headerPath, true) || !hasCodeExtension(machine->m_sourcePath, false)) {
+        printMessage("%s: SM.path must be a header (.h, .hpp, .hh or .hxx) then a source (.c, .cpp, .cc or .cxx), not %s and %s", path, machine->m_headerPath, machine->m_sourcePath);
+        return false;
+    }
+
+    if (!isOutsideAllowed && (!isInCurrentFolder(machine->m_headerPath) || !isInCurrentFolder(machine->m_sourcePath))) {
+        const char* outside = isInCurrentFolder(machine->m_headerPath) ? machine->m_sourcePath : machine->m_headerPath;
+        printMessage("%s: %s is outside of the current folder. If you trust this machine, allow it with --allow-outside", path, outside);
+        return false;
+    }
+
+    if (isSameFile(machine->m_headerPath, machine->m_sourcePath)) {
+        printMessage("%s: SM.path must name two different files, and %s is %s", path, machine->m_headerPath, machine->m_sourcePath);
         return false;
     }
 
@@ -155,7 +157,8 @@ static bool readPaths(MachineFile* machine, const char* path) {
 }
 
 /**
- * Add the name of a function, unless it is already there.
+ * Add the name of a function, unless it is already there. The library already refused a name used both as an action and as an
+ * evaluation.
  * @param machine The machine.
  * @param name The name.
  * @param isAction Whether it is an action, or an evaluation.
@@ -165,11 +168,7 @@ static bool readPaths(MachineFile* machine, const char* path) {
 static bool addName(MachineFile* machine, const char* name, bool isAction, const char* path) {
     for (size_t i = 0; i < machine->m_functionCount; i++) {
         if (strcmp(machine->m_functions[i].m_name, name) == 0) {
-            if (machine->m_functions[i].m_isAction != isAction) {
-                printMessage("%s: %s is used both as an action and as an evaluation", path, name);
-            }
-
-            return machine->m_functions[i].m_isAction == isAction;
+            return true;
         }
     }
 
@@ -209,7 +208,7 @@ static bool readNames(MachineFile* machine, const char* path) {
     return isRight;
 }
 
-ExitCode loadMachineFile(MachineFile* machine, const char* path) {
+ExitCode loadMachineFile(MachineFile* machine, const char* path, bool isOutsideAllowed) {
     const FunctionFinder finder = {acceptAction, acceptEvaluation};
 
     memset(machine, 0, sizeof(*machine));
@@ -225,7 +224,7 @@ ExitCode loadMachineFile(MachineFile* machine, const char* path) {
         return EXIT_BAD_MACHINE;
     }
 
-    return readPaths(machine, path) && readNames(machine, path) ? EXIT_DONE : EXIT_BAD_MACHINE;
+    return readPaths(machine, path, isOutsideAllowed) && readNames(machine, path) ? EXIT_DONE : EXIT_BAD_MACHINE;
 }
 
 void freeMachineFile(MachineFile* machine) {

@@ -65,6 +65,7 @@ typedef struct StateMachine {
     Situation m_situation;
     CsStatus m_status; /* of the last step */
     bool m_ready;      /* loaded or checked, and not changed since */
+    bool m_stepping;   /* a step is running: only csStep changes it, and only the thread that uses the machine reads it */
     atomic_bool m_stopRequested;
     CsErrorDetail m_error;
     char* m_message; /* the text of m_error, reserved before running */
@@ -72,6 +73,18 @@ typedef struct StateMachine {
     CsReportHandler m_reportHandler;
     void* m_reportData;
 } StateMachine;
+
+/* The message of refuseNestedCall. It is a fixed text, so that a refusal inside a step allocates nothing (B18). */
+#define NESTED_CALL_MESSAGE(function) function " was called from inside a step of the same machine, and did nothing"
+
+/**
+ * Refuse a call made from inside a step of the same machine: by an action, an evaluation or the report handler. The error
+ * is kept for csGetError, unless there is already one: the error of the step itself, or an earlier refusal.
+ * @param sm The state machine.
+ * @param message The message, made with NESTED_CALL_MESSAGE.
+ * @return Whether the call is refused, and must do nothing.
+ */
+bool refuseNestedCall(StateMachine* sm, const char* message);
 
 /**
  * Find a state by its ID.

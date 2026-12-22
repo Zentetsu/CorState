@@ -42,11 +42,17 @@
 
 #define BLOCKED_FORMAT "state %d (%s) is blocked: none of its transitions is possible"
 
-const CsErrorDetail* csGetError(const StateMachine* sm) { return &sm->m_error; }
+const CsErrorDetail* csGetError(const StateMachine* sm) {
+    static const CsErrorDetail noMachine = {CS_ERR_INVALID_ARGUMENT, CS_NO_ID, "no state machine was given"};
+
+    return sm != NULL ? &sm->m_error : &noMachine;
+}
 
 void csSetReportHandler(StateMachine* sm, CsReportHandler handler, void* userData) {
-    sm->m_reportHandler = handler;
-    sm->m_reportData = userData;
+    if (sm != NULL) {
+        sm->m_reportHandler = handler;
+        sm->m_reportData = userData;
+    }
 }
 
 /**

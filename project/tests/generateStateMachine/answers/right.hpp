@@ -37,15 +37,17 @@
 #ifndef ANSWER_RIGHT_HPP
 #define ANSWER_RIGHT_HPP
 
+#include <corstate/corstate.h>
+
 /**
  * An action that is found by its name.
  */
-void answerAction() asm("answerAction");
+CS_ACTION(answerAction);
 
 /**
  * The evaluation of every transition.
  * @return 1, always true.
  */
-int answerEvaluation() asm("answerEvaluation");
+CS_EVALUATION(answerEvaluation);
 
 #endif /* ANSWER_RIGHT_HPP */

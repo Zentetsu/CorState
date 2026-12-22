@@ -43,8 +43,9 @@ typedef struct Transition {
     int m_id;
     int m_idIn;
     int m_idOut;
-    int (*m_evaluation)();
+    int (*m_evaluation)(void);
     bool m_interrupt;
+    bool m_owned; /* added to a machine, which frees it */
 } Transition;
 
 /**

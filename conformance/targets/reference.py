@@ -37,9 +37,9 @@ Date      	By	Comments
 
 """Target `reference`: the model of docs/BEHAVIOR.md."""
 
-from reference.model import LoadError, Machine
+from reference.model import LoadError, Machine, read
 
-from .common import RESTART, Outcome, Script
+from .common import RESTART, Outcome, Script, file_content
 
 MAX_STEPS = 1000
 
@@ -74,7 +74,8 @@ def run(case):
     """
     script = Script(case, limit=10 * MAX_STEPS)
     try:
-        machine = Machine(case["StateMachine"], script.functions, case.get("strict", False))
+        data = read(file_content(case)) if "text" in case else case["StateMachine"]
+        machine = Machine(data, script.functions, case.get("strict", False))
     except LoadError as error:
         return Outcome("refused", message=str(error))
 

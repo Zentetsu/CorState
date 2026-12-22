@@ -37,15 +37,17 @@
 #ifndef ANSWER_STATIC_HPP
 #define ANSWER_STATIC_HPP
 
+#include <corstate/corstate.h>
+
 /**
  * An action that is static, so only its own file can use it.
  */
-static void answerAction();
+static void csAction_answerAction();
 
 /**
  * The evaluation of every transition.
  * @return 1, always true.
  */
-int answerEvaluation() asm("answerEvaluation");
+CS_EVALUATION(answerEvaluation);
 
 #endif /* ANSWER_STATIC_HPP */

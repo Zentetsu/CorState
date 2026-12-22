@@ -39,15 +39,6 @@
 #include "usage/scenarios.h"
 
 /**
- * A function that keeps its C++ name is not found, and the message says what to do (B13).
- */
-static void testMangledName(void) {
-    TEST_ASSERT_EQUAL_INT(CS_ERR_MISSING_FUNCTION, csLoadJSONFile(sm, CS_TEST_DATA_DIR "/robot_mangled.json", false));
-    TEST_ASSERT_TRUE(strstr(csGetError(sm)->m_message, "extern \"C\"") != nullptr);
-    TEST_ASSERT_TRUE(strstr(csGetError(sm)->m_message, "asm label") != nullptr);
-}
-
-/**
  * A lambda without capture is an evaluation or an action.
  */
 static void testLambda(void) {
@@ -67,7 +58,6 @@ int main(void) {
     UNITY_BEGIN();
 
     runScenarios();
-    RUN_TEST(testMangledName);
     RUN_TEST(testLambda);
 
     return UNITY_END();

@@ -43,20 +43,26 @@
 /* The parts of a header or of a source, each after a comment such as STATE DEFINITION. */
 typedef enum Section { SECTION_VARIABLE, SECTION_STATE, SECTION_TRANSITION, SECTION_COUNT } Section;
 
-/* A function declared or defined outside of any class and of any function body. */
+/* The macros of corstate.h. */
+typedef enum FunctionMacro { MACRO_NONE, MACRO_ACTION, MACRO_EVALUATION } FunctionMacro;
+
+/* A function declared or defined outside of any class and of any function body. In a namespace, only those whose symbol does not
+ * depend on it are noted, as the others are different functions. */
 typedef struct ScannedFunction {
-    char* m_name;
+    char* m_name;          /* the name that the program uses */
+    char* m_label;         /* the symbol given by asm("symbol"), or NULL */
+    FunctionMacro m_macro; /* the macro that it is written with */
+    size_t m_start;        /* the first word of the declaration */
+    size_t m_end;          /* the sign that ends it: a semicolon, a brace, a comma */
     bool m_isDefined;
     bool m_isStatic;
     bool m_isInline;
     bool m_isExtern;
-    bool m_isExternC;  /* extern "C", alone or by a block */
-    bool m_isLabelled; /* has the label asm("name"), which is its plain name */
-    bool m_isUnsure;   /* a word that is not of the language, maybe a macro, may change its name */
+    bool m_isExternC; /* extern "C", alone or by a block */
+    bool m_isUnsure;  /* a word that is not of the language, maybe a macro, may change its name */
     bool m_hasAttribute;
-    size_t m_depth;       /* the number of #if open there */
-    char* m_otherName;    /* the name in C++ of a function that has m_name as its label, or NULL when they are the same */
-    bool m_isInNamespace; /* only noted when it has a plain name, as the others are different functions */
+    size_t m_depth; /* the number of #if open there */
+    bool m_isInNamespace;
 } ScannedFunction;
 
 /* A comment that starts a section. */

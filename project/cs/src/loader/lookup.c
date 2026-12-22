@@ -37,47 +37,64 @@
 #include "loader/lookup.h"
 
 #include <dlfcn.h>
-#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include "corstate/corstate.h"
+
 /**
- * Find the address of an exported symbol of the program or of its libraries.
- * @param name The name of the symbol.
- * @return The address, or NULL when it is not found.
+ * Find an exported symbol of the program or of its libraries.
+ * @param prefix The start of the symbol.
+ * @param name The rest of the symbol.
+ * @param address Receives the address, unchanged when nothing has this symbol.
+ * @return CS_ERR_OK, CS_ERR_MISSING_FUNCTION or CS_ERR_NO_MEMORY.
  */
-static void* findAddress(const char* name) {
-    void* handle = dlopen(NULL, RTLD_LAZY);
+static CsError findSymbol(const char* prefix, const char* name, void** address) {
+    size_t size = strlen(prefix) + strlen(name) + 1;
+    char* symbol = (char*)malloc(size);
 
-    if (handle == NULL) {
-        return NULL;
+    if (symbol == NULL) {
+        return CS_ERR_NO_MEMORY;
     }
 
-    void* address = dlsym(handle, name);
-    dlclose(handle);
+    snprintf(symbol, size, "%s%s", prefix, name);
 
-    return address;
+    void* program = dlopen(NULL, RTLD_LAZY);
+    void* found = program != NULL ? dlsym(program, symbol) : NULL;
+
+    if (program != NULL) {
+        dlclose(program);
+    }
+    free(symbol);
+
+    if (found == NULL) {
+        return CS_ERR_MISSING_FUNCTION;
+    }
+
+    *address = found;
+
+    return CS_ERR_OK;
 }
 
-bool findAction(const char* name, void (**action)(void)) {
-    void* address = findAddress(name);
+CsError findAction(const char* name, void (**action)(void)) {
+    void* address = NULL;
+    CsError error = findSymbol(CS_ACTION_PREFIX, name, &address);
 
-    if (address == NULL) {
-        return false;
+    if (error == CS_ERR_OK) {
+        memcpy(action, &address, sizeof(address));
     }
 
-    memcpy(action, &address, sizeof(address));
-
-    return true;
+    return error;
 }
 
-bool findEvaluation(const char* name, int (**evaluation)(void)) {
-    void* address = findAddress(name);
+CsError findEvaluation(const char* name, int (**evaluation)(void)) {
+    void* address = NULL;
+    CsError error = findSymbol(CS_EVALUATION_PREFIX, name, &address);
 
-    if (address == NULL) {
-        return false;
+    if (error == CS_ERR_OK) {
+        memcpy(evaluation, &address, sizeof(address));
     }
 
-    memcpy(evaluation, &address, sizeof(address));
-
-    return true;
+    return error;
 }

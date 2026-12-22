@@ -50,12 +50,31 @@ static StateMachine* sm = NULL;
 static CsEvent events[16];
 static int eventCount = 0;
 
+/* A function that is refused from inside a step, called with what it needs. */
+typedef struct NestedCall {
+    const char* m_name;
+    int (*m_call)(void);
+    int m_expected; /* the answer of m_call when the function did nothing */
+} NestedCall;
+
+/* Where the program is when it makes the nested call. */
+enum { IN_ACTION, IN_EVALUATION, IN_REPORT, PLACE_COUNT };
+
+static const NestedCall* nestedCall = NULL;
+static int nestedPlace = IN_ACTION;
+static int nestedCount = 0;
+static int nestedWrongCount = 0;
+static StateMachine* other = NULL;
+
 /**
  * Create a machine and forget the calls and the reports before each test.
  */
 void setUp(void) {
     sm = csCreateStateMachine("robot");
     eventCount = 0;
+    nestedCall = NULL;
+    nestedCount = 0;
+    nestedWrongCount = 0;
     resetRobot();
 }
 
@@ -87,7 +106,7 @@ static void keepEvent(const StateMachine* machine, const CsEvent* event, void* u
 static void stopRobot(void) { csStop(sm); }
 
 /**
- * Give an evaluation that is always true, and that dlsym could not find.
+ * Give an evaluation that is always true, that a file could not name.
  * @return 1.
  */
 static int always(void) { return 1; }
@@ -234,8 +253,8 @@ static void testLoadAndStep(void) {
  * The names that are not found are listed, and the machine is left empty: it can load another file (B13).
  */
 static void testMissingFunction(void) {
-    TEST_ASSERT_EQUAL_INT(CS_ERR_MISSING_FUNCTION, csLoadJSONFile(sm, CS_TEST_DATA_DIR "/robot_mangled.json", false));
-    TEST_ASSERT_TRUE(strstr(csGetError(sm)->m_message, "not found: forgottenLabel;") != NULL);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_MISSING_FUNCTION, csLoadJSONFile(sm, CS_TEST_DATA_DIR "/robot_old.json", false));
+    TEST_ASSERT_TRUE(strstr(csGetError(sm)->m_message, "not found: forgottenMacro (csAction_forgottenMacro); ") != NULL);
 
     loadRobot();
     TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
@@ -315,17 +334,403 @@ static void testStopFromAction(void) {
 }
 
 /**
+ * Call csStep.
+ * @return Its result.
+ */
+static int callStep(void) { return csStep(sm); }
+
+/**
+ * Call csStart.
+ * @return Its result.
+ */
+static int callStart(void) { return csStart(sm); }
+
+/**
+ * Call csRestart.
+ * @return CS_ERR_OK, as it returns nothing.
+ */
+static int callRestart(void) {
+    csRestart(sm);
+
+    return CS_ERR_OK;
+}
+
+/**
+ * Call csAddState, with a state that still belongs to the caller after a refusal.
+ * @return Its result.
+ */
+static int callAddState(void) {
+    State* state = csCreateState(7);
+    int error = csAddState(sm, state);
+
+    csFreeState(&state);
+
+    return error;
+}
+
+/**
+ * Call csRemoveState, with the state that is active or about to be.
+ * @return CS_ERR_OK, as it returns nothing.
+ */
+static int callRemoveState(void) {
+    csRemoveState(sm, 1);
+
+    return CS_ERR_OK;
+}
+
+/**
+ * Call csAddTransition, with a transition that still belongs to the caller after a refusal.
+ * @return Its result.
+ */
+static int callAddTransition(void) {
+    Transition* transition = csCreateTransition(7);
+    int error = csAddTransition(sm, transition);
+
+    csFreeTransition(&transition);
+
+    return error;
+}
+
+/**
+ * Call csRemoveTransition, with the initial transition.
+ * @return CS_ERR_OK, as it returns nothing.
+ */
+static int callRemoveTransition(void) {
+    csRemoveTransition(sm, 0);
+
+    return CS_ERR_OK;
+}
+
+/**
+ * Call csLoadJSONFile, with a file that is accepted.
+ * @return Its result.
+ */
+static int callLoad(void) { return csLoadJSONFile(sm, CS_TEST_DATA_DIR "/robot.json", true); }
+
+/**
+ * Call csCheckStateMachineIntegrity.
+ * @return Its result.
+ */
+static int callCheck(void) { return csCheckStateMachineIntegrity(sm, true); }
+
+/**
+ * Call csFreeStateMachine.
+ * @return 1 when the pointer is kept, 0 when it is set to NULL.
+ */
+static int callFree(void) {
+    StateMachine* machine = sm;
+    csFreeStateMachine(&machine);
+
+    return machine == sm;
+}
+
+static const NestedCall nestedCalls[] = {
+    {"csStep", callStep, CS_STATUS_ERROR},
+    {"csStart", callStart, CS_STATUS_ERROR},
+    {"csRestart", callRestart, CS_ERR_OK},
+    {"csAddState", callAddState, CS_ERR_NESTED_CALL},
+    {"csRemoveState", callRemoveState, CS_ERR_OK},
+    {"csAddTransition", callAddTransition, CS_ERR_NESTED_CALL},
+    {"csRemoveTransition", callRemoveTransition, CS_ERR_OK},
+    {"csLoadJSONFile", callLoad, CS_ERR_NESTED_CALL},
+    {"csCheckStateMachineIntegrity", callCheck, CS_ERR_NESTED_CALL},
+    {"csFreeStateMachine", callFree, 1},
+};
+
+/**
+ * Make the nested call, if it is to be made here. Nothing is asserted: an assertion that fails would leave the step.
+ * @param place Where the program is.
+ */
+static void callFrom(int place) {
+    if (nestedCall != NULL && place == nestedPlace) {
+        nestedWrongCount += nestedCall->m_call() != nestedCall->m_expected;
+        nestedCount++;
+    }
+}
+
+/**
+ * An action that makes the nested call.
+ */
+static void nestInAction(void) {
+    readConfig();
+    callFrom(IN_ACTION);
+}
+
+/**
+ * An evaluation that makes the nested call.
+ * @return 1, always true.
+ */
+static int nestInEvaluation(void) {
+    callFrom(IN_EVALUATION);
+
+    return 1;
+}
+
+/**
+ * A report handler that makes the nested call for each event.
+ * @param machine The machine that reports.
+ * @param event The event.
+ * @param userData Not used.
+ */
+static void nestInReport(const StateMachine* machine, const CsEvent* event, void* userData) {
+    eventCount++;
+    callFrom(IN_REPORT);
+}
+
+/**
+ * Build a machine with one state, that can make the nested call from its three kinds of functions.
+ * @param last The evaluation of the final transition.
+ */
+static void buildNesting(int (*last)(void)) {
+    addRobotState(1, "read", nestInAction);
+    addRobotTransition(0, CS_INITIAL, 1, nestInEvaluation);
+    addRobotTransition(1, 1, CS_FINAL, last);
+    csSetReportHandler(sm, nestInReport, NULL);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csCheckStateMachineIntegrity(sm, true));
+}
+
+/**
+ * Every function that would disturb a step is refused from an action, an evaluation and the report handler. The same
+ * machine is used for all of them: it goes on, and starts again, as if they had not been called.
+ */
+static void testNestedCalls(void) {
+    buildNesting(nestInEvaluation);
+
+    for (int place = IN_ACTION; place < PLACE_COUNT; place++) {
+        for (size_t i = 0; i < sizeof(nestedCalls) / sizeof(nestedCalls[0]); i++) {
+            nestedCall = &nestedCalls[i];
+            nestedPlace = place;
+            nestedCount = 0;
+            eventCount = 0;
+            resetRobot();
+            csRestart(sm);
+            TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csGetError(sm)->m_code);
+
+            TEST_ASSERT_EQUAL_INT_MESSAGE(CS_STATUS_RUNNING, csStep(sm), nestedCall->m_name);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(CS_ERR_NESTED_CALL, csGetError(sm)->m_code, nestedCall->m_name);
+            TEST_ASSERT_EQUAL_INT(CS_NO_ID, csGetError(sm)->m_stateId);
+            TEST_ASSERT_TRUE(strstr(csGetError(sm)->m_message, nestedCall->m_name) == csGetError(sm)->m_message);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(CS_STATUS_FINISHED, csStep(sm), nestedCall->m_name);
+            TEST_ASSERT_EQUAL_INT(CS_ERR_NESTED_CALL, csGetError(sm)->m_code);
+
+            TEST_ASSERT_EQUAL_STRING("read", getRobotLog());
+            TEST_ASSERT_EQUAL_INT(4, eventCount);
+            TEST_ASSERT_EQUAL_INT(place == IN_ACTION ? 1 : place == IN_EVALUATION ? 2 : 4, nestedCount);
+            TEST_ASSERT_EQUAL_INT_MESSAGE(0, nestedWrongCount, nestedCall->m_name);
+        }
+    }
+
+    nestedCall = NULL;
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csGetError(sm)->m_code);
+}
+
+/**
+ * The error of the step itself is the one that csGetError gives, whether the nested call comes before it or is made
+ * while it is reported (D1).
+ */
+static void testNestedCallAndError(void) {
+    buildNesting(validConfig);
+    setConfigValid(0);
+
+    for (size_t i = 0; i < sizeof(nestedCalls) / sizeof(nestedCalls[0]); i++) {
+        nestedCall = &nestedCalls[i];
+        nestedPlace = IN_REPORT;
+        TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, csStart(sm));
+        TEST_ASSERT_EQUAL_INT_MESSAGE(CS_ERR_BLOCKED, csGetError(sm)->m_code, nestedCall->m_name);
+        TEST_ASSERT_EQUAL_INT(1, csGetError(sm)->m_stateId);
+        TEST_ASSERT_TRUE(strstr(csGetError(sm)->m_message, "read") != NULL);
+        TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, csStep(sm));
+    }
+
+    TEST_ASSERT_EQUAL_INT(0, nestedWrongCount);
+}
+
+/**
+ * Run the other machine to its end.
+ * @return Its result.
+ */
+static int startOther(void) { return csStart(other); }
+
+/**
+ * Make one step of the other machine.
+ * @return Its result.
+ */
+static int stepOther(void) { return csStep(other); }
+
+/**
+ * An action of the other machine, which tries to step the one that is stepping it.
+ */
+static void stepBack(void) {
+    moveRobot();
+    nestedWrongCount += csStep(sm) != CS_STATUS_ERROR;
+}
+
+/**
+ * An action of a machine may run another one, whole or step by step. The steps of the first one are still protected
+ * from the functions of the other.
+ */
+static void testMachineInMachine(void) {
+    const NestedCall start = {"csStart", startOther, CS_STATUS_FINISHED};
+    const NestedCall step = {"csStep", stepOther, CS_STATUS_RUNNING};
+    StateMachine* first = sm;
+
+    other = csCreateStateMachine("other");
+    sm = other;
+    addRobotState(1, "back", stepBack);
+    addRobotTransition(0, CS_INITIAL, 1, always);
+    addRobotTransition(1, 1, CS_FINAL, always);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csCheckStateMachineIntegrity(sm, true));
+    sm = first;
+    buildNesting(always);
+
+    nestedCall = &start;
+    nestedPlace = IN_ACTION;
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
+    TEST_ASSERT_EQUAL_STRING("read move", getRobotLog());
+    TEST_ASSERT_EQUAL_INT(CS_ERR_NESTED_CALL, csGetError(sm)->m_code);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csGetError(other)->m_code);
+
+    resetRobot();
+    csRestart(other);
+    nestedCall = &step;
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
+    TEST_ASSERT_EQUAL_STRING("read move", getRobotLog());
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStep(other));
+
+    TEST_ASSERT_EQUAL_INT(0, nestedWrongCount);
+    csFreeStateMachine(&other);
+}
+
+/**
+ * What stays allowed from inside a step: reading the machine, changing the report handler, and a stop request.
+ * @return 0 when each function gives what is expected.
+ */
+static int callAllowed(void) {
+    int wrongCount = strcmp(csGetName(sm), "robot") != 0;
+
+    wrongCount += csGetError(sm)->m_code != CS_ERR_OK;
+    csSetReportHandler(sm, NULL, NULL);
+    csStop(sm);
+
+    return wrongCount;
+}
+
+/**
+ * The functions that do not disturb a step do their work from inside it (B16, B17).
+ */
+static void testAllowedInside(void) {
+    const NestedCall allowed = {"allowed", callAllowed, 0};
+
+    buildNesting(always);
+
+    for (int place = IN_ACTION; place < PLACE_COUNT; place++) {
+        csSetReportHandler(sm, nestInReport, NULL);
+        nestedCall = &allowed;
+        nestedPlace = place;
+        nestedCount = 0;
+        eventCount = 0;
+        csRestart(sm);
+
+        TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStep(sm));
+        TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csGetError(sm)->m_code);
+        TEST_ASSERT_EQUAL_INT(1, nestedCount);
+        TEST_ASSERT_EQUAL_INT(place == IN_ACTION ? 2 : place == IN_EVALUATION ? 0 : 1, eventCount);
+    }
+
+    TEST_ASSERT_EQUAL_INT(0, nestedWrongCount);
+}
+
+/**
+ * Only the symbols count (B13): functions written without the macros are found too, when they have the same symbols.
+ */
+static void testWrittenByHand(void) {
+    TEST_ASSERT_EQUAL_INT_MESSAGE(CS_ERR_OK, csLoadJSONFile(sm, CS_TEST_DATA_DIR "/robot_hand.json", true), csGetError(sm)->m_message);
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
+    TEST_ASSERT_EQUAL_STRING("hand", getRobotLog());
+}
+
+/**
+ * Every function accepts NULL for what must be given: it does nothing, and tells it when it returns something.
+ */
+static void testNull(void) {
+    StateMachine* noMachine = NULL;
+    State* noState = NULL;
+    Transition* noTransition = NULL;
+    State* state = csCreateState(1);
+    Transition* transition = csCreateTransition(1);
+    int start = 5;
+    int finish = 6;
+
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, csLoadJSONFile(NULL, CS_TEST_DATA_DIR "/robot.json", false));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, csLoadJSONFile(sm, NULL, false));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, csCheckStateMachineIntegrity(NULL, false));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, csAddState(NULL, state));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, csAddState(sm, NULL));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, csAddTransition(NULL, transition));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, csAddTransition(sm, NULL));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, csStep(NULL));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, csStart(NULL));
+
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, csGetError(NULL)->m_code);
+    TEST_ASSERT_EQUAL_INT(CS_NO_ID, csGetError(NULL)->m_stateId);
+    TEST_ASSERT_TRUE(strlen(csGetError(NULL)->m_message) > 0);
+    TEST_ASSERT_EQUAL_STRING("", csGetName(NULL));
+    TEST_ASSERT_EQUAL_INT(CS_NO_ID, csGetStID(NULL));
+    TEST_ASSERT_EQUAL_INT(0, csGetStEncapsulatedModule(NULL));
+    TEST_ASSERT_EQUAL_INT(CS_NO_ID, csGetTrID(NULL));
+    csGetTrInOutID(NULL, &start, &finish);
+    TEST_ASSERT_EQUAL_INT(5, start);
+    TEST_ASSERT_EQUAL_INT(6, finish);
+    csGetTrInOutID(transition, NULL, NULL);
+
+    csRestart(NULL);
+    csStop(NULL);
+    csSetReportHandler(NULL, NULL, NULL);
+    csRemoveState(NULL, 1);
+    csRemoveTransition(NULL, 1);
+    csSetStName(NULL, "name");
+    csSetStAction(NULL, NULL);
+    csSetStEncapsulatedModule(NULL, 1);
+    csSetStParent(NULL, 1);
+    csSetTrInOutID(NULL, 1, 2);
+    csSetTrInterrupt(NULL, true);
+    csSetEvaluation(NULL, NULL);
+
+    csFreeStateMachine(NULL);
+    csFreeStateMachine(&noMachine);
+    csFreeState(NULL);
+    csFreeState(&noState);
+    csFreeTransition(NULL);
+    csFreeTransition(&noTransition);
+    csFreeState(&state);
+    csFreeTransition(&transition);
+    TEST_ASSERT_TRUE(state == NULL);
+    TEST_ASSERT_TRUE(transition == NULL);
+
+    noMachine = csCreateStateMachine(NULL);
+    TEST_ASSERT_EQUAL_STRING("", csGetName(noMachine));
+    csFreeStateMachine(&noMachine);
+}
+
+/**
  * Run the scenarios.
  */
 static void runScenarios(void) {
     RUN_TEST(testBuildByHand);
     RUN_TEST(testChangeByHand);
     RUN_TEST(testLoadAndStep);
+    RUN_TEST(testWrittenByHand);
     RUN_TEST(testMissingFunction);
     RUN_TEST(testErrorDetail);
     RUN_TEST(testReportHandler);
     RUN_TEST(testStopFromOutside);
     RUN_TEST(testStopFromAction);
+    RUN_TEST(testNestedCalls);
+    RUN_TEST(testNestedCallAndError);
+    RUN_TEST(testMachineInMachine);
+    RUN_TEST(testAllowedInside);
+    RUN_TEST(testNull);
 }
 
 #endif /* SCENARIOS_H */

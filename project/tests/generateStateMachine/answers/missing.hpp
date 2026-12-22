@@ -37,6 +37,8 @@
 #ifndef ANSWER_MISSING_HPP
 #define ANSWER_MISSING_HPP
 
+#include <corstate/corstate.h>
+
 /**
  * An action that is declared here only.
  */
@@ -46,6 +48,6 @@ void answerAction() asm("answerAction");
  * The evaluation of every transition.
  * @return 1, always true.
  */
-int answerEvaluation() asm("answerEvaluation");
+CS_EVALUATION(answerEvaluation);
 
 #endif /* ANSWER_MISSING_HPP */

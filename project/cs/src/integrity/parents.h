@@ -54,7 +54,8 @@ bool hasParents(const StateMachine* sm);
 
 /**
  * Work out the parent of each state by following the transitions from the initial one and from each entry -X (section
- * "File format"). A state that nothing reaches is at the top level.
+ * "File format"). A state that nothing reaches is at the top level. The states placed are kept in a list that grows while it
+ * is read, not on the stack: a file may hold any number of them.
  * @param sm The state machine, without any parent, and whose transitions join states that exist.
  * @return The error code: CS_ERR_AMBIGUOUS_PARENT when a state is reached at two levels.
  */

@@ -40,18 +40,20 @@ Date      	By	Comments
 The library is compiled from its sources in a temporary folder. Each case is
 written as a CorState file and loaded with csLoadJSONFile. Its actions and
 evaluations are renamed csAction<n> and csEvaluation<n>, the functions of the
-harness, because the loader looks them up by name; a name that the case declares
-missing is kept, so that nothing answers to it.
+harness, because the loader looks them up by their symbols (B13). A name that the case declares
+missing is kept, so that nothing answers to it, and so is one that is not the
+name of a function. The names are put back in the message of an error.
 """
 
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 
-from .common import RESTART, Outcome, Script
+from .common import RESTART, Outcome, Script, file_content
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIBRARY = os.path.join(os.path.dirname(os.path.dirname(HERE)), "project", "cs")
@@ -77,9 +79,9 @@ def prepare(options):
 
     folder = tempfile.TemporaryDirectory()
     sources = sorted(glob.glob(os.path.join(LIBRARY, "src", "**", "*.c"), recursive=True))
-    command = [compiler, "-std=c11", "-D_POSIX_C_SOURCE=200809L", "-w", "-rdynamic"]
+    command = [compiler, "-std=c11", "-D_POSIX_C_SOURCE=200809L", "-w", "-rdynamic", "-DENABLE_LOCALES"]
     command += ["-I" + os.path.join(LIBRARY, "include"), "-I" + os.path.join(LIBRARY, "src")]
-    command += ["-o", os.path.join(folder.name, "harness"), os.path.join(HERE, "csHarness.c")] + sources + ["-ldl"]
+    command += ["-o", os.path.join(folder.name, "harness"), os.path.join(HERE, "csHarness.c")] + sources + ["-ldl", "-lpthread"]
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode:
         return "the library does not compile:\n" + result.stderr
@@ -133,16 +135,25 @@ def write_machine(path, case, actions, evaluations):
         evaluations (list): names of the evaluations, in the order of their numbers
 
     """
-    missing = case.get("missing", [])
+    numbers = {}
+    for names, prefix in [(evaluations, "csEvaluation"), (actions, "csAction")]:
+        for name in names:
+            if name not in case.get("missing", []) and re.fullmatch("[A-Za-z_][A-Za-z0-9_]*", name):
+                numbers[name] = "%s%d" % (prefix, names.index(name))
+
+    if "text" in case:
+        content = file_content(case)
+        for name, number in numbers.items():
+            for key in ("action", "evaluation"):
+                content = content.replace(b'"%s": "%s"' % (key.encode(), name.encode()), b'"%s": "%s"' % (key.encode(), number.encode()))
+        with open(path, "wb") as file:
+            file.write(content)
+        return
+
     machine = {"Variable": {}, "State": {}, "Transition": {}}
-    for part, key, names, prefix in [
-        ("State", "action", actions, "csAction"),
-        ("Transition", "evaluation", evaluations, "csEvaluation"),
-    ]:
+    for part, key in [("State", "action"), ("Transition", "evaluation")]:
         for name, item in case["StateMachine"][part].items():
-            if item[key] not in missing:
-                item = dict(item, **{key: "%s%d" % (prefix, names.index(item[key]))})
-            machine[part][name] = item
+            machine[part][name] = dict(item, **{key: numbers.get(item[key], item[key])})
     with open(path, "w") as file:
         json.dump({"SM": {"path": ["machine.h", "machine.c"], "StateMachine": machine}}, file)
 
@@ -179,4 +190,6 @@ def read_output(output, case, actions, evaluations):
             blocked = int(number) if int(number) >= 0 else None
         else:
             result = word
+    message = re.sub(r"(?<![A-Za-z0-9])csAction(\d+)\b", lambda found: actions[int(found.group(1))], message)
+    message = re.sub(r"(?<![A-Za-z0-9])csEvaluation(\d+)\b", lambda found: evaluations[int(found.group(1))], message)
     return Outcome(result, trace, blocked=blocked, message=message)

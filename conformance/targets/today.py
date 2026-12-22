@@ -58,6 +58,10 @@ def inexpressible(case):
 
     """
     machine = case["StateMachine"]
+    if "text" in case:
+        return "no rule about the text of a file"
+    if any("encapsulation" not in s for s in machine["State"].values()):
+        return "`encapsulation` cannot be left out"
     if any("interrupt" in t for t in machine["Transition"].values()):
         return "no `interrupt` key"
     if "steps" in case and case["expect"]["result"] != "running":

@@ -56,6 +56,7 @@ endif()
 # -----------------------------------------------------------------------------
 option(BUILD_TESTS  "Build test suite (fetches Unity)"      OFF)
 option(BUILD_TOOLS  "Build the generateStateMachine tool"   ON)
+option(SANITIZE_THREAD "Find data races with ThreadSanitizer, instead of the sanitizers of Debug" OFF)
 
 # -----------------------------------------------------------------------------
 # Platform detection
@@ -79,7 +80,11 @@ add_compile_options(
     -Wshadow
 )
 
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+if(SANITIZE_THREAD)
+    # It cannot be combined with the address sanitizer. A program exits with 66 when a race is found, so that a test fails.
+    add_compile_options(-g -O1 -fsanitize=thread)
+    add_link_options(-fsanitize=thread)
+elseif(CMAKE_BUILD_TYPE STREQUAL "Debug")
     # -fno-sanitize-recover=all: UBSan stops the program at its first report, so that a test fails.
     add_compile_options(-g -O0 -fsanitize=address,undefined -fno-sanitize-recover=all)
     add_link_options(-fsanitize=address,undefined -fno-sanitize-recover=all)
@@ -116,6 +121,8 @@ endif()
 message(STATUS "")
 message(STATUS "CorState v${PROJECT_VERSION}")
 message(STATUS "  Build type        : ${CMAKE_BUILD_TYPE}")
+message(STATUS "  Compiler          : ${CMAKE_C_COMPILER} (${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION})")
+message(STATUS "  Thread sanitizer  : ${SANITIZE_THREAD}")
 message(STATUS "  Platform          : ${CMAKE_SYSTEM_NAME}")
 message(STATUS "  Build tests       : ${BUILD_TESTS}")
 if(BUILD_TESTS)

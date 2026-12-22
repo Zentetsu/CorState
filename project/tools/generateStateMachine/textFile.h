@@ -45,10 +45,13 @@ typedef struct TextFile {
     const char* m_path;
     char* m_text; /* the content, never NULL once read; empty when the file does not exist */
     size_t m_size;
+    size_t m_oldSize; /* the size that was read, which m_text starts with: a guard is given to an empty header */
     bool m_exists;
     char* m_newText; /* what to write, or NULL to leave the file as it is */
     size_t m_newSize;
     char* m_temporaryPath; /* the new content, until it takes the place of the file */
+    char* m_backupPath;    /* the old content, until every file is replaced */
+    bool m_isReplaced;
 } TextFile;
 
 /**
@@ -60,7 +63,10 @@ bool readTextFile(TextFile* file);
 
 /**
  * Write the new content of several files. Each is first written next to its file, and takes its place only once all of them
- * are complete, so that a failure leaves every file as it was.
+ * are complete. When one cannot be replaced, those already replaced get their old content back. So a failure leaves every file as
+ * it was, unless a message says that one could not be put back.
+ * A link stays a link. The permissions are kept, and also the owner and the group if the user may give them. The other names of
+ * a file that has several (hard links) keep the old content, and its access lists are lost.
  * @param files The files.
  * @param count The number of files.
  * @return Whether they were written; if not, a message was printed.

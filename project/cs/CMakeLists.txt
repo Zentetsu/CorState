@@ -59,6 +59,7 @@ set(CS_SOURCES
     ${SRC_DIR}/integrity/integrity.c
     # loader — B13, B20
     ${SRC_DIR}/loader/lookup.c
+    ${SRC_DIR}/loader/content.c
     ${SRC_DIR}/loader/loader.c
     # engine — B1 to B12, B15, B16
     ${SRC_DIR}/engine/engine.c
@@ -66,7 +67,15 @@ set(CS_SOURCES
     ${SRC_DIR}/vendor/cjson/cJSON.c
 )
 
-set_source_files_properties(${SRC_DIR}/vendor/cjson/cJSON.c PROPERTIES COMPILE_FLAGS "-w")
+# ENABLE_LOCALES: cJSON reads 1.0 also in a program that chose a language where it is written 1,0
+set_source_files_properties(${SRC_DIR}/vendor/cjson/cJSON.c PROPERTIES
+    COMPILE_FLAGS "-w"
+    COMPILE_DEFINITIONS ENABLE_LOCALES
+)
+
+# Files can be loaded by several threads (B19): a lock protects cJSON
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
 
 # -----------------------------------------------------------------------------
 # Every source is compiled once ...
@@ -101,7 +110,7 @@ target_include_directories(CorState PUBLIC
     $<BUILD_INTERFACE:${INCLUDE_DIR}>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
-target_link_libraries(CorState PRIVATE ${CMAKE_DL_LIBS})
+target_link_libraries(CorState PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
 target_link_options(CorState INTERFACE -rdynamic)
 
 # A static library for the tests and the tools: internal headers reachable. Not installed.
@@ -111,7 +120,7 @@ target_include_directories(corstate_static PUBLIC
     ${INCLUDE_DIR}
     ${SRC_DIR}
 )
-target_link_libraries(corstate_static PUBLIC ${CMAKE_DL_LIBS})
+target_link_libraries(corstate_static PUBLIC ${CMAKE_DL_LIBS} Threads::Threads)
 target_link_options(corstate_static INTERFACE -rdynamic)
 
 # -----------------------------------------------------------------------------

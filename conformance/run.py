@@ -41,8 +41,6 @@ Date      	By	Comments
     python3 conformance/run.py reference          the model of docs/BEHAVIOR.md
     python3 conformance/run.py cs                 the C library of this repository
     python3 conformance/run.py python             today's Python package
-    python3 conformance/run.py c                  today's C version
-    python3 conformance/run.py baseline           python and c, rule by rule
     python3 conformance/run.py python -v b9 d2    only some cases, with the traces
 """
 
@@ -57,7 +55,7 @@ import os
 import random
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TARGETS = ["reference", "cs", "python", "c"]
+TARGETS = ["reference", "cs", "python"]
 SHUFFLES = 30
 
 # Verdicts, from the best to the worst. Only the first two are not failures.
@@ -127,7 +125,7 @@ def shuffled(case):
 
     File order only matters between transitions tried together: same id_in, same
     kind. Everything else can be interleaved freely. A target that passes in one
-    order only passes by luck.
+    order only passes by luck. A case that gives the text of its file has only one.
 
     Args:
         case (dict): case, as read from its file
@@ -136,6 +134,8 @@ def shuffled(case):
         dict: the case with another file order
 
     """
+    if "text" in case:
+        return
     transitions = case["StateMachine"]["Transition"]
     groups = {}
     for name, t in transitions.items():
@@ -264,83 +264,16 @@ def run_cases(name, cases, options):
         for case in cases:
             verdict, outcome, ran = check(target, case)
             results[case["name"]] = (verdict, explain(case, verdict, outcome) if verdict != PASS else "")
-            if not options.quiet:
-                line = "%-16s %-40s %s" % (verdict, case["name"], results[case["name"]][1])
-                print(line.rstrip())
-                if options.verbose and verdict not in (PASS, INEXPRESSIBLE):
-                    show_traces(case, ran, outcome)
+            line = "%-16s %-40s %s" % (verdict, case["name"], results[case["name"]][1])
+            print(line.rstrip())
+            if options.verbose and verdict not in (PASS, INEXPRESSIBLE):
+                show_traces(case, ran, outcome)
     finally:
         target.close()
 
     count = {v: sum(1 for r, _ in results.values() if r == v) for v in VERDICTS}
     print("%s: %d cases, " % (name, len(cases)) + ", ".join("%d %s" % (count[v], v) for v in VERDICTS if count[v]))
     return results
-
-
-# ------------------------------------------------------------------- baseline
-
-
-def size(case):
-    """Measure a case, to find the shortest one.
-
-    Args:
-        case (dict): case, as read from its file
-
-    Returns:
-        int: number of transitions and expected calls
-
-    """
-    calls = " ".join(case["expect"].get("trace", [])).split()
-    return len(case["StateMachine"]["Transition"]) + len(calls)
-
-
-def baseline(names, cases, options):
-    """Print the verdicts of several targets, rule by rule, each with its shortest failure.
-
-    A bad error report is the business of D1: elsewhere, it is shown last.
-
-    Args:
-        names (list): names of the targets
-        cases (list): cases to run
-        options (argparse.Namespace): options of the command line
-
-    """
-    options.quiet = True
-    results = {name: run_cases(name, cases, options) for name in names}
-    rules = sorted({rule for case in cases for rule in case["checks"]}, key=rule_order)
-
-    for name in names:
-        if results[name] is None:
-            continue
-        print("\n%s\n%-12s %5s  %s" % (name, "rule", "cases", "verdicts"))
-        for rule in rules:
-            own = sorted((case for case in cases if rule in case["checks"]), key=size)
-            verdicts = [(results[name][case["name"]], case["name"]) for case in own]
-            counts = ["%d %s" % (sum(v == w for (v, _), _ in verdicts), w) for w in VERDICTS]
-            print("%-12s %5d  %s" % (rule, len(own), ", ".join(c for c in counts if c[:2] != "0 ")))
-
-            failures = [f for f in verdicts if f[0][0] not in (PASS, INEXPRESSIBLE, REPORT)]
-            failures += [f for f in verdicts if f[0][0] == REPORT]
-            if rule == "D1":
-                failures = [f for f in verdicts if f[0][0] not in (PASS, INEXPRESSIBLE)]
-            if failures:
-                (verdict, why), case_name = failures[0]
-                print("%20s%s: %s, %s" % ("", case_name, verdict, why))
-
-
-def rule_order(rule):
-    """Give the place of a rule in the report: D1 to D3, B1 to B20, then the sections.
-
-    Args:
-        rule (str): rule or section of docs/BEHAVIOR.md
-
-    Returns:
-        tuple: sorting key
-
-    """
-    if rule[0] in "DB" and rule[1:].isdigit():
-        return ("DB".index(rule[0]), int(rule[1:]))
-    return (2, 0)
 
 
 # ------------------------------------------------------------------- main
@@ -376,23 +309,14 @@ def main():
 
     """
     parser = argparse.ArgumentParser(description="Run the conformance cases of CorState.")
-    parser.add_argument("target", choices=TARGETS + ["baseline"])
+    parser.add_argument("target", choices=TARGETS)
     parser.add_argument("cases", nargs="*", help="only the cases whose name starts like this")
     parser.add_argument("-v", "--verbose", action="store_true", help="show the traces of the failures")
-    parser.add_argument(
-        "--c-tree",
-        default=os.environ.get("CORSTATE_C_TREE"),
-        help="built copy of the C branch (or set CORSTATE_C_TREE)",
-    )
     options = parser.parse_args()
-    options.quiet = False
 
     cases = load_cases(options.cases)
     if not cases:
         sys.exit("no such case")
-    if options.target == "baseline":
-        baseline(["python", "c"], cases, options)
-        return 0
     results = run_cases(options.target, cases, options)
     if results is None:
         return 0

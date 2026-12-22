@@ -1,9 +1,11 @@
 # CorState behaviour rules
 
-Status: version 1.3 (2026-12-22). Decisions D1 to D3 and rules B1 to B20 are
+Status: version 1.6 (2026-12-22). Decisions D1 to D3 and rules B1 to B21 are
 agreed. Version 1.1 settles the unclear points found while writing the shared
-tests (marked *1.1*), 1.2 four more (marked *1.2*), and 1.3 the stop request
-and how functions are found (marked *1.3*).
+tests (marked *1.1*), 1.2 four more (marked *1.2*), 1.3 the stop request
+and how functions are found (marked *1.3*), 1.4 adds B21, and 1.5 settles how
+a file is read where the two versions could differ (marked *1.5*). 1.6 gives
+the functions of a C or C++ program a prefixed symbol (marked *1.6*).
 
 These rules say what a CorState machine does when it runs. The C and the Python
 version must both follow them, and the shared tests check them. C is the main
@@ -132,7 +134,16 @@ states, which can hold several or be empty. UML state machines allow the same.
 - **B13** Loading fails, with the names listed, when an action or evaluation
   does not exist. *1.3* In C the functions are those the user's program
   declares for its state machine, found by name at load time (`dlsym`): they
-  must not be `static`, and the program must export its symbols. *Today the Python loader never fails here, because it first
+  must not be `static`, and the program must export its symbols. *1.6* The
+  file keeps the plain name, and the C library looks up a prefixed symbol:
+  `csAction_<name>` for an action, `csEvaluation_<name>` for an evaluation. The
+  macros `CS_ACTION(name)` and `CS_EVALUATION(name)` declare and define a
+  function under that symbol, in C and in C++, so the prefix is never written
+  by hand and the function is still called `name` in the program. A function
+  with the plain symbol only is missing. So a name can never resolve to a
+  function of the C library or of another library, nor to a function of the
+  other kind; this replaces the rule of 1.5 about system libraries. Python
+  needs no prefix: it looks the names up in the user's module. *Today the Python loader never fails here, because it first
   writes an empty function for every missing name into the Python file (see
   B20); C loads the file, skips the action, or treats the evaluation as false.*
 - **B14** Loading also fails without exactly one initial transition, with two
@@ -163,6 +174,12 @@ states, which can hold several or be empty. UML state machines allow the same.
   `generateStateMachine` tool. *Today the Python `loadJSON` appends empty
   functions and variables to the user's Python file each time it finds one
   missing, so a misspelt name silently becomes a function that does nothing.*
+
+- **B21** *1.4* A machine cannot be run, changed or freed from inside one of
+  its own steps, that is from an action, an evaluation or the report handler.
+  Such a call does nothing and is reported as an error, and the step that is
+  running is not disturbed. Requesting a stop (B16) and using another machine
+  are allowed.
 
 ### C version, for the robots
 
@@ -235,6 +252,21 @@ Two optional keys are added. A file without them means what it means today.
   with no entry, or an entry `-X -> ...` for a state not marked, is refused.
   The designer always writes `parent`, so its files are never read this way.
 - `strict` (D3) is not in the file: it is given when loading.
+
+*1.5* A file is read the same way by both versions. It is refused when:
+
+- it is not valid UTF-8, or holds a NUL character, raw or written as `\u0000`;
+- a key appears twice in the same object, anywhere in the file (so two states
+  or two transitions cannot share a name);
+- an `action` or `evaluation` is not a plain function name: ASCII letters,
+  digits and `_`, not starting with a digit;
+- one name is used both as an action and as an evaluation;
+- `encapsulation` or `interrupt` is present with a value other than `true` or
+  `false`, or `parent` is present with a value that is not an ID (`null`
+  included: leave the key out for a state at the top level).
+
+`encapsulation` and `interrupt` may be left out, and then mean `false`. An ID
+may be written `1.0`: only its value counts, and it must be a whole number.
 
 ## Changes in the designer
 

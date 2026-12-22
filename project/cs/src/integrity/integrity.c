@@ -77,6 +77,14 @@ static CsError checkAll(StateMachine* sm, bool strict) {
 }
 
 CsError csCheckStateMachineIntegrity(StateMachine* sm, bool strict) {
+    if (sm == NULL) {
+        return CS_ERR_INVALID_ARGUMENT;
+    }
+
+    if (refuseNestedCall(sm, NESTED_CALL_MESSAGE("csCheckStateMachineIntegrity"))) {
+        return CS_ERR_NESTED_CALL;
+    }
+
     clearError(sm);
     resetRun(sm);
     forgetInferredParents(sm);

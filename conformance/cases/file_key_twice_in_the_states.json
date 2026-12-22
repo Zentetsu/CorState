@@ -1,0 +1,35 @@
+{
+  "name": "file_key_twice_in_the_states",
+  "checks": ["File format"],
+  "shows": "Two states with the same name are the same key twice, and are refused.",
+  "text": [
+    "{\"SM\": {\"path\": [\"machine.h\", \"machine.c\"], \"StateMachine\": {",
+    "  \"Variable\": {},",
+    "  \"State\": {",
+    "    \"idle\": {\"id\": 1, \"action\": \"idle\", \"encapsulation\": false},",
+    "    \"work\": {\"id\": 2, \"action\": \"work\", \"encapsulation\": false},",
+    "    \"idle\": {\"id\": 3, \"action\": \"idle\", \"encapsulation\": false}",
+    "  },",
+    "  \"Transition\": {",
+    "    \"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"start\"},",
+    "    \"go\": {\"id\": 1, \"id_in\": 1, \"id_out\": 2, \"evaluation\": \"go\"},",
+    "    \"out\": {\"id\": 2, \"id_in\": 2, \"id_out\": \"inf\", \"evaluation\": \"end\"}",
+    "  }",
+    "}}}"
+  ],
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "refused",
+    "mentions": ["idle"]
+  }
+}

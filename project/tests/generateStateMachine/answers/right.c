@@ -36,6 +36,6 @@
 
 #include "right.h"
 
-void answerAction(void) {}
+CS_ACTION(answerAction) {}
 
-int answerEvaluation(void) { return 1; }
+CS_EVALUATION(answerEvaluation) { return 1; }

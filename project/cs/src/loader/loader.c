@@ -40,11 +40,23 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "corstate/corstate.h"
+#include "loader/content.h"
 #include "loader/lookup.h"
 #include "report/report.h"
 
+#define NAME_FORMAT "\"%s\" is not a function name: use ASCII letters, digits and _, and do not start with a digit"
+
 CsError csLoadJSONFile(StateMachine* sm, const char* filename, bool strict) {
     const FunctionFinder finder = {findAction, findEvaluation};
+
+    if (sm == NULL) {
+        return CS_ERR_INVALID_ARGUMENT;
+    }
+
+    if (refuseNestedCall(sm, NESTED_CALL_MESSAGE("csLoadJSONFile"))) {
+        return CS_ERR_NESTED_CALL;
+    }
 
     return loadMachine(sm, filename, strict, &finder);
 }
@@ -60,6 +72,7 @@ CsError loadMachine(StateMachine* sm, const char* filename, bool strict, const F
         return setFixedError(sm, CS_ERR_NOT_EMPTY, "a file is loaded into an empty machine only");
     }
 
+    emptyStateMachine(sm);
     CsError error = readJSONFile(sm, filename);
 
     if (error == CS_ERR_OK) {
@@ -75,6 +88,35 @@ CsError loadMachine(StateMachine* sm, const char* filename, bool strict, const F
     return error;
 }
 
+/**
+ * Read the text of a file as JSON, with the rules of "File format" about any key and any text.
+ * @param sm The state machine, which receives the content.
+ * @param filename The path to the file, for the messages.
+ * @param text The text.
+ * @param size The size of the text.
+ * @return The error code.
+ */
+static CsError parseMachine(StateMachine* sm, const char* filename, const char* text, size_t size) {
+    const char* problem = findTextProblem(text, size);
+    const char* key = NULL;
+
+    if (problem != NULL) {
+        return setError(sm, CS_ERR_INVALID_JSON, CS_NO_ID, "%s %s", filename, problem);
+    }
+
+    sm->m_data = parseText(text);
+
+    if (sm->m_data == NULL) {
+        return setError(sm, CS_ERR_INVALID_JSON, CS_NO_ID, "%s is not valid JSON", filename);
+    }
+
+    if (!findRepeatedKey(sm->m_data, &key)) {
+        return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to read the file");
+    }
+
+    return key == NULL ? CS_ERR_OK : setError(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, "%s has the key \"%s\" twice in the same object", filename, key);
+}
+
 CsError readJSONFile(StateMachine* sm, const char* filename) {
     FILE* file = fopen(filename, "r");
 
@@ -84,18 +126,23 @@ CsError readJSONFile(StateMachine* sm, const char* filename) {
 
     char* text = NULL;
     size_t size = 0;
-    ssize_t length = getdelim(&text, &size, '\0', file);
-    bool isRead = length >= 0 || feof(file);
+    bool hasMemory = readContent(file, &text, &size);
+    bool isRead = !ferror(file);
+    CsError error = CS_ERR_OK;
 
     fclose(file);
-    sm->m_data = length > 0 ? cJSON_ParseWithOpts(text, NULL, true) : NULL;
-    free(text);
 
-    if (!isRead) {
-        return setError(sm, CS_ERR_FILE_NOT_READ, CS_NO_ID, "%s cannot be read", filename);
+    if (!hasMemory) {
+        error = setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to read the file");
+    } else if (!isRead) {
+        error = setError(sm, CS_ERR_FILE_NOT_READ, CS_NO_ID, "%s cannot be read", filename);
+    } else {
+        error = parseMachine(sm, filename, text, size);
     }
 
-    return sm->m_data != NULL ? CS_ERR_OK : setError(sm, CS_ERR_INVALID_JSON, CS_NO_ID, "%s is not valid JSON", filename);
+    free(text);
+
+    return error;
 }
 
 /**
@@ -164,14 +211,20 @@ static bool readFlag(const cJSON* parent, const char* key, bool* value) {
 }
 
 /**
- * Note a function that was not found, once even if several states or transitions name it.
+ * Go on after a function was searched. One that was not found is noted, once even if several states or transitions name it, and
+ * is not an error yet.
  * @param sm The state machine, which receives the errors.
+ * @param result What the search gave.
  * @param missing The names already noted.
  * @param name The name.
  * @return The error code.
  */
-static CsError addMissing(StateMachine* sm, List* missing, char* name) {
-    if (!inList(missing, name) && !addToList(missing, name)) {
+static CsError endSearch(StateMachine* sm, CsError result, List* missing, char* name) {
+    if (result == CS_ERR_OK || (result == CS_ERR_MISSING_FUNCTION && inList(missing, name))) {
+        return CS_ERR_OK;
+    }
+
+    if (result != CS_ERR_MISSING_FUNCTION || !addToList(missing, name)) {
         return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to load the machine");
     }
 
@@ -203,15 +256,16 @@ CsError initStByTFF(StateMachine* sm, State* state, const cJSON* parsedState, Li
         return setError(sm, CS_ERR_INVALID_FORMAT, state->m_id, "state %d (%s) has no action name", state->m_id, name);
     }
 
-    csSetStEncapsulatedModule(state, isEncapsulating);
-
-    if (!finder->m_findAction(action->valuestring, &fct)) {
-        return addMissing(sm, missing, action->valuestring);
+    if (!isFunctionName(action->valuestring)) {
+        return setError(sm, CS_ERR_INVALID_FORMAT, state->m_id, NAME_FORMAT, action->valuestring);
     }
 
+    csSetStEncapsulatedModule(state, isEncapsulating);
+
+    CsError result = finder->m_findAction(action->valuestring, &fct);
     csSetStAction(state, fct);
 
-    return CS_ERR_OK;
+    return endSearch(sm, result, missing, action->valuestring);
 }
 
 CsError initTrByTFF(StateMachine* sm, Transition* transition, const cJSON* parsedTransition, List* missing, const FunctionFinder* finder) {
@@ -239,13 +293,14 @@ CsError initTrByTFF(StateMachine* sm, Transition* transition, const cJSON* parse
         return setError(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, "transition %s has no evaluation name", name);
     }
 
-    if (!finder->m_findEvaluation(evaluation->valuestring, &fct)) {
-        return addMissing(sm, missing, evaluation->valuestring);
+    if (!isFunctionName(evaluation->valuestring)) {
+        return setError(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, NAME_FORMAT, evaluation->valuestring);
     }
 
+    CsError result = finder->m_findEvaluation(evaluation->valuestring, &fct);
     csSetEvaluation(transition, fct);
 
-    return CS_ERR_OK;
+    return endSearch(sm, result, missing, evaluation->valuestring);
 }
 
 /**
@@ -293,31 +348,47 @@ static CsError loadTransition(StateMachine* sm, const cJSON* parsedTransition, L
  * @param sm The state machine.
  * @param states The description of the states.
  * @param transitions The description of the transitions.
- * @param missing The names of the functions that were not found, completed.
+ * @param actions The names of the actions that were not found, completed.
+ * @param evaluations The names of the evaluations that were not found, completed.
  * @param finder How to find the functions.
  * @return The error code.
  */
-static CsError loadParts(StateMachine* sm, const cJSON* states, const cJSON* transitions, List* missing, const FunctionFinder* finder) {
+static CsError loadParts(StateMachine* sm, const cJSON* states, const cJSON* transitions, List* actions, List* evaluations, const FunctionFinder* finder) {
     CsError error = CS_ERR_OK;
 
     for (const cJSON* item = states->child; item != NULL && error == CS_ERR_OK; item = item->next) {
-        error = loadState(sm, item, missing, finder);
+        error = loadState(sm, item, actions, finder);
     }
 
     for (const cJSON* item = transitions->child; item != NULL && error == CS_ERR_OK; item = item->next) {
-        error = loadTransition(sm, item, missing, finder);
+        error = loadTransition(sm, item, evaluations, finder);
     }
 
     return error;
 }
 
 /**
+ * Write the names of functions that were not found, each with the symbol that was looked for.
+ * @param stream Where to write them.
+ * @param missing The names.
+ * @param prefix The start of their symbols.
+ * @param separator What to write before the first one.
+ */
+static void writeMissing(FILE* stream, const List* missing, const char* prefix, const char* separator) {
+    for (const NodeList* node = missing->m_head; node != NULL; node = node->m_next) {
+        const char* name = (const char*)node->m_data;
+        fprintf(stream, "%s%s (%s%s)", node == missing->m_head ? separator : ", ", name, prefix, name);
+    }
+}
+
+/**
  * Set the error that lists the functions that were not found.
  * @param sm The state machine.
- * @param missing Their names.
+ * @param actions The names of the actions.
+ * @param evaluations The names of the evaluations.
  * @return The error code.
  */
-static CsError setMissingError(StateMachine* sm, const List* missing) {
+static CsError setMissingError(StateMachine* sm, List* actions, List* evaluations) {
     char* text = NULL;
     size_t size = 0;
     FILE* stream = open_memstream(&text, &size);
@@ -326,9 +397,8 @@ static CsError setMissingError(StateMachine* sm, const List* missing) {
         return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to list the missing functions");
     }
 
-    for (const NodeList* node = missing->m_head; node != NULL; node = node->m_next) {
-        fprintf(stream, "%s%s", node == missing->m_head ? "" : ", ", (const char*)node->m_data);
-    }
+    writeMissing(stream, actions, CS_ACTION_PREFIX, "");
+    writeMissing(stream, evaluations, CS_EVALUATION_PREFIX, getListSize(actions) > 0 ? ", " : "");
 
     CsError error = CS_ERR_OK;
 
@@ -336,7 +406,7 @@ static CsError setMissingError(StateMachine* sm, const List* missing) {
         error = setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to list the missing functions");
     } else {
         error = setError(sm, CS_ERR_MISSING_FUNCTION, CS_NO_ID,
-                         "functions not found: %s; they must not be static, need extern \"C\" or an asm label in C++, and the program must export its symbols (-rdynamic)", text);
+                         "functions not found: %s; write an action with CS_ACTION(name), an evaluation with CS_EVALUATION(name), not static, and link the program with -rdynamic", text);
     }
 
     free(text);
@@ -353,19 +423,28 @@ CsError initSMByTFF(StateMachine* sm, const FunctionFinder* finder) {
         return setFixedError(sm, CS_ERR_INVALID_FORMAT, "the file has no SM.StateMachine with State and Transition");
     }
 
-    List* missing = createList(T_STRING);
+    const char* sharedName = NULL;
+    List* actions = createList(T_STRING);
+    List* evaluations = createList(T_STRING);
 
-    if (missing == NULL) {
+    if (actions == NULL || evaluations == NULL || !findSharedName(states, transitions, &sharedName)) {
+        freeList(&actions);
+        freeList(&evaluations);
+
         return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to load the machine");
     }
 
-    CsError error = loadParts(sm, states, transitions, missing, finder);
+    CsError error = loadParts(sm, states, transitions, actions, evaluations, finder);
 
-    if (error == CS_ERR_OK && getListSize(missing) > 0) {
-        error = setMissingError(sm, missing);
+    if (sharedName != NULL && error == CS_ERR_OK) {
+        error = setError(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, "%s is used both as an action and as an evaluation", sharedName);
+    }
+    if (error == CS_ERR_OK && (getListSize(actions) > 0 || getListSize(evaluations) > 0)) {
+        error = setMissingError(sm, actions, evaluations);
     }
 
-    freeList(&missing);
+    freeList(&actions);
+    freeList(&evaluations);
 
     return error;
 }

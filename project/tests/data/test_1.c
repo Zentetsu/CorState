@@ -34,32 +34,34 @@
  * ----------	---	---------------------------------------------------------
  */
 
-/* The functions named by test_1.json, found by their names. */
+#include "corstate/corstate.h"
+
+/* The functions named by test_1.json. */
 
 /**
  * Action of the state s0.
  */
-void fa11(void) {}
+CS_ACTION(fa11) {}
 
 /**
  * Action of the state s1.
  */
-void fa12(void) {}
+CS_ACTION(fa12) {}
 
 /**
  * Evaluation of the transition in.
  * @return 1, always true.
  */
-int ft11(void) { return 1; }
+CS_EVALUATION(ft11) { return 1; }
 
 /**
  * Evaluation of the transition out.
  * @return 1, always true.
  */
-int ft12(void) { return 1; }
+CS_EVALUATION(ft12) { return 1; }
 
 /**
  * Evaluation of the transition t0.
  * @return 1, always true.
  */
-int ft13(void) { return 1; }
+CS_EVALUATION(ft13) { return 1; }

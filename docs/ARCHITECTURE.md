@@ -10,7 +10,7 @@ does; this document says **where** each part of it lives. The organization follo
 | Path | Content |
 |---|---|
 | `project/cs/` | The library: public headers in `include/corstate/`, one folder per group of modules in `src/`. |
-| `project/tests/<module>/test_<module>.c` | One Unity program per module. `usage/` runs the same scenarios from C and from C++, `memory/` checks B18, `generateStateMachine/` runs the command, `data/` holds machines and the functions they name, `support/` what several tests share. |
+| `project/tests/<module>/test_<module>.c` | One Unity program per module. `usage/` runs the same scenarios from C and from C++, `step/` checks B18, `memory/` refuses memory, `machines/` checks B19 with threads, `generateStateMachine/` runs the command, `data/` holds machines and the functions they name, `support/` what several tests share. |
 | `project/tools/generateStateMachine/` | The command that creates missing functions (B20), see below. |
 | `conformance/` | The cases shared with the Python version, and `targets/cs.py`, which runs them on this library. |
 | `scripts/check_conventions.py` | Checks the conventions below. Run it on every change. |
@@ -25,15 +25,16 @@ Paths are relative to `project/cs/`. Rules are those of `docs/BEHAVIOR.md`.
 | Module | Files | Implements | Responsibility |
 |---|---|---|---|
 | public API | `include/corstate/corstate.h`, `types.h`, `error.h` | all | The only interface programs see. No source of its own: each function is implemented in the module it belongs to. |
+| content | `src/loader/content.{h,c}` | *File format* | The text of a file: reading it, UTF-8 and NUL, parsing under a lock, keys written twice, form of a function name. |
 | dataType | `src/container/dataType.{h,c}` | — | `List`, `Dict` and their nodes; comparison of values. |
 | genericList | `src/container/genericList.{h,c}` | B18 | Lists; moving a node between two lists without allocating. |
 | dictionary | `src/container/dictionary.{h,c}` | B4 | Dictionaries that keep the order of insertion, which is the file order. Keys are compared by their type. |
 | state | `src/machine/state.{h,c}` | B3 | One state and its action. |
 | transition | `src/machine/transition.{h,c}` | B6, D2 | One transition and its evaluation. |
-| stateMachine | `src/machine/stateMachine.{h,c}` | B19 | The machine: creation, adding, finding and removing states and transitions, forgetting a run, emptying, freeing. |
+| stateMachine | `src/machine/stateMachine.{h,c}` | B19 | The machine: creation, adding, finding and removing states and transitions, forgetting a run, emptying, freeing; the refusal of calls from inside a step. |
 | report | `src/report/report.{h,c}` | D1, B13, B17 | The last error and its message; the events given to the handler. |
 | parents | `src/integrity/parents.{h,c}` | B11, *File format* | Parents worked out from the transitions; questions about nesting. |
-| lookup | `src/loader/lookup.{h,c}` | B13 | Name of a function → its address. The only module that uses `dlsym`. |
+| lookup | `src/loader/lookup.{h,c}` | B13 | Name of a function → its address. The only module that uses `dlsym`, and that knows the prefixes of the symbols. |
 | integrity | `src/integrity/integrity.{h,c}` | B13, B14, D3 | Every check of a machine, loaded or built by hand; memory reserved for the steps (B18). |
 | engine | `src/engine/engine.{h,c}` | B1–B12, B15, B16, B18, D1, D2 | The step, on which start is built; restart and stop. |
 | loader | `src/loader/loader.{h,c}` | B13, B14, B20 | JSON file → states and transitions. The file is only read. How functions are found is a parameter, for the tool. |
@@ -52,12 +53,12 @@ A module may use only the modules in the layers **below** it.
 | 3 | parents |
 | 2 | report |
 | 1 | state and transition, then stateMachine |
-| 0 | dataType, genericList, dictionary, lookup, `vendor/`, and the public headers |
+| 0 | dataType, genericList, dictionary, lookup, content, `vendor/`, and the public headers |
 
 One exception, inherited: genericList and dictionary include each other, because a list can contain dictionaries
 and the other way round.
 
-- `cJSON` is used by loader, which reads the tree, and by stateMachine, which owns it and frees it.
+- `cJSON` is used by content, which parses, by loader, which reads the tree, and by stateMachine, which owns it and frees it.
 - `csLoadJSONFile` ends by calling `csCheckStateMachineIntegrity`, so a file and a machine built by hand obey the same
   checks.
 - `csCheckStateMachineIntegrity` works out the parents if none is given, checks, reserves the memory, then sets
@@ -76,12 +77,8 @@ The library is written in C11, and is used from C and from C++ alike: same heade
   stepping, stopping, the error detail and the reports. A new public function gets its use there.
 - `test_public_header_c` and `test_public_header_cpp` compile the header with strict warnings as errors.
 
-The program is the same in both languages, except for the declaration of the functions that a file names:
-
-| | C | C++ |
-|---|---|---|
-| Action | `void move(void);` | `void move() asm("move");` or `extern "C" void move();` |
-| Evaluation | `int always(void);` | `int always() asm("always");` or `extern "C" int always();` |
+The program is the same in both languages, also for the functions that a file names, `CS_ACTION(move);` and
+`CS_EVALUATION(always);`. The test compiles these macros in C11, C17 and C23, and in C++11 to C++23, with strict warnings as errors.
 
 ```c
 StateMachine* sm = csCreateStateMachine("robot");
@@ -120,6 +117,33 @@ clears it: not `csRestart`, nor a check, nor a step made after the end.
 
 ---
 
+## Calls from inside a step
+
+An action, an evaluation or the report handler could change the machine that is calling it. `csStep` sets `m_stepping` for as
+long as it may call the program, and these functions begin with `refuseNestedCall`, which reads it:
+
+| Function | What the nested call gives |
+|---|---|
+| `csStep`, `csStart` | `CS_STATUS_ERROR` |
+| `csAddState`, `csAddTransition` | `CS_ERR_NESTED_CALL`; what was to be added still belongs to the caller |
+| `csLoadJSONFile`, `csCheckStateMachineIntegrity` | `CS_ERR_NESTED_CALL` |
+| `csRestart`, `csRemoveState`, `csRemoveTransition` | nothing |
+| `csFreeStateMachine` | nothing; the pointer is not set to NULL |
+
+- In every case nothing is done, and `csGetError` holds `CS_ERR_NESTED_CALL` with the name of the function. `m_status` is not
+  touched, so the step that is running, and the next ones, give the results they would have given.
+- Only an empty error is replaced. So the first refusal is kept, and one made while `CS_EVENT_ERROR` is reported does not hide
+  the blocked state. In the other direction, a blocked state replaces a refusal.
+- `csStop`, `csGetError`, `csGetName` and `csSetReportHandler` are allowed.
+- The flag belongs to one machine: an action may load, step and free another machine.
+- `m_stepping` is a plain `bool`, unlike `m_stopRequested`. It is only used by the thread that steps the machine, and `csStop`,
+  the one function meant for other threads, does not read it. It does not protect a machine used by two threads.
+- An action that never returns to its step, by `longjmp`, a C++ exception or the end of its thread, leaves the flag set. The
+  machine then refuses everything. A refusal is better than going on from the middle of a step.
+- `refuseNestedCall` writes `m_error` itself, as it is needed below the layer of report.
+
+---
+
 ## How a step allocates nothing (B18)
 
 A step reads structures that are complete before it, and moves nodes that already exist.
@@ -130,26 +154,91 @@ A step reads structures that are complete before it, and moves nodes that alread
   check first puts as many nodes in a second list, `m_spareStack`, as the deepest state has levels. During a step,
   `pushFromSpare` and `popLastToSpare` move nodes between the two lists. The data of a node is the address of `m_id` in the
   `State`, which lives as long as the machine.
-- **The error message** of a blocked state is written in `m_message`, sized by the check for the longest one. The other error
-  of a step, a machine that was not checked, is a fixed text.
+- **The error message** of a blocked state is written in `m_message`, sized by the check for the longest one. The other errors
+  of a step, a machine that was not checked and a nested call, are fixed texts.
 - **Reports** are passed in a `CsEvent` on the stack of the step. What the handler does is up to the program.
 - No module used by a step may call `printf`, `perror` or `fopen`. `printList` and `printDict` are for debugging only.
-- `test_memory` proves it: the library is compiled a second time with its memory functions and `fopen` replaced by functions
-  that count, and the standard outputs are captured.
+- `test_step` proves it, for the C library as well as for this one. The steps run in a child process where the memory functions
+  of the whole process are replaced by functions that count, and where the kernel ends the process at its first system call:
+  opening a file, printing, `mmap`. The program also plants each kind of call, and checks that the trap sees it. Linux with glibc
+  only, and compiled without sanitizers in every build, as they make system calls of their own.
+- `test_memory` is about loading: it refuses each allocation in turn.
+
+---
+
+## Threads (B19)
+
+Machines share nothing that is written, except the static error of cJSON (`global_error`), which each parse writes. So
+`parseText` holds a lock around the parser. It is held neither while the file is read, nor while the functions are searched, nor
+by any step. The vendored file is unchanged.
+
+| Functions | From several threads |
+|---|---|
+| all, on different machines | at the same time |
+| `csStop` | at any time, from any thread and from a signal handler, until the machine is freed |
+| all others, on the same machine | one thread at a time: the program must synchronize them. This includes `csGetError`, whose text changes with the machine |
+| `csCreateStateMachine`, `csCreateState`, `csCreateTransition` | at the same time |
+
+- An action shared by machines of several threads is called by these threads at the same time.
+- The lock belongs to this library. A program that calls its own copy of cJSON is not concerned: ours is not exported.
+- Do not call `fork` in a thread while another one loads, then load in the child: the lock may stay held there. The same is true
+  of `malloc` in many C libraries.
+- `setlocale` must not be called while another thread loads: the parser reads the decimal point of the program.
 
 ---
 
 ## Finding the functions named by a file
 
-Kept from the original: `dlsym` on the name of each action and evaluation. It answers one name at a time, so the loader
-goes on after a missing one and lists them all (B13). The program must export its functions: the CMake target passes
-`-rdynamic` to every program that links it. The limits:
+The file says `"action": "move"`. The library looks for the symbol `csAction_move` with `dlsym`, and for `csEvaluation_always` for
+an evaluation (B13). It answers one name at a time, so the loader goes on after a missing one and lists them all. The prefix keeps
+apart what the user wrote for a machine and everything else that a program holds: a function of the C library, `main` or a variable
+never has such a symbol, so nothing has to be recognized.
 
-- a `static` or hidden function is never found;
-- a C++ function is found only under its plain name, given by `extern "C"` or by a label (`void name() asm("name");`);
+**The macros.** `CS_ACTION(move)` is a declaration that carries the symbol, then the declarator again, so that the same text is valid
+before `;` and before `{`:
+
+```c
+void move(void) __asm__("csAction_move") __attribute__((visibility("default")));
+void move(void)
+```
+
+- The program calls `move()` as usual. Only the symbol changes, and it is the same in C and in C++, so a function can be written in
+  one language and declared in the other.
+- The attribute makes the function visible in a program compiled with `-fvisibility=hidden`.
+- On macOS the compiler does not add the `_` of C symbols to a label, so the macro does. **This branch was never tested.**
+- With `-Wredundant-decls`, which is neither in `-Wall` nor in `-Wextra`, GCC warns at each `CS_ACTION(move);` and at each
+  definition: the function is declared twice. A label is not allowed on a definition, so this cannot be avoided. clang says nothing.
+
+**By hand.** Only the symbol counts: `void csAction_move(void)` in C, the same in `extern "C"` or `void move() asm("csAction_move")`
+in C++, are found.
+
+**The limits:**
+
+- a `static` function is never found;
+- the program must export its functions: the CMake target passes `-rdynamic` to every program that links it;
+- two sources that define the same action cannot be linked together (`multiple definition of csAction_move`), even for two machines,
+  and even if they are in two C++ namespaces. Two machines that name the same action share it, or need two names. Two shared
+  libraries can both have it: the first one in the order of search is used for all the machines;
+- one name is either an action or an evaluation in a file, though the symbols differ: a file must mean the same in Python;
+- the plain name must still be free: `CS_ACTION(pause)` is right, but not in a file that includes `<unistd.h>`;
+- the macro comes before the first call of the function in a file, as clang refuses to name a function that is already used;
 - a function of a plugin opened with `dlopen` is found only if the plugin was opened with `RTLD_GLOBAL`;
-- `dlsym` does not know types: a variable, or a function with other parameters, is accepted;
-- the C library is searched too: a misspelt name that happens to be one of its functions (`pause`, `wait`) is found.
+- a function written by hand with other parameters or another result is accepted: a compiled program keeps no trace of them.
+
+---
+
+## Known limits
+
+- **Deep nesting and large machines are slow.** The check compares each exit with the nesting, and a step searches the states one by
+  one. Measured by an independent review: 4,000 states inside each other take 72 s to load; one jump through 1,000 levels takes
+  1.7 s. 20,000 states, in a chain or side by side, take from 5 to 7 s to load. Machines of some hundred states are not concerned.
+- **A lack of memory inside cJSON is reported as `CS_ERR_INVALID_JSON`.** The parser returns the same thing for both, and the only
+  way to tell them apart is its allocation hooks, which are shared by all threads. Every other lack of memory is
+  `CS_ERR_NO_MEMORY`. In both cases the machine is empty and nothing is lost.
+- **Arrays and objects inside each other** are refused from 1,000 levels, as invalid JSON. This limit of cJSON
+  (`CJSON_NESTING_LIMIT`) bounds its recursion, the only one whose depth a file controls: 128 KB of stack are enough.
+- **cJSON accepts a little more than JSON**: a byte order mark, control characters inside a text, numbers such as `01`. It refuses
+  half of a surrogate pair (`\ud800`).
 
 ---
 
@@ -164,12 +253,15 @@ headers, and opaque for programs.
 | `State` | + `m_name` | D1: the error gives the name of the blocked state |
 | `State` | + `m_parentId` | B11 and *File format*: the `parent` key |
 | `State` | + `m_parentInferred` | B14: the message suggests `parent` keys; a new check infers this parent again, and keeps those that were given |
+| `State`, `Transition` | + `m_owned` | Adding the same one twice, or freeing one that a machine owns, would free it twice |
+| `State`, `Transition` | `m_action`, `m_evaluation`: `()` → `(void)` | A declaration without prototype is deprecated in every version of C, and means `(void)` in C23 |
 | `Transition` | + `m_interrupt` | D2: the `interrupt` key |
 | `StateMachine` | `m_data`: `struct json_object*` → `cJSON*` | json-c is replaced by cJSON |
 | `StateMachine` | + `m_spareStack` | B18 |
 | `StateMachine` | + `m_situation` | *Exact order of a step*: just entered, running or done (B7, B8) |
 | `StateMachine` | + `m_status` | *Exact order*, point 6: same result after the end |
 | `StateMachine` | + `m_ready` | B14, B18: nothing runs unchecked or without its memory |
+| `StateMachine` | + `m_stepping` | A call from inside a step is refused instead of breaking it |
 | `StateMachine` | + `m_stopRequested` | B16: atomic, because it is written by another thread |
 | `StateMachine` | + `m_error`, `m_message`, `m_messageSize` | D1, B13 for the content; B18 for the reserved memory |
 | `StateMachine` | + `m_reportHandler`, `m_reportData` | B17 |
@@ -194,6 +286,7 @@ For a loaded machine, the names of the states point into `m_data`.
 6. **Public names** start with `cs` (functions) or `Cs` / `CS_` (new types and constants). They carry `CS_API`; the library
    is built with hidden visibility, and the test `api_exported_symbols` fails if anything else is exported.
 7. **Errors** are `CsError` codes. The library prints nothing.
+   A new public function accepts NULL, and is added to `testNull` in `tests/usage/scenarios.h`. One that changes a machine starts with `refuseNestedCall`, and is added to `nestedCalls` in `tests/usage/scenarios.h`.
 8. **Third-party code** lives in a folder named `vendor`, unchanged. `src/vendor/.clang-format` and `src/vendor/.clang-tidy`
    turn both tools off there, so the root files need no exception.
 
@@ -205,9 +298,25 @@ For a loaded machine, the names of the states point into `m_data`.
     cmake -B build -DBUILD_TESTS=ON                        also the tests: fetches Unity
     cmake -B build -DBUILD_TOOLS=OFF                       without generateStateMachine
     cmake -B build -DCMAKE_BUILD_TYPE=Debug                with the address and undefined behaviour sanitizers
+    cmake -B build -DSANITIZE_THREAD=ON                    with the thread sanitizer instead, whatever the build type
 
 Every source is compiled once, then packaged twice: `libCorState` (shared, installed, public headers only) and
 `corstate_static` (tests and tools, internal headers reachable, not installed).
+
+Another compiler is chosen with the usual variables, in a folder of its own. Before a release, run the tests with each
+of these, with no warning and no failure:
+
+    cmake -B build/release -DBUILD_TESTS=ON
+    cmake -B build/debug -DBUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+    CC=clang CXX=clang++ cmake -B build/clang -DBUILD_TESTS=ON
+    CC=clang CXX=clang++ cmake -B build/clangDebug -DBUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+    CC=clang CXX=clang++ cmake -B build/thread -DBUILD_TESTS=ON -DSANITIZE_THREAD=ON
+    cmake --build build/thread && ctest --test-dir build/thread          the same for each folder
+
+`SANITIZE_THREAD` needs the package `libtsan` with GCC; clang brings its own. A race makes the test fail. Two tests
+use threads, and synchronize nothing else, as this would hide a race: `testStopsAtAnyTime` of `test_engine`, for `csStop`, and
+`test_machines`, which loads, checks and runs machines in eight threads. This build is the only one that proves B16 and B19: it is
+required before a release.
 
 The tests from C++ are skipped only when there is no C++ compiler, and the summary of the configure step says so.
 
@@ -221,37 +330,73 @@ Each module uses only those above it, and `util`.
 | Module | Responsibility |
 |---|---|
 | util | Messages, exit codes, memory. |
+| paths | What a path of the machine may be: extension, inside of the current folder, same file as another. |
 | textFile | Reading a header or a source; replacing both of them only once both new contents are written next to them. |
 | machineFile | The machine: its paths, the names of its functions once each, its variables. |
 | tokenizer | C and C++ text → words, signs, strings, comments, newlines. |
 | scanner | Tokens → the functions declared or defined, the comments that start the sections, the lines where something can be added. |
 | completion | Where each addition goes, and the new text. A new file is a guard or nothing, completed in the same way. |
-| generator | What is missing, and how it is written in C and in C++. |
+| sources | The two files of the machine once read: the form of each function in each, and the reason why one would not be found. |
+| generator | What is missing, and how it is written. |
+| diff | What the dry run of the conversion prints. |
+| conversion | The functions of before the macros, rewritten. |
 | main | The command line. |
 
 **One reader.** `loadMachine` of the loader does the work of `csLoadJSONFile`, with a `FunctionFinder` that says how a name
 becomes a function: `dlsym` for the library, any name accepted for the tool. So both refuse the same files, with the same messages.
-The tool also refuses what cannot be written: a name that is not an identifier, or used as an action and as an evaluation.
+The tool also refuses what cannot be written: a keyword, `main`.
+
+**A machine file is not trusted.** It may come from somebody else, and it names the files to write.
+
+- `path` must be a header (`.h`, `.hpp`, `.hh`, `.hxx`) then a source (`.c`, `.cpp`, `.cc`, `.cxx`), whatever the options.
+- Both must be in the current folder, once `..` and links are followed. Otherwise the message names the path and the option
+  that allows it, `--allow-outside`.
+- They must be two files, also through links. All of this is exit code 3, with `--check` too.
+- The text of a variable is written as a literal that gives the same bytes in C and in C++: quotes, backslashes and `?` (trigraphs)
+  are escaped, everything that is not printable ASCII is in octal. `test_generated_text` compiles it and compares.
+- A variable with the name of a function of the machine is left to the user, with a message.
+
+**Replacing the files.** Both new contents are written first, next to the files, then renamed. When the second rename fails, the
+first file gets its old content back, or is removed if it did not exist, so exit code 4 means that nothing changed. If even that
+fails, a message names the file that holds the old content. A link stays a link, and one that leads nowhere is refused. The
+permissions are kept, and also the owner and the group when the user may give them; otherwise the file belongs to the user, without
+its setuid and setgid bits. The other names of a file (hard links) keep the old content. Access lists (ACL) are lost.
 
 **Nothing is lost.** Lines are only added, between two lines that are outside of any declaration, comment, body, class,
 namespace and condition. When braces or conditions do not agree, nothing is written. A file is not touched when nothing is missing.
 
 **The answer of `--check`.** It is the one of `csLoadJSONFile` on the compiled program: `tests/generateStateMachine/answers/` has
-one function for each reason, and compares both. A reason is given only when the two files make it certain. These cases give none:
+one function for each reason, and compares both. The reasons are listed in the README. A reason is given only when the two files make it certain. These cases give none:
 
-- a function in a condition, with a word that may be a macro (`EXPORT void f();`), or after such a word alone on its line
+- a function under its prefixed symbol in a condition, with a word that may be a macro (`EXPORT void f();`), or after such a word alone on its line
   (`BEGIN_DECLS`), as the macro may hide `extern "C"`;
 - a C++ source that includes other headers but not the one of `path`: they may include it. There is a warning only;
 - an `inline` function with an attribute, or in C with a declaration that makes the compiler create it;
-- hidden visibility, and a program linked without `-rdynamic`.
+- hidden visibility of a function written by hand, and a program linked without `-rdynamic`.
+
+`old form` is told even in these cases: whatever surrounds a plain `void move();`, its symbol is not `csAction_move`.
 
 Two reasons follow a rule: the two files of `path` are taken to be complete, so a function defined in a third one is "missing" or
 "declared but not defined"; and an `inline` function of C++ is always told, though it exists when other code happens to use it.
 
 **What the scanner does not see**, since it does not compile the file:
 
-- functions that come from a macro, or whose name is in parentheses: `void (f)(void);`. They would be created again;
+- functions that come from another macro than `CS_ACTION` and `CS_EVALUATION`, or whose name is in parentheses: `void (f)(void);`. They would be created again;
 - any file but the two of `path`: a function defined in a third file would be defined again, and the link would fail;
 - the value of conditions, except `#if 0`: a function in `#ifdef X` counts as present, whatever `X` is;
 - parameters and return types: `void f(int)` counts as `f`;
 - braces opened in one branch of `#if` and in the other too: the file is refused.
+
+**The conversion.** `--convert` replaces the declarator of each function of the machine in the old form, declaration or definition,
+with its macro. It works on the place of the tokens in the text, so every other byte stays: comments, spaces, bodies, newlines.
+Both files are replaced together, as above, and `--check` is answered again on the result.
+
+- What it accepts is strict: `[extern ["C"]] void|int name([void]) [asm("name")]`, then `;` or `{`. The words before the type are kept,
+  as the macro may follow them. Anything else is refused with its line, and neither file changes, as a macro would lose what it
+  says: `static`, `inline`, attributes, `noexcept`, parameters, another type, a comment inside, several names in one declaration,
+  a label on another name.
+- Declarations in a condition or in a namespace are converted, as each has the plain name whatever is compiled.
+- It does not see what the scanner does not see: a third file that declares the same function (the compiler then refuses to
+  mix both forms, or the function has two symbols), definitions such as `void Robot::move()`, which are other functions, functions
+  that come from macros, and the branch of `#if 0`.
+- A function that was called before its declaration in the same file must be moved by hand for clang, see above.

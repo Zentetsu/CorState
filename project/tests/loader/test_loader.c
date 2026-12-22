@@ -34,10 +34,12 @@
  * ----------	---	---------------------------------------------------------
  */
 
+#include <locale.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 
+#include "corstate/corstate.h"
 #include "loader/loader.h"
 #include "support/support.h"
 #include "unity.h"
@@ -70,13 +72,13 @@ void tearDown(void) {
 /**
  * The action that the files name.
  */
-void loaderAction(void) { addToLog("action"); }
+CS_ACTION(loaderAction) { addToLog("action"); }
 
 /**
  * The evaluation that the files name.
  * @return 1, always true.
  */
-int loaderEvaluation(void) { return 1; }
+CS_EVALUATION(loaderEvaluation) { return 1; }
 
 /**
  * Write a file and load it.
@@ -143,7 +145,7 @@ static void testFileOrder(void) {
  * Every missing name is listed, once each (B13).
  */
 static void testMissingFunctions(void) {
-    assertRefused(CS_ERR_MISSING_FUNCTION, "functions not found: noAction, noEvaluation, noOther;",
+    assertRefused(CS_ERR_MISSING_FUNCTION, "functions not found: noAction (csAction_noAction), noEvaluation (csEvaluation_noEvaluation), noOther (csEvaluation_noOther); ",
                   MACHINE("\"a\": {\"id\": 1, \"action\": \"noAction\", \"encapsulation\": false}, \"b\": {\"id\": 2, \"action\": \"noAction\", \"encapsulation\": false}",
                           "\"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"noEvaluation\"}, "
                           "\"go\": {\"id\": 1, \"id_in\": 1, \"id_out\": 2, \"evaluation\": \"loaderEvaluation\"}, "
@@ -242,6 +244,81 @@ static void testLoadTwice(void) {
 }
 
 /**
+ * Functions that exist but not for the machine are missing, and the message tells what to do (B13): those of the C library, and
+ * those written with the macro of the other kind.
+ */
+static void testOtherFunctions(void) {
+    const char* transition = "\"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"exit\"}";
+    char text[1024];
+
+    snprintf(text, sizeof(text), MACHINE("\"idle\": {\"id\": 1, \"action\": \"pause\"}, \"next\": {\"id\": 2, \"action\": \"environ\"}", "%s"), transition);
+    assertRefused(CS_ERR_MISSING_FUNCTION, "not found: pause (csAction_pause), environ (csAction_environ), exit (csEvaluation_exit); ", text);
+    assertRefused(CS_ERR_MISSING_FUNCTION, "CS_ACTION(name)", text);
+    assertRefused(CS_ERR_MISSING_FUNCTION, "CS_EVALUATION(name)", text);
+    assertRefused(CS_ERR_MISSING_FUNCTION, "-rdynamic", text);
+
+    assertRefused(CS_ERR_MISSING_FUNCTION, "not found: loaderEvaluation (csAction_loaderEvaluation), loaderAction (csEvaluation_loaderAction); ",
+                  MACHINE("\"idle\": {\"id\": 1, \"action\": \"loaderEvaluation\"}", "\"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"loaderAction\"}"));
+}
+
+/**
+ * Each rule about the text of a file gives its own code. The shared cases check what is refused (File format).
+ */
+static void testFileRules(void) {
+    assertRefused(CS_ERR_INVALID_JSON, "UTF-8", MACHINE(IDLE, START) "\xFF");
+    assertRefused(CS_ERR_INVALID_JSON, "UTF-8", MACHINE(IDLE, START) "\xE2\x98");
+    assertRefused(CS_ERR_INVALID_JSON, "UTF-8", "{\"\xED\xA0\x80\": 1}");
+    assertRefused(CS_ERR_INVALID_JSON, "UTF-8", "{\"\xF4\x90\x80\x80\": 1}");
+    assertRefused(CS_ERR_INVALID_JSON, "NUL", "{\"\\\\\\u0000\": 1}");
+    assertRefused(CS_ERR_INVALID_JSON, "NUL", "{\"\\\"\\u0000\": 1}");
+    assertRefused(CS_ERR_INVALID_FORMAT, "\"a\" twice", "[[{\"a\": 1, \"b\": 2, \"a\": 3}]]");
+    assertRefused(CS_ERR_INVALID_FORMAT, "\"go-home\" is not a function name", MACHINE("\"idle\": {\"id\": 1, \"action\": \"go-home\"}", START));
+    assertRefused(CS_ERR_INVALID_FORMAT, "loaderAction is used both", MACHINE(IDLE, "\"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"loaderAction\"}"));
+}
+
+/**
+ * A machine emptied by hand can load another file, and nothing is lost: the sanitizer of a Debug build would tell it.
+ */
+static void testLoadAfterRemoving(void) {
+    for (int i = 0; i < 3; i++) {
+        TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, load(MACHINE(IDLE, START)));
+        csRemoveState(sm, 1);
+        csRemoveTransition(sm, 0);
+    }
+}
+
+/**
+ * 1.0 is read in the same way whatever the language that the program chose for its numbers.
+ */
+static void testDecimalPoint(void) {
+    if (setlocale(LC_NUMERIC, "de_DE.utf8") == NULL && setlocale(LC_NUMERIC, "fr_FR.utf8") == NULL) {
+        TEST_IGNORE_MESSAGE("no language with a decimal comma is installed");
+    }
+
+    CsError error = load(MACHINE("\"idle\": {\"id\": 1.0, \"action\": \"loaderAction\"}", START));
+    setlocale(LC_NUMERIC, "C");
+    TEST_ASSERT_EQUAL_HEX_MESSAGE(CS_ERR_OK, error, csGetError(sm)->m_message);
+}
+
+/**
+ * A file that is larger than the first block read is read whole.
+ */
+static void testLargeFile(void) {
+    static char text[20000];
+
+    for (int size = 4090; size < 4100; size++) {
+        snprintf(text, sizeof(text), "%s%*s", MACHINE(IDLE, START), size, "");
+        text[size] = '\0';
+        TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, load(text));
+        csRemoveState(sm, 1);
+        csRemoveTransition(sm, 0);
+    }
+
+    snprintf(text, sizeof(text), "%*s%s", 18000, "", MACHINE(IDLE, START));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, load(text));
+}
+
+/**
  * Run the tests of this module.
  * @return The number of failed tests.
  */
@@ -258,6 +335,11 @@ int main(void) {
     RUN_TEST(testInvalidNumbers);
     RUN_TEST(testStrict);
     RUN_TEST(testLoadTwice);
+    RUN_TEST(testOtherFunctions);
+    RUN_TEST(testFileRules);
+    RUN_TEST(testLoadAfterRemoving);
+    RUN_TEST(testDecimalPoint);
+    RUN_TEST(testLargeFile);
 
     return UNITY_END();
 }

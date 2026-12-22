@@ -37,15 +37,17 @@
 #ifndef ANSWER_MANGLED_HPP
 #define ANSWER_MANGLED_HPP
 
+#include <corstate/corstate.h>
+
 /**
  * An action that is known by its C++ name only.
  */
-void answerAction();
+void csAction_answerAction();
 
 /**
  * The evaluation of every transition.
  * @return 1, always true.
  */
-int answerEvaluation() asm("answerEvaluation");
+CS_EVALUATION(answerEvaluation);
 
 #endif /* ANSWER_MANGLED_HPP */

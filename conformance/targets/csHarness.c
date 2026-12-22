@@ -88,8 +88,8 @@ static int logEvaluation(int n) {
 
 /* The library finds functions without arguments by their names: one pair per number is needed. */
 #define PAIR(n)                              \
-    void csAction##n(void) { logAction(n); } \
-    int csEvaluation##n(void) { return logEvaluation(n); }
+    CS_ACTION(csAction##n) { logAction(n); } \
+    CS_EVALUATION(csEvaluation##n) { return logEvaluation(n); }
 PAIR(0)
 PAIR(1)
 PAIR(2)

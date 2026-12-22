@@ -51,23 +51,38 @@ State* csCreateState(int id) {
     st->m_name = NULL;
     st->m_parentId = CS_NO_ID;
     st->m_parentInferred = false;
+    st->m_owned = false;
 
     return st;
 }
 
-int csGetStID(const State* state) { return state->m_id; }
+int csGetStID(const State* state) { return state != NULL ? state->m_id : CS_NO_ID; }
 
-void csSetStName(State* state, const char* name) { state->m_name = name; }
+void csSetStName(State* state, const char* name) {
+    if (state != NULL) {
+        state->m_name = name;
+    }
+}
 
-void csSetStAction(State* state, void (*fct)(void)) { state->m_action = fct; }
+void csSetStAction(State* state, void (*fct)(void)) {
+    if (state != NULL) {
+        state->m_action = fct;
+    }
+}
 
-void csSetStEncapsulatedModule(State* state, char encapsulatedModule) { state->m_encapsulatedModule = encapsulatedModule; }
+void csSetStEncapsulatedModule(State* state, char encapsulatedModule) {
+    if (state != NULL) {
+        state->m_encapsulatedModule = encapsulatedModule;
+    }
+}
 
-char csGetStEncapsulatedModule(const State* state) { return state->m_encapsulatedModule; }
+char csGetStEncapsulatedModule(const State* state) { return state != NULL ? state->m_encapsulatedModule : 0; }
 
 void csSetStParent(State* state, int parentId) {
-    state->m_parentId = parentId;
-    state->m_parentInferred = false;
+    if (state != NULL) {
+        state->m_parentId = parentId;
+        state->m_parentInferred = false;
+    }
 }
 
 const char* getStateName(const State* state) { return state->m_name != NULL ? state->m_name : "unnamed"; }
@@ -79,7 +94,7 @@ void runAction(const State* state) {
 }
 
 void csFreeState(State** state) {
-    if (*state != NULL) {
+    if (state != NULL && *state != NULL && !(*state)->m_owned) {
         free(*state);
         *state = NULL;
     }

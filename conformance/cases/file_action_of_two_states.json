@@ -1,0 +1,24 @@
+{
+  "name": "file_action_of_two_states",
+  "checks": ["File format"],
+  "shows": "One action may be shared by two states.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "act", "encapsulation": false},
+      "work": {"id": 2, "action": "act", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [act]",
+      "go=true [act]",
+      "end=true"
+    ]
+  }
+}

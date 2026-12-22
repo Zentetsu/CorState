@@ -39,6 +39,6 @@
 /**
  * An action that only this file can use.
  */
-static void answerAction() {}
+static void csAction_answerAction() {}
 
-int answerEvaluation() { return 1; }
+CS_EVALUATION(answerEvaluation) { return 1; }

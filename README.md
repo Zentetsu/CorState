@@ -23,6 +23,7 @@ Version 2 of the C library is a rewrite, with a new API. See [docs/BEHAVIOR.md](
 > cmake --build build && cmake --install build
 ```
 Add ``-DBUILD_TESTS=ON`` for the tests, and ``-DBUILD_TOOLS=OFF`` to leave out the command `generateStateMachine`.
+The builds with sanitizers and with other compilers are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#build).
 
 ### Use case
 #### Build a program
@@ -42,8 +43,8 @@ C and C++ use the same library, the same header and the same functions. Without 
 #include <corstate/corstate.h>
 #include <stdio.h>
 
-void move(void) { puts("move"); }
-int always(void) { return 1; }
+CS_ACTION(move) { puts("move"); }
+CS_EVALUATION(always) { return 1; }
 
 int main(void) {
     StateMachine* sm = csCreateStateMachine("robot");
@@ -76,30 +77,42 @@ int main(void) {
     }
 }}}
 ```
-The library finds `move` and `always` by their names, with `dlsym`. So these functions must not be `static`, and the program
-must export its symbols: the CMake target arranges it, otherwise pass `-rdynamic` when linking. A function that is not found
-is a refusal, and the message lists them all.
+The file names `move` and `always`, and the two macros let the library find them. They write a function with its declaration, the
+same way in C and in C++:
+```c
+CS_ACTION(move);                     /* in a header: void move(void) */
+CS_EVALUATION(always);               /*              int always(void) */
+
+CS_ACTION(move) { puts("move"); }    /* in a source */
+CS_EVALUATION(always) { return 1; }
+
+move();                              /* the program calls it by its plain name */
+```
+A function written without its macro is not found. These functions must not be `static`, and the program must export its
+symbols: the CMake target arranges it, otherwise pass `-rdynamic` when linking. A function that is not found is a refusal, and the
+message lists them all. To move code written before the macros, see [below](#convert-functions-written-before-the-macros).
+
+The macros give the function the symbol `csAction_move` or `csEvaluation_always`. So nothing can be mistaken for it, not even a
+function of the C library with the same name, and a function written by hand under this symbol is found too
+(`void csAction_move(void)`, in `extern "C"` for C++). Two sources of a program cannot both define the action `move`: the linker
+refuses it.
 
 `csStart(sm)` makes all the steps in one call. `csStop(sm)` ends the machine from another thread, from a signal handler or
 from an action: the function that is running finishes, and nothing more is called. A request is never lost: made while the
 machine does not run, it ends the next start.
 
+An action, an evaluation or the report handler can run another machine, but not its own: `csStep`, `csStart` and every function
+that changes the machine do nothing there, and `csGetError(sm)` tells it with `CS_ERR_NESTED_CALL`.
+
 #### The same in C++
-A C++ compiler changes the name of a function, and `dlsym` looks for the plain one. Give it back in one of these two ways, a
-label or `extern "C"`. A function that keeps its C++ name is refused as missing. `robot.json` is the file above.
+The macros are the same. `robot.json` is the file above.
 ```cpp
 #include <corstate/corstate.h>
 
 #include <iostream>
 
-void move() asm("move");
-
-extern "C" {
-int always();
-}
-
-void move() { std::cout << "move" << std::endl; }
-int always() { return 1; }
+CS_ACTION(move) { std::cout << "move" << std::endl; }
+CS_EVALUATION(always) { return 1; }
 
 int main() {
     StateMachine* sm = csCreateStateMachine("robot");
@@ -159,7 +172,7 @@ int main(void) {
 }
 ```
 The machine owns what is added to it. It must be checked before it runs, and again after any change. These functions can be
-`static`, and need no plain name in C++: nothing looks for their names.
+`static`, and need no macro: nothing looks for their names.
 
 #### Create the missing functions
 When a machine names functions that your code does not have yet, `generateStateMachine` creates them. Run it from the folder of
@@ -167,16 +180,21 @@ your project after changing the machine; loading a machine never writes anything
 ```console
 > generateStateMachine robot.json          # creates them
 > generateStateMachine --check robot.json  # tells whether the machine will find its functions, and writes nothing
+> generateStateMachine --convert robot.json  # rewrites functions of before the macros, see below
 ```
 The key `path` of the machine gives the header and the source, from the current folder: `"path": ["robot.hpp", "robot.cpp"]`.
+The first must end with `.h`, `.hpp`, `.hh` or `.hxx`, the second with `.c`, `.cpp`, `.cc` or `.cxx`. A path that leaves the current
+folder, also through a link, is refused: a machine that you received could name any file. If you trust it, add `--allow-outside`.
 They are in C++ when one of them ends with `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh` or `.hxx`, and in C otherwise.
 
-| | C | C++ |
-|---|---|---|
-| Header | `void readConfig(void);` | `void readConfig() asm("readConfig");` |
-| | `int validConfig(void);` | `int validConfig() asm("validConfig");` |
-| Source | `void readConfig(void) {}` | `void readConfig() {}` |
-| | `int validConfig(void) { return 0; }` | `int validConfig() { return 0; }` |
+| | C and C++ |
+|---|---|
+| Header | `CS_ACTION(readConfig);` |
+| | `CS_EVALUATION(validConfig);` |
+| Source | `CS_ACTION(readConfig) {}` |
+| | `CS_EVALUATION(validConfig) { return 0; }` |
+
+The `#include` lines that this code needs are added when they are missing.
 
 Only these two files are read: a function that you define in a third one would be created again. What they contain is never
 changed: functions are added after those that follow the comments `/* STATE DEFINITION */` and
@@ -190,26 +208,49 @@ reason.
 > generateStateMachine --check robot.json
 cleanTracker	missing
 readConfig	static
-initCamera	needs extern "C" or an asm label
+initCamera	old form
 ```
 
 | Reason | Meaning |
 |---|---|
 | `missing` | the command can create it |
+| `old form` | the function has only its plain name, as before the macros: `void f(void);`, `extern "C" void f();` or `void f() asm("f");` |
+| `wrong macro` | an action written with `CS_EVALUATION`, or an evaluation with `CS_ACTION` |
 | `declared but not defined` | the source declares it, and neither file defines it |
 | `static` | only its own file can use it |
 | `inline` | the compiler does not have to create it |
-| `needs extern "C" or an asm label` | C++ gives it another name |
+| `needs extern "C" or an asm label` | written by hand as `csAction_f` in C++, which gives it another symbol |
 
 The command creates the missing ones only. The others are your code: it names them on the error output, and changes nothing.
 
 | Exit code | Meaning |
 |---|---|
 | 0 | every function is there, or was created |
-| 1 | the machine would not load: functions listed by `--check`, or left to you after the creation |
+| 1 | the machine would not load: functions listed by `--check`, or left to you after the creation or the conversion |
 | 2 | wrong command line |
 | 3 | the machine file cannot be read, or is refused |
-| 4 | the header or the source cannot be read, completed or written |
+| 4 | the header or the source cannot be read, completed, converted or written: nothing changed |
+
+#### Convert functions written before the macros
+`--convert` rewrites the functions that the machine names, in the two files of `path`, and only those. Look at the changes first:
+```console
+> generateStateMachine --convert --dry-run robot.json  # prints a diff, and writes nothing
+> generateStateMachine --convert robot.json
+```
+```diff
+ /* STATE DEFINITION */
+-void readConfig() asm("readConfig");
++CS_ACTION(readConfig);
+```
+```diff
+-void readConfig() {
++CS_ACTION(readConfig) {
+     std::cout << "read" << std::endl;
+ }
+```
+Nothing else changes, except `#include <corstate/corstate.h>`, added when it is missing. Converting again does nothing, and a
+function that does not exist is not created. When a macro cannot say what a line says (`static`, an attribute, another type than
+`void` or `int`, a comment inside the declaration...), the message gives the file and the line, and neither file is changed.
 
 ### More
 [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](http://www.gnu.org/licenses/gpl-3.0)

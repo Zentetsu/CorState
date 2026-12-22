@@ -205,13 +205,13 @@ static void testConditions(void) {
 }
 
 /**
- * The scanner knows whether dlsym can find a function by its name.
+ * The scanner knows what decides of the symbol of a function.
  */
 static void testPlainNames(void) {
     read("void f(); extern \"C\" void g(); void h() asm(\"h\"); static void i(); inline void j() {}");
-    TEST_ASSERT_FALSE(find("f")->m_isExternC || find("f")->m_isLabelled || find("f")->m_isStatic || find("f")->m_isInline);
+    TEST_ASSERT_FALSE(find("f")->m_isExternC || find("f")->m_label != NULL || find("f")->m_isStatic || find("f")->m_isInline);
     TEST_ASSERT_TRUE(find("g")->m_isExternC);
-    TEST_ASSERT_TRUE(find("h")->m_isLabelled);
+    TEST_ASSERT_EQUAL_STRING("h", find("h")->m_label);
     TEST_ASSERT_TRUE(find("i")->m_isStatic);
     TEST_ASSERT_TRUE(find("j")->m_isInline);
 
@@ -243,14 +243,52 @@ static void testUnsure(void) {
 }
 
 /**
- * A label is a name of its own, since dlsym finds the function by it.
+ * A label is noted next to the name, which may be another one.
  */
 static void testOtherLabel(void) {
-    read("void startCamera() asm(\"f\");");
-    TEST_ASSERT_TRUE(find("f")->m_isLabelled);
-    TEST_ASSERT_FALSE(find("startCamera")->m_isLabelled);
-    TEST_ASSERT_EQUAL_STRING("startCamera", find("f")->m_otherName);
-    TEST_ASSERT_NULL(find("startCamera")->m_otherName);
+    read("void startCamera() asm(\"csAction_f\");");
+    TEST_ASSERT_NULL(find("csAction_f"));
+    TEST_ASSERT_EQUAL_STRING("csAction_f", find("startCamera")->m_label);
+}
+
+/**
+ * The macros of the library declare and define a function, with what surrounds them.
+ */
+static void testMacros(void) {
+    assertDeclared("CS_ACTION(f);");
+    TEST_ASSERT_EQUAL_INT(MACRO_ACTION, find("f")->m_macro);
+    TEST_ASSERT_FALSE(find("f")->m_isUnsure);
+    assertDeclared("CS_EVALUATION( f ) ;");
+    TEST_ASSERT_EQUAL_INT(MACRO_EVALUATION, find("f")->m_macro);
+    assertDeclared("extern \"C\" {\nCS_ACTION(f);\n}");
+    TEST_ASSERT_TRUE(find("f")->m_isExternC);
+    assertDeclared("namespace a { CS_ACTION(f); }");
+    assertDeclared("static CS_ACTION(f);");
+    TEST_ASSERT_TRUE(find("f")->m_isStatic);
+    assertDeclared("CS_ACTION(g);\nvoid f();");
+    TEST_ASSERT_EQUAL_INT(MACRO_NONE, find("f")->m_macro);
+
+    assertDefined("CS_ACTION(f) {}");
+    assertDefined("CS_EVALUATION(f)\n{\n    return g();\n}\n");
+    assertDefined("CS_ACTION(g) {} CS_ACTION(/* the last */ f) {}");
+    TEST_ASSERT_TRUE(find("g")->m_isDefined);
+
+    assertAbsent("void g() { CS_ACTION(f); }");
+    assertAbsent("#define CS_ACTION(f) void f(void)\nCS_ACTION();");
+    assertAbsent("OTHER_ACTION(f);");
+}
+
+/**
+ * The place of each declaration is known, from its first word to the sign that ends it.
+ */
+static void testPlaces(void) {
+    const char* text = "int a;\n/* c */ extern \"C\" void f() ;\nvoid g()\n{\n}\n";
+
+    read(text);
+    TEST_ASSERT_EQUAL_size_t((size_t)(strstr(text, "extern") - text), find("f")->m_start);
+    TEST_ASSERT_EQUAL_size_t((size_t)(strstr(text, ";\nvoid") - text), find("f")->m_end);
+    TEST_ASSERT_EQUAL_size_t((size_t)(strstr(text, "void g") - text), find("g")->m_start);
+    TEST_ASSERT_EQUAL_size_t((size_t)(strchr(text, '{') - text), find("g")->m_end);
 }
 
 /**
@@ -331,6 +369,8 @@ int main(void) {
     RUN_TEST(testPlainNames);
     RUN_TEST(testUnsure);
     RUN_TEST(testOtherLabel);
+    RUN_TEST(testMacros);
+    RUN_TEST(testPlaces);
     RUN_TEST(testNamespaces);
     RUN_TEST(testProblems);
     RUN_TEST(testFreeLines);

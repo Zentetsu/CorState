@@ -48,6 +48,7 @@ static int answer = 0;
 static int evaluationCount = 0;
 static atomic_bool isActionRunning;
 static atomic_bool isStopSent;
+static atomic_bool isStoppingOver;
 
 /**
  * Create a machine and forget the calls before each test.
@@ -481,6 +482,70 @@ static void testStopInReport(void) {
 }
 
 /**
+ * Request a stop while the first end is reported.
+ * @param machine The machine that reports.
+ * @param event The event.
+ * @param userData Not used.
+ */
+static void stopAtFirstEnd(const StateMachine* machine, const CsEvent* event, void* userData) {
+    if (event->m_type == CS_EVENT_END && evaluationCount == 0) {
+        evaluationCount++;
+        csStop(sm);
+    }
+}
+
+/**
+ * A stop requested while the end is reported is not lost: the machine has already ended, so it ends the next start before
+ * anything is called, and the start after that one runs normally (B16).
+ */
+static void testStopInEndReport(void) {
+    addState(sm, 1, CS_NO_ID, false, act1);
+    addTransition(sm, 0, CS_INITIAL, 1, always);
+    addTransition(sm, 1, 1, CS_FINAL, always);
+    check();
+    csSetReportHandler(sm, stopAtFirstEnd, NULL);
+
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
+    TEST_ASSERT_EQUAL_STRING("1", getLog());
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
+    TEST_ASSERT_EQUAL_STRING("1", getLog());
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
+    TEST_ASSERT_EQUAL_STRING("1 1", getLog());
+}
+
+/**
+ * An action that tries to put the machine back at its start, in the middle of a jump.
+ */
+static void actAndRestart(void) {
+    addToLog("restart");
+    csRestart(sm);
+}
+
+/**
+ * csRestart from an action, in the middle of a jump into three levels, changes nothing (B21): the jump goes on, and the next
+ * step takes the transition of the state reached, not one of a machine that is half restarted.
+ */
+static void testRestartInJump(void) {
+    addState(sm, 1, CS_NO_ID, true, act1);
+    addState(sm, 2, 1, true, actAndRestart);
+    addState(sm, 3, 2, false, act3);
+    addTransition(sm, 0, CS_INITIAL, 3, always);
+    addTransition(sm, 1, -1, 2, never);
+    addTransition(sm, 2, -2, 3, never);
+    addTransition(sm, 3, 3, -1, always);
+    addTransition(sm, 4, 1, CS_FINAL, always);
+    check();
+    csSetReportHandler(sm, logEvent, NULL);
+
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_RUNNING, csStep(sm));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_NESTED_CALL, csGetError(sm)->m_code);
+    TEST_ASSERT_EQUAL_STRING("transition(0,-1) entered(-1,1) 1 entered(-1,2) restart entered(-1,3) 3", getLog());
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_RUNNING, csStep(sm));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStep(sm));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStep(sm));
+}
+
+/**
  * A stop requested during an evaluation, even a true one, calls neither the action nor another evaluation (B16).
  */
 static void testStopInEvaluation(void) {
@@ -547,6 +612,52 @@ static void testStopFromThread(void) {
 }
 
 /**
+ * An action that does nothing.
+ */
+static void actNothing(void) {}
+
+/**
+ * Request stops without a pause, until told to finish. The order is relaxed on purpose: nothing but the stop request
+ * itself is synchronized with the thread that runs the machine, so that ThreadSanitizer can see a race.
+ * @param argument Not used.
+ * @return NULL.
+ */
+static void* stopWithoutPause(void* argument) {
+    while (!atomic_load_explicit(&isStoppingOver, memory_order_relaxed)) {
+        csStop(sm);
+    }
+
+    return NULL;
+}
+
+/**
+ * Stops requested by another thread at any point of the steps, the ends and the starts always end an endless machine, and
+ * disturb nothing else (B16).
+ */
+static void testStopsAtAnyTime(void) {
+    pthread_t thread;
+    int finishedCount = 0;
+
+    addState(sm, 1, CS_NO_ID, true, actNothing);
+    addState(sm, 2, 1, false, actNothing);
+    addTransition(sm, 0, CS_INITIAL, 1, always);
+    addTransition(sm, 1, -1, 2, always);
+    addTransition(sm, 2, 2, 2, always);
+    addTransition(sm, 3, 1, CS_FINAL, always);
+    check();
+
+    atomic_store(&isStoppingOver, false);
+    TEST_ASSERT_EQUAL_INT(0, pthread_create(&thread, NULL, stopWithoutPause, NULL));
+    for (int i = 0; i < 1000; i++) {
+        finishedCount += csStart(sm) == CS_STATUS_FINISHED && csGetError(sm)->m_code == CS_ERR_OK;
+    }
+    atomic_store_explicit(&isStoppingOver, true, memory_order_relaxed);
+    pthread_join(thread, NULL);
+
+    TEST_ASSERT_EQUAL_INT(1000, finishedCount);
+}
+
+/**
  * Run the tests of this module.
  * @return The number of failed tests.
  */
@@ -569,9 +680,12 @@ int main(void) {
     RUN_TEST(testStopBetweenSteps);
     RUN_TEST(testStopInJump);
     RUN_TEST(testStopInReport);
+    RUN_TEST(testStopInEndReport);
+    RUN_TEST(testRestartInJump);
     RUN_TEST(testStopInEvaluation);
     RUN_TEST(testStopAfterError);
     RUN_TEST(testStopFromThread);
+    RUN_TEST(testStopsAtAnyTime);
 
     return UNITY_END();
 }

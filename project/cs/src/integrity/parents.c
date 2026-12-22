@@ -64,13 +64,14 @@ bool hasParents(const StateMachine* sm) {
 }
 
 /**
- * Put a state, and every state reached from it, in a level. The level of a state already placed is only compared.
+ * Put a state in a level. The level of a state already placed is only compared.
  * @param sm The state machine.
  * @param id The finish of a transition; an exit or the end of the machine is in no level.
  * @param parentId The state that contains the level, or CS_NO_ID for the top level.
- * @return The error code: CS_ERR_AMBIGUOUS_PARENT when a state is already in another level.
+ * @param placed The states placed, completed.
+ * @return The error code: CS_ERR_AMBIGUOUS_PARENT when the state is already in another level.
  */
-static CsError placeState(StateMachine* sm, int id, int parentId) {
+static CsError placeState(StateMachine* sm, int id, int parentId, List* placed) {
     if (id < 0) {
         return CS_ERR_OK;
     }
@@ -84,35 +85,69 @@ static CsError placeState(StateMachine* sm, int id, int parentId) {
     state->m_parentId = parentId;
     state->m_parentInferred = true;
 
-    for (const NodeDict* node = sm->m_transitions->m_head; node != NULL; node = node->m_next) {
+    return addToList(placed, state) ? CS_ERR_OK : setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to work out the parents");
+}
+
+/**
+ * Put the first states of each level: the one that the initial transition reaches, and those that an entry -X reaches.
+ * @param sm The state machine.
+ * @param placed The states placed, completed.
+ * @return The error code.
+ */
+static CsError placeFirstStates(StateMachine* sm, List* placed) {
+    CsError error = CS_ERR_OK;
+
+    for (const NodeDict* node = sm->m_transitions->m_head; node != NULL && error == CS_ERR_OK; node = node->m_next) {
         const Transition* transition = (const Transition*)node->m_data;
 
-        if (transition->m_idIn == id) {
-            CsError error = placeState(sm, transition->m_idOut, parentId);
-
-            if (error != CS_ERR_OK) {
-                return error;
-            }
+        if (transition->m_idIn == CS_INITIAL) {
+            error = placeState(sm, transition->m_idOut, CS_NO_ID, placed);
+        } else if (transition->m_idIn < 0) {
+            error = placeState(sm, transition->m_idOut, -transition->m_idIn, placed);
         }
     }
 
-    return CS_ERR_OK;
+    return error;
+}
+
+/**
+ * Put the states that a state reaches in its level.
+ * @param sm The state machine.
+ * @param origin The state, already placed.
+ * @param placed The states placed, completed.
+ * @return The error code.
+ */
+static CsError placeNextStates(StateMachine* sm, const State* origin, List* placed) {
+    CsError error = CS_ERR_OK;
+
+    for (const NodeDict* node = sm->m_transitions->m_head; node != NULL && error == CS_ERR_OK; node = node->m_next) {
+        const Transition* transition = (const Transition*)node->m_data;
+
+        if (transition->m_idIn == origin->m_id) {
+            error = placeState(sm, transition->m_idOut, origin->m_parentId, placed);
+        }
+    }
+
+    return error;
 }
 
 CsError inferParents(StateMachine* sm) {
-    for (const NodeDict* node = sm->m_transitions->m_head; node != NULL; node = node->m_next) {
-        const Transition* transition = (const Transition*)node->m_data;
-        CsError error = CS_ERR_OK;
+    List* placed = createList(NO_TYPE);
 
-        if (transition->m_idIn == CS_INITIAL) {
-            error = placeState(sm, transition->m_idOut, CS_NO_ID);
-        } else if (transition->m_idIn < 0) {
-            error = placeState(sm, transition->m_idOut, -transition->m_idIn);
-        }
+    if (placed == NULL) {
+        return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to work out the parents");
+    }
 
-        if (error != CS_ERR_OK) {
-            return error;
-        }
+    CsError error = placeFirstStates(sm, placed);
+
+    for (const NodeList* node = placed->m_head; node != NULL && error == CS_ERR_OK; node = node->m_next) {
+        error = placeNextStates(sm, (const State*)node->m_data, placed);
+    }
+
+    freeList(&placed);
+
+    if (error != CS_ERR_OK) {
+        return error;
     }
 
     for (NodeDict* node = sm->m_states->m_head; node != NULL; node = node->m_next) {

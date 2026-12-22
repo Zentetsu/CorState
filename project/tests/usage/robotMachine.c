@@ -47,15 +47,21 @@ static int configValid = 1;
  */
 static void note(const char* word) { strncat(robotLog, word, sizeof(robotLog) - strlen(robotLog) - 1); }
 
-void readConfig(void) { note("read"); }
+CS_ACTION(readConfig) { note("read"); }
 
-int validConfig(void) { return configValid; }
+CS_EVALUATION(validConfig) { return configValid; }
 
-int in(void) { return 1; }
+CS_EVALUATION(in) { return 1; }
 
-int out(void) { return 1; }
+CS_EVALUATION(out) { return 1; }
 
-void moveRobot(void) { note(" move"); }
+CS_ACTION(moveRobot) { note(" move"); }
+
+void forgottenMacro(void) { note(" never"); }
+
+void csAction_moveByHand(void) { note("hand"); }
+
+int csEvaluation_validByHand(void) { return 1; }
 
 void resetRobot(void) {
     robotLog[0] = '\0';

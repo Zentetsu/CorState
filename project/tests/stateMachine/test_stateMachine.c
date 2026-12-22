@@ -122,6 +122,37 @@ static void testTwoMachines(void) {
 }
 
 /**
+ * A state or a transition belongs to one machine, once: adding it again, to this machine or to another one, is refused, and it
+ * can only be freed by removing it.
+ */
+static void testOneOwner(void) {
+    StateMachine* sm1 = csCreateStateMachine("SM1");
+    StateMachine* sm2 = csCreateStateMachine("SM2");
+    State* state = csCreateState(1);
+    Transition* transition = csCreateTransition(1);
+
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csAddState(sm1, state));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csAddTransition(sm1, transition));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_ALREADY_ADDED, csAddState(sm1, state));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_ALREADY_ADDED, csAddState(sm2, state));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_ALREADY_ADDED, csAddTransition(sm1, transition));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_ALREADY_ADDED, csAddTransition(sm2, transition));
+    TEST_ASSERT_EQUAL_INT(1, getDictSize(sm1->m_states));
+    TEST_ASSERT_EQUAL_INT(1, getDictSize(sm1->m_transitions));
+
+    csFreeState(&state);
+    csFreeTransition(&transition);
+    TEST_ASSERT_EQUAL_PTR(state, findState(sm1, 1));
+    TEST_ASSERT_EQUAL_INT(1, csGetTrID(transition));
+
+    csRemoveState(sm1, 1);
+    csRemoveTransition(sm1, 1);
+    TEST_ASSERT_EQUAL_INT(0, getDictSize(sm1->m_states));
+    csFreeStateMachine(&sm1);
+    csFreeStateMachine(&sm2);
+}
+
+/**
  * Run the tests of this module.
  * @return The number of failed tests.
  */
@@ -132,6 +163,7 @@ int main(void) {
     RUN_TEST(testAddStateToSM);
     RUN_TEST(testAddTransitionToSM);
     RUN_TEST(testTwoMachines);
+    RUN_TEST(testOneOwner);
 
     return UNITY_END();
 }

@@ -37,15 +37,17 @@
 #ifndef ANSWER_INLINE_HPP
 #define ANSWER_INLINE_HPP
 
+#include <corstate/corstate.h>
+
 /**
  * An action that is inline, so the compiler does not create it.
  */
-inline void answerAction();
+inline void csAction_answerAction();
 
 /**
  * The evaluation of every transition.
  * @return 1, always true.
  */
-int answerEvaluation() asm("answerEvaluation");
+CS_EVALUATION(answerEvaluation);
 
 #endif /* ANSWER_INLINE_HPP */

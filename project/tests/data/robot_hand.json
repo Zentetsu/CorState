@@ -1,0 +1,32 @@
+{
+    "SM": {
+        "path": [
+            "robotMachine.hpp",
+            "robotMachine.cpp"
+        ],
+        "StateMachine": {
+            "Variable": {},
+            "State": {
+                "hand": {
+                    "id": 1,
+                    "action": "moveByHand",
+                    "encapsulation": false
+                }
+            },
+            "Transition": {
+                "in": {
+                    "id": 0,
+                    "id_in": "inf",
+                    "id_out": 1,
+                    "evaluation": "validByHand"
+                },
+                "out": {
+                    "id": 1,
+                    "id_in": 1,
+                    "id_out": "inf",
+                    "evaluation": "validByHand"
+                }
+            }
+        }
+    }
+}

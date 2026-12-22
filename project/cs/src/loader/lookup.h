@@ -37,22 +37,24 @@
 #ifndef LOOKUP_H
 #define LOOKUP_H
 
-#include <stdbool.h>
+#include "corstate/error.h"
 
 /**
- * Find an action by its name, with dlsym, among the exported functions of the program and of its libraries.
- * @param name The name of the function.
+ * Find an action with dlsym, among the exported functions of the program and of its libraries. Its symbol is the one that
+ * CS_ACTION gives it: CS_ACTION_PREFIX, then the name (B13).
+ * @param name The name of the function, as in the file.
  * @param action The address of the function, unchanged when it is not found.
- * @return Whether it was found.
+ * @return CS_ERR_OK, CS_ERR_MISSING_FUNCTION or CS_ERR_NO_MEMORY.
  */
-bool findAction(const char* name, void (**action)(void));
+CsError findAction(const char* name, void (**action)(void));
 
 /**
- * Find an evaluation by its name, with dlsym, among the exported functions of the program and of its libraries.
- * @param name The name of the function.
+ * Find an evaluation with dlsym, among the exported functions of the program and of its libraries. Its symbol is the one that
+ * CS_EVALUATION gives it: CS_EVALUATION_PREFIX, then the name (B13).
+ * @param name The name of the function, as in the file.
  * @param evaluation The address of the function, unchanged when it is not found.
- * @return Whether it was found.
+ * @return CS_ERR_OK, CS_ERR_MISSING_FUNCTION or CS_ERR_NO_MEMORY.
  */
-bool findEvaluation(const char* name, int (**evaluation)(void));
+CsError findEvaluation(const char* name, int (**evaluation)(void));
 
 #endif /* LOOKUP_H */

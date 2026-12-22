@@ -124,6 +124,22 @@ class Script:
         self.log.append("[%s]" % name)
 
 
+def file_content(case):
+    """Give the content of the file of a case that has its own text.
+
+    Args:
+        case (dict): case with a `text`
+
+    Returns:
+        bytes: content, with the bytes that JSON could not hold in the case
+
+    """
+    content = "\n".join(case["text"]).encode("utf-8")
+    for mark, value in case.get("bytes", {}).items():
+        content = content.replace(mark.encode("utf-8"), bytes.fromhex(value))
+    return content
+
+
 def call_limit(case):
     """Compute how many calls an engine without a step function may make.
 

@@ -5,7 +5,7 @@ cases that the Python and the C version must both pass.
 
     cases/        one JSON file per case
     reference/    docs/BEHAVIOR.md as a small Python model, to check the cases themselves
-    targets/      how to run a case on the model, on the C library, and on the versions of today
+    targets/      how to run a case on the model, on the C library, and on today's Python package
     run.py        runs the cases (python3 only, nothing to install)
 
 ## Running
@@ -13,17 +13,14 @@ cases that the Python and the C version must both pass.
     python3 conformance/run.py reference         # the model: must always pass
     python3 conformance/run.py cs                # the C library of this repository, project/cs
     python3 conformance/run.py python            # today's Python package, when the repository holds it
-    python3 conformance/run.py c --c-tree DIR    # today's C version, before the rewrite
-    python3 conformance/run.py baseline          # python and c, rule by rule
     python3 conformance/run.py python -v b9 d2   # cases starting with b9 or d2, with traces
 
 The `cs` target compiles the sources of `project/cs` with `targets/csHarness.c` in a
 temporary folder, and loads each case with `csLoadJSONFile`, then drives it with
 `csStep`. It only needs a C compiler. Every case must pass.
 
-The `c` target needs a built copy of the C branch (with its `build/lib`), given
-with `--c-tree` or the `CORSTATE_C_TREE` variable; there is no default. Without
-it, or without a compiler, the target is skipped. The exit code is not zero when a case fails; `baseline` is only a report.
+A target that cannot run is skipped: `cs` without a compiler, `python` without the
+package. The exit code is not zero when a case fails.
 
 ## A case
 
@@ -62,6 +59,8 @@ What a runner does with each field:
 | `checks` | The rules and decisions of `docs/BEHAVIOR.md` the case is about; `File format` and `Exact order` are its sections. For the report only. |
 | `shows` | One sentence for the reader. |
 | `StateMachine` | The content of `SM.StateMachine` in a CorState file, without `Variable` (add an empty one if a loader wants it). The order of the transitions is significant: read the JSON with a parser that keeps it. |
+| `text` | Optional. The lines of the whole file, for what `StateMachine` cannot show, such as a key written twice. The loader must read exactly this text; `StateMachine` then only gives the names and the meaning. |
+| `bytes` | Optional, with `text`. A mark in the text → the bytes to put in its place, in hexadecimal, for a file that is not valid UTF-8. |
 | `answers` | For each evaluation name, the values it returns, call after call, whichever transition calls it. The last value repeats. An evaluation that is not listed always returns `true`. Values are booleans or integers; in C, `true` is 1 and `false` is 0. |
 | `strict` | Optional, default `false`. The loading option of D3. |
 | `missing` | Optional. Names of actions and evaluations that must **not** exist when loading. All the others exist. |
@@ -83,7 +82,8 @@ sequence of calls only, and stopped after the last expected call when the
 result is `running`.
 
 In one case, each action and each evaluation has its own name, so that a trace is
-never ambiguous. The exception is `b5_shared_evaluation`, which is about sharing. Expectations are written by hand from `docs/BEHAVIOR.md`, never copied
+never ambiguous. The exceptions are `b5_shared_evaluation`, `file_action_of_two_states` and
+`file_name_of_an_action_and_an_evaluation`, which are about sharing. Expectations are written by hand from `docs/BEHAVIOR.md`, never copied
 from what an engine does.
 
 ## Verdicts
@@ -102,11 +102,12 @@ File order only matters between transitions that are tried together (same start,
 same kind). The runner therefore runs each case again with the others
 interleaved differently; `luck` is a result that does not survive this.
 
-## Running against today's engines
+## The versions before the rewrite
 
-The two versions as they are before any correction are the starting point of the
-audit. Result of 2026-12-22, for `docs/BEHAVIOR.md` 1.2 (Python: `master` at 2667ccb;
-C: a build of `origin/C`):
+The starting point of the audit, measured on 2026-12-22 for `docs/BEHAVIOR.md` 1.2
+(Python: `master` at 2667ccb; C: a build of `origin/C`). The old C library is gone
+from this branch, and its target `c` with it; `python` runs the old package until it
+is rewritten too.
 
     reference: 105 cases, 105 pass
     python: 105 cases, 20 pass, 22 not expressible, 3 bad error report, 3 wrong calls, 5 luck, 51 different, 1 crash
@@ -121,8 +122,9 @@ step function:
 - `strict` is left out: they always want exactly one final transition, so they
   pass the strict cases without having the option.
 
-The machines are built through the public functions of each version, not through
-its JSON loader, except the cases with `missing` on Python.
+The machines were built through the public functions of each version, not through
+its JSON loader, except the cases with `missing` on Python. The cases added since
+for 1.5, `file_*`, are not in these numbers.
 
 ## Not covered here
 

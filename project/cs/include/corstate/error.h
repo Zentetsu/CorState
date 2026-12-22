@@ -48,15 +48,17 @@ typedef int CsError;
 /* ------------------------------------------- */
 #define CS_ERR_INVALID_ARGUMENT 0x101 /* a pointer that must be given is NULL */
 #define CS_ERR_NO_MEMORY 0x102
-#define CS_ERR_NOT_CHECKED 0x103 /* run before csLoadJSONFile or csCheckStateMachineIntegrity accepted the machine */
-#define CS_ERR_NOT_EMPTY 0x104   /* a file is loaded into a machine that already has states or transitions */
+#define CS_ERR_NOT_CHECKED 0x103   /* run before csLoadJSONFile or csCheckStateMachineIntegrity accepted the machine */
+#define CS_ERR_NOT_EMPTY 0x104     /* a file is loaded into a machine that already has states or transitions */
+#define CS_ERR_NESTED_CALL 0x105   /* called from an action, an evaluation or the report handler of the same machine */
+#define CS_ERR_ALREADY_ADDED 0x106 /* the state or the transition already belongs to a machine */
 
 /* ------------------------------------------- */
 /* Category 2 - File                           */
 /* ------------------------------------------- */
 #define CS_ERR_FILE_NOT_READ 0x200    /* missing, or not readable */
-#define CS_ERR_INVALID_JSON 0x201     /* the text is not JSON */
-#define CS_ERR_INVALID_FORMAT 0x202   /* the JSON is not a CorState machine: key missing or of the wrong type */
+#define CS_ERR_INVALID_JSON 0x201     /* the text is not JSON, not UTF-8, or holds a NUL character */
+#define CS_ERR_INVALID_FORMAT 0x202   /* the JSON is not a CorState machine: key missing, twice, or with a wrong value */
 #define CS_ERR_MISSING_FUNCTION 0x203 /* B13: every missing name is in the message */
 
 /* ------------------------------------------- */

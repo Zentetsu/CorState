@@ -37,6 +37,8 @@
 #ifndef ANSWER_MISSING_H
 #define ANSWER_MISSING_H
 
+#include <corstate/corstate.h>
+
 /**
  * An action that is declared here only.
  */
@@ -46,6 +48,6 @@ void answerAction(void);
  * The evaluation of every transition.
  * @return 1, always true.
  */
-int answerEvaluation(void);
+CS_EVALUATION(answerEvaluation);
 
 #endif /* ANSWER_MISSING_H */

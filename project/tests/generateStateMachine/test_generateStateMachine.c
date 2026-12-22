@@ -46,6 +46,7 @@
     "#ifndef STATEMACHINE_HPP\n"           \
     "#define STATEMACHINE_HPP\n"           \
     "\n"                                   \
+    "#include <corstate/corstate.h>\n"     \
     "#include <iostream>\n"                \
     "\n"                                   \
     "class Camera;   // kept   as it is\n" \
@@ -54,11 +55,11 @@
     "extern std::string config_path;\n"    \
     "\n"                                   \
     "/* STATE DEFINITION */\n"             \
-    "void readConfig() asm(\"readConfig\");\n"
+    "CS_ACTION(readConfig);\n"
 #define OWNER_MIDDLE                \
     "\n"                            \
     "/* TRANSITION DEFINITION */\n" \
-    "int in() asm(\"in\");\n"       \
+    "CS_EVALUATION(in);\n"          \
     "\n"                            \
     "int helper(int value); // not in the machine\n"
 #define OWNER_END "\n#endif\n"
@@ -107,15 +108,15 @@ static void testPathWithoutFolder(void) {
  */
 static void testLooseNames(void) {
     putMachine("robot.h", "robot.c", "move", "start", "stop");
-    putFile("robot.h", "#ifndef ROBOT_H\n#define ROBOT_H\n\n/* STATE DEFINITION */\nvoid moveArm(void); /* not void move(void); */\n\n/* TRANSITION DEFINITION */\nint start(void);\n\n#endif\n");
-    putFile("robot.c", "#include \"robot.h\"\n\n/* STATE DEFINITION */\nconst char* text = \"void move(void);\";\n\n/* TRANSITION DEFINITION */\nint start(void) { return 1; }\n");
+    putFile("robot.h", "#ifndef ROBOT_H\n#define ROBOT_H\n\n/* STATE DEFINITION */\nvoid moveArm(void); /* not void move(void); */\n\n/* TRANSITION DEFINITION */\nCS_EVALUATION(start);\n\n#endif\n");
+    putFile("robot.c", "#include \"robot.h\"\n\n/* STATE DEFINITION */\nconst char* text = \"void move(void);\";\n\n/* TRANSITION DEFINITION */\nCS_EVALUATION(start) { return 1; }\n");
     TEST_ASSERT_EQUAL_INT(0, runTool("-f machine.json"));
     assertFile("robot.h",
-               "#ifndef ROBOT_H\n#define ROBOT_H\n\n/* STATE DEFINITION */\nvoid moveArm(void); /* not void move(void); */\n\nvoid move(void);\n\n"
-               "/* TRANSITION DEFINITION */\nint start(void);\n\nint stop(void);\n\n#endif\n");
+               "#ifndef ROBOT_H\n#define ROBOT_H\n\n#include <corstate/corstate.h>\n\n/* STATE DEFINITION */\nvoid moveArm(void); /* not void move(void); */\n\nCS_ACTION(move);\n\n"
+               "/* TRANSITION DEFINITION */\nCS_EVALUATION(start);\n\nCS_EVALUATION(stop);\n\n#endif\n");
     assertFile("robot.c",
-               "#include \"robot.h\"\n\n/* STATE DEFINITION */\nconst char* text = \"void move(void);\";\n\nvoid move(void) {}\n\n"
-               "/* TRANSITION DEFINITION */\nint start(void) { return 1; }\n\nint stop(void) { return 0; }\n");
+               "#include \"robot.h\"\n\n/* STATE DEFINITION */\nconst char* text = \"void move(void);\";\n\nCS_ACTION(move) {}\n\n"
+               "/* TRANSITION DEFINITION */\nCS_EVALUATION(start) { return 1; }\n\nCS_EVALUATION(stop) { return 0; }\n");
 }
 
 /**
@@ -125,7 +126,7 @@ static void testLongLine(void) {
     char header[4096];
 
     putMachine("robot.h", "robot.c", "move", "start", "stop");
-    snprintf(header, sizeof(header), "#ifndef ROBOT_H\n#define ROBOT_H\nint a%0241d; void move(void); int start(void); /* %0600d */ int stop(void);\n#endif\n", 1, 2);
+    snprintf(header, sizeof(header), "#ifndef ROBOT_H\n#define ROBOT_H\nint a%0241d; CS_ACTION(move); CS_EVALUATION(start); /* %0600d */ CS_EVALUATION(stop);\n#endif\n", 1, 2);
     putFile("robot.h", header);
     TEST_ASSERT_EQUAL_INT(0, runTool("-f machine.json"));
     assertFile("robot.h", header);
@@ -146,12 +147,12 @@ static void testFinalTransitions(void) {
     snprintf(text, sizeof(text), "%s}, \"Variable\": {}}}}", start);
     putFile("machine.json", text);
     TEST_ASSERT_EQUAL_INT(0, runTool("-f machine.json"));
-    assertContains("robot.c", "int start(void)");
+    assertContains("robot.c", "CS_EVALUATION(start) {");
 
     snprintf(text, sizeof(text), "%s%s}, \"Variable\": {}}}}", start, finals);
     putFile("machine.json", text);
     TEST_ASSERT_EQUAL_INT(0, runTool("-f machine.json"));
-    assertContains("robot.c", "int stop(void) { return 0; }\n");
+    assertContains("robot.c", "CS_EVALUATION(stop) { return 0; }\n");
 }
 
 /**
@@ -160,8 +161,11 @@ static void testFinalTransitions(void) {
 static void testNewC(void) {
     putMachine("robot.h", "robot.c", "move", "start", "stop");
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
-    assertFile("robot.h", "#ifndef ROBOT_H\n#define ROBOT_H\n\n/* STATE DEFINITION */\nvoid move(void);\n\n/* TRANSITION DEFINITION */\nint start(void);\n\nint stop(void);\n\n#endif\n");
-    assertFile("robot.c", "#include \"robot.h\"\n\n/* STATE DEFINITION */\nvoid move(void) {}\n\n/* TRANSITION DEFINITION */\nint start(void) { return 0; }\n\nint stop(void) { return 0; }\n");
+    assertFile("robot.h",
+               "#ifndef ROBOT_H\n#define ROBOT_H\n\n#include <corstate/corstate.h>\n\n/* STATE DEFINITION */\nCS_ACTION(move);\n\n/* TRANSITION DEFINITION "
+               "*/\nCS_EVALUATION(start);\n\nCS_EVALUATION(stop);\n\n#endif\n");
+    assertFile("robot.c",
+               "#include \"robot.h\"\n\n/* STATE DEFINITION */\nCS_ACTION(move) {}\n\n/* TRANSITION DEFINITION */\nCS_EVALUATION(start) { return 0; }\n\nCS_EVALUATION(stop) { return 0; }\n");
     assertFile("output", "created robot.h: move, start, stop\ncreated robot.c: move, start, stop\n");
     assertFile("errors", "");
 }
@@ -177,8 +181,9 @@ static void testNewCpp(void) {
         putMachine(headers[i], sources[i], "move", "start", "stop");
         TEST_ASSERT_EQUAL_INT(0, runCommand("rm -f r.*"));
         TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
-        assertContains(headers[i], "\n\n/* STATE DEFINITION */\nvoid move() asm(\"move\");\n\n/* TRANSITION DEFINITION */\nint start() asm(\"start\");\n\nint stop() asm(\"stop\");\n\n#endif\n");
-        assertContains(sources[i], "\n\n/* STATE DEFINITION */\nvoid move() {}\n\n/* TRANSITION DEFINITION */\nint start() { return 0; }\n\nint stop() { return 0; }\n");
+        assertContains(headers[i],
+                       "\n\n#include <corstate/corstate.h>\n\n/* STATE DEFINITION */\nCS_ACTION(move);\n\n/* TRANSITION DEFINITION */\nCS_EVALUATION(start);\n\nCS_EVALUATION(stop);\n\n#endif\n");
+        assertContains(sources[i], "\n\n/* STATE DEFINITION */\nCS_ACTION(move) {}\n\n/* TRANSITION DEFINITION */\nCS_EVALUATION(start) { return 0; }\n\nCS_EVALUATION(stop) { return 0; }\n");
     }
 }
 
@@ -189,7 +194,7 @@ static void testOwnerHeader(void) {
     putMachine("StateMachine.hpp", "StateMachine.cpp", "initCamera", "in", "validConfig");
     putFile("StateMachine.hpp", OWNER_START OWNER_MIDDLE OWNER_END);
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
-    assertFile("StateMachine.hpp", OWNER_START "\nvoid initCamera() asm(\"initCamera\");\n" OWNER_MIDDLE "\nint validConfig() asm(\"validConfig\");\n" OWNER_END);
+    assertFile("StateMachine.hpp", OWNER_START "\nCS_ACTION(initCamera);\n" OWNER_MIDDLE "\nCS_EVALUATION(validConfig);\n" OWNER_END);
     assertContains("output", "completed StateMachine.hpp: initCamera, validConfig\ncreated StateMachine.cpp: initCamera, in, validConfig\n");
 }
 
@@ -212,15 +217,17 @@ static void testIdempotence(void) {
  */
 static void testNoSections(void) {
     putMachine("robot.h", "robot.c", "move", "start", "stop");
-    putFile("robot.h", "#ifndef ROBOT_H\n#define ROBOT_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\nint start(void);\n#ifdef __cplusplus\n}\n#endif\n#endif // ROBOT_H\n");
-    putFile("robot.c", "#include <stdio.h>\n#include \"robot.h\"\nint start(void)\n{\n    return 1;\n}");
+    putFile(
+        "robot.h",
+        "#ifndef ROBOT_H\n#define ROBOT_H\n#include \"corstate/corstate.h\"\n#ifdef __cplusplus\nextern \"C\" {\n#endif\nCS_EVALUATION(start);\n#ifdef __cplusplus\n}\n#endif\n#endif // ROBOT_H\n");
+    putFile("robot.c", "#include <stdio.h>\n#include \"robot.h\"\nCS_EVALUATION(start)\n{\n    return 1;\n}");
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
     assertFile("robot.h",
-               "#ifndef ROBOT_H\n#define ROBOT_H\n#ifdef __cplusplus\nextern \"C\" {\n#endif\nint start(void);\n#ifdef __cplusplus\n}\n#endif\n\n"
-               "/* STATE DEFINITION */\nvoid move(void);\n\n/* TRANSITION DEFINITION */\nint stop(void);\n\n#endif // ROBOT_H\n");
+               "#ifndef ROBOT_H\n#define ROBOT_H\n#include \"corstate/corstate.h\"\n#ifdef __cplusplus\nextern \"C\" {\n#endif\nCS_EVALUATION(start);\n#ifdef __cplusplus\n}\n#endif\n\n"
+               "/* STATE DEFINITION */\nCS_ACTION(move);\n\n/* TRANSITION DEFINITION */\nCS_EVALUATION(stop);\n\n#endif // ROBOT_H\n");
     assertFile("robot.c",
-               "#include <stdio.h>\n#include \"robot.h\"\nint start(void)\n{\n    return 1;\n}\n\n"
-               "/* STATE DEFINITION */\nvoid move(void) {}\n\n/* TRANSITION DEFINITION */\nint stop(void) { return 0; }\n");
+               "#include <stdio.h>\n#include \"robot.h\"\nCS_EVALUATION(start)\n{\n    return 1;\n}\n\n"
+               "/* STATE DEFINITION */\nCS_ACTION(move) {}\n\n/* TRANSITION DEFINITION */\nCS_EVALUATION(stop) { return 0; }\n");
 }
 
 /**
@@ -228,9 +235,9 @@ static void testNoSections(void) {
  */
 static void testMissingInclude(void) {
     putMachine("robot.hpp", "robot.cpp", "move", "start", "stop");
-    putFile("robot.cpp", "// my robot\n#include <vector>\n\n#ifdef DEBUG\n#include <iostream>\n#endif\n\nint start() { return 1; }\n");
+    putFile("robot.cpp", "// my robot\n#include <vector>\n\n#ifdef DEBUG\n#include <iostream>\n#endif\n\nCS_EVALUATION(start) { return 1; }\n");
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
-    assertContains("robot.cpp", "// my robot\n#include <vector>\n\n#ifdef DEBUG\n#include <iostream>\n#endif\n\n#include \"robot.hpp\"\n\nint start() { return 1; }\n");
+    assertContains("robot.cpp", "// my robot\n#include <vector>\n\n#ifdef DEBUG\n#include <iostream>\n#endif\n\n#include \"robot.hpp\"\n\nCS_EVALUATION(start) { return 1; }\n");
 }
 
 /**
@@ -256,16 +263,40 @@ static void testCurrentFolder(void) {
 }
 
 /**
- * A function that the source defines as extern "C" is declared in the same way, or the compiler would refuse it.
+ * A function that the source already defines gets a declaration when the header has none, except in extern "C": the compiler
+ * would refuse a declaration that is not.
  */
-static void testExternC(void) {
+static void testDefinedInSource(void) {
     putMachine("robot.hpp", "robot.cpp", "move", "start", "stop");
-    putFile("robot.cpp", "#include \"robot.hpp\"\n\nextern \"C\" void move() {}\n\nextern \"C\" {\nint start() { return 1; }\n}\n");
+    putFile("robot.cpp", "#include \"robot.hpp\"\n\nextern \"C\" CS_ACTION(move) {}\n\nCS_EVALUATION(start) { return 1; }\n");
+    TEST_ASSERT_EQUAL_INT(1, runTool("--check machine.json"));
+    assertFile("output", "stop\tmissing\n");
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
-    assertContains("robot.hpp", "\nextern \"C\" void move();\n");
-    assertContains("robot.hpp", "\nextern \"C\" int start();\n");
-    assertContains("robot.hpp", "\nint stop() asm(\"stop\");\n");
-    assertContains("output", "completed robot.cpp: stop\n");
+    assertContains("output", "created robot.hpp: start, stop\ncompleted robot.cpp: stop\n");
+    TEST_ASSERT_NULL(strstr(getFile("robot.hpp"), "move"));
+}
+
+/**
+ * Only the file that uses the macros first includes the library: the header, or a source whose header is complete by hand.
+ */
+static void testLibraryInclude(void) {
+    const char* header = "void move(void) asm(\"csAction_move\");\nint start(void) asm(\"csEvaluation_start\");\nint stop(void) asm(\"csEvaluation_stop\");\n";
+
+    putMachine("robot.h", "robot.c", "move", "start", "stop");
+    TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
+    assertContains("robot.h", "#include <corstate/corstate.h>\n");
+    TEST_ASSERT_NULL(strstr(getFile("robot.c"), "corstate.h"));
+
+    putFile("robot.h", header);
+    putFile("robot.c", "");
+    TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
+    assertFile("robot.h", header);
+    assertContains("robot.c", "#include \"robot.h\"\n#include <corstate/corstate.h>\n\n/* STATE DEFINITION */\nCS_ACTION(move) {}\n");
+
+    putFile("robot.c", "");
+    putFile("robot.h", "#include \"all.h\"\nCS_ACTION(move);\nCS_EVALUATION(start);\nCS_EVALUATION(stop);\n");
+    TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
+    assertContains("robot.c", "#include \"robot.h\"\n#include <corstate/corstate.h>\n");
 }
 
 /**
@@ -288,57 +319,77 @@ static void assertCheck(bool isCpp, const char* header, const char* source, cons
     assertFile("output", output);
 
     TEST_ASSERT_EQUAL_INT(code, runTool("machine.json"));
-    assertFile("output", "nothing to create\n");
-    assertFile(headerName, header);
-    assertFile(sourceName, source);
     TEST_ASSERT_EQUAL_INT(code, strstr(getFile("errors"), "will not load") != NULL);
+
+    if (strstr(output, "missing") == NULL) {
+        assertFile("output", "nothing to create\n");
+        assertFile(headerName, header);
+        assertFile(sourceName, source);
+    }
 }
 
 /**
  * Each reason in C++, on functions that the tool leaves to the user.
  */
 static void testReasonsCpp(void) {
-    assertCheck(true, "void move();\nint start() asm(\"start\");\nint stop() asm(\"stop\");\n", "#include \"robot.hpp\"\nvoid move() {}\nstatic int start() { return 1; }\nint stop();\n",
-                "move\tneeds extern \"C\" or an asm label\nstart\tstatic\nstop\tdeclared but not defined\n");
-    assertCheck(true, "inline void move() {}\nconstexpr int start() { return 1; }\nstatic inline int stop() { return 1; }\n", "#include \"robot.hpp\"\n",
-                "move\tinline\nstart\tinline\nstop\tstatic\n");
+    assertCheck(true, "void csAction_move();\nCS_EVALUATION(start);\nCS_EVALUATION(stop);\n", "#include \"robot.hpp\"\nvoid csAction_move() {}\nstatic CS_EVALUATION(start) { return 1; }\n",
+                "move\tneeds extern \"C\" or an asm label\nstart\tstatic\nstop\tmissing\n");
+    assertCheck(true, "inline CS_ACTION(move) {}\nCS_EVALUATION(start);\nstatic inline CS_EVALUATION(stop) { return 1; }\n", "#include \"robot.hpp\"\nCS_EVALUATION(start);\n",
+                "move\tinline\nstart\tdeclared but not defined\nstop\tstatic\n");
+    assertCheck(true, "CS_EVALUATION(move);\nCS_EVALUATION(start);\nCS_ACTION(stop);\n", "#include \"robot.hpp\"\nCS_EVALUATION(move) { return 1; }\nCS_EVALUATION(start) { return 1; }\n",
+                "move\twrong macro\nstop\twrong macro\n");
 }
 
 /**
- * Each reason in C, where a name is always plain, and where a declaration without inline makes the function exist.
+ * Each reason in C, where the macros make a function exist even when it is inline.
  */
 static void testReasonsC(void) {
-    assertCheck(false, "void move(void);\nint stop(void);\n", "#include \"robot.h\"\nvoid move(void);\nstatic int start(void) { return 1; }\ninline int stop(void) { return 1; }\n",
+    assertCheck(false, "CS_ACTION(move);\nCS_EVALUATION(stop);\n", "#include \"robot.h\"\nCS_ACTION(move);\nstatic CS_EVALUATION(start) { return 1; }\ninline CS_EVALUATION(stop) { return 1; }\n",
                 "move\tdeclared but not defined\nstart\tstatic\n");
-    assertCheck(false, "inline void move(void) {}\nint start(void);\nint stop(void);\n", "#include \"robot.h\"\nint start(void) { return 1; }\nint stop(void) { return 1; }\n", "move\tinline\n");
+    assertCheck(false, "inline void csAction_move(void) {}\nCS_EVALUATION(start);\nCS_EVALUATION(stop);\n",
+                "#include \"robot.h\"\nCS_EVALUATION(start) { return 1; }\nCS_EVALUATION(stop) { return 1; }\n", "move\tinline\n");
 }
 
 /**
- * The style of the owner, labels in the header and plain definitions in the source, and the other right ones are accepted.
+ * A function under its plain name only, in any of the forms used before the macros, is told and never created twice.
+ */
+static void testOldForms(void) {
+    const char* all = "move\told form\nstart\told form\nstop\told form\n";
+
+    assertCheck(true, "void move() asm(\"move\");\nextern \"C\" int start();\nextern \"C\" {\nint stop();\n}\n",
+                "#include \"robot.hpp\"\nvoid move() {}\nint start() { return 1; }\nint stop() { return 1; }\n", all);
+    assertContains("errors", "move is left to you, and the machine will not load: old form, see --convert\n");
+    assertCheck(false, "void move(void);\n", "int start(void) { return 1; }\nstatic int stop(void) { return 1; }\n", all);
+    assertCheck(true, "void moveRobot() asm(\"move\");\nEXPORT int start();\n#ifdef ROBOT\nint stop();\n#endif\n", "", all);
+}
+
+/**
+ * What has the right symbol is accepted, with the macros or by hand, in the header or in the source.
  */
 static void testNoFalseAlarm(void) {
-    const char* source = "#include \"robot.hpp\"\nvoid move() {}\nint start() { return 1; }\nint stop() { return 1; }\n";
+    const char* source = "#include \"robot.hpp\"\nCS_ACTION(move) {}\nCS_EVALUATION(start) { return 1; }\nCS_EVALUATION(stop) { return 1; }\n";
+    const char* plain = "#include \"robot.hpp\"\nvoid move() {}\nint start() { return 1; }\nint stop() { return 1; }\n";
 
-    assertCheck(true, "void move() asm(\"move\");\nint start() asm(\"start\");\nint stop() asm(\"stop\");\n", source, "");
-    assertCheck(true, "extern \"C\" void move();\nextern \"C\" {\nint start();\nint stop();\n}\n", source, "");
-    assertCheck(true, "#include \"names.h\"\nEXPORT void move();\nBEGIN_C\nint start();\nint stop();\nEND_C\n", source, "");
-    assertCheck(true, "#ifdef ROBOT\nvoid move();\nint start();\nint stop();\n#endif\n", source, "");
-    assertCheck(true, "void moveRobot() asm(\"move\");\nint start() asm(\"start\");\nint stop() asm(\"stop\");\n",
-                "#include \"robot.hpp\"\nvoid moveRobot() {}\nint start() { return 1; }\nint stop() { return 1; }\n", "");
-    assertCheck(true, "namespace robot {\nvoid move() asm(\"move\");\n}\nint start() asm(\"start\");\nint stop() asm(\"stop\");\n",
-                "#include \"robot.hpp\"\nnamespace robot {\nvoid move() {}\n}\nint start() { return 1; }\nint stop() { return 1; }\n", "");
-    assertCheck(false, "void move(void);\nint start(void);\nint stop(void);\n", "#include \"robot.h\"\nvoid move(void) {}\nint start(void) { return 1; }\nint stop(void) { return 1; }\n", "");
+    assertCheck(true, "CS_ACTION(move);\nCS_EVALUATION(start);\nCS_EVALUATION(stop);\n", source, "");
+    assertCheck(true, "extern \"C\" CS_ACTION(move);\nextern \"C\" {\nCS_EVALUATION(start);\nCS_EVALUATION(stop);\n}\n", source, "");
+    assertCheck(true, "CS_ACTION(move);\nCS_EVALUATION(start);\nCS_EVALUATION(stop);\n", plain, "");
+    assertCheck(true, "void move() asm(\"csAction_move\");\nint start() asm(\"csEvaluation_start\");\nint stop() __asm__(\"csEvaluation_stop\");\n", plain, "");
+    assertCheck(true, "namespace robot {\nCS_ACTION(move);\n}\nextern \"C\" int csEvaluation_start();\nint myStop() asm(\"csEvaluation_stop\");\n",
+                "#include \"robot.hpp\"\nnamespace robot {\nCS_ACTION(move) {}\n}\nint csEvaluation_start() { return 1; }\nint myStop() { return 1; }\n", "");
+    assertCheck(true, "EXPORT void csAction_move();\nBEGIN_C\nint csEvaluation_start();\nint csEvaluation_stop();\nEND_C\n",
+                "#include \"robot.hpp\"\nvoid csAction_move() {}\nint csEvaluation_start() { return 1; }\nint csEvaluation_stop() { return 1; }\n", "");
+    assertCheck(false, "void csAction_move(void);\nint csEvaluation_start(void);\nCS_EVALUATION(stop);\n",
+                "#include \"robot.h\"\nvoid csAction_move(void) {}\nint csEvaluation_start(void) { return 1; }\nCS_EVALUATION(stop) { return 1; }\n", "");
 }
 
 /**
- * A C++ source without any #include cannot have the labels of the header. With another one, it may, so only a warning is given.
+ * A plain definition has the symbol of the header only if the source includes it. A macro in the source needs nothing.
  */
 static void testHeaderNotIncluded(void) {
-    const char* header = "void move() asm(\"move\");\nint start() asm(\"start\");\nint stop() asm(\"stop\");\n";
+    const char* header = "CS_ACTION(move);\nCS_EVALUATION(start);\nint myStop() asm(\"csEvaluation_stop\");\n";
 
-    assertCheck(true, header, "extern \"C\" void move() {}\nint start() { return 1; }\nextern \"C\" int stop() { return 1; }\n", "start\tneeds extern \"C\" or an asm label\n");
-    assertCheck(true, header, "#include \"all.hpp\"\nvoid move() {}\nint start() { return 1; }\nint stop() { return 1; }\n", "");
-    assertContains("errors", "warning: robot.cpp does not include robot.hpp");
+    assertCheck(true, header, "CS_ACTION(move) {}\nint start() { return 1; }\nint myStop() { return 1; }\n", "start\told form\nstop\tneeds extern \"C\" or an asm label\n");
+    assertCheck(true, header, "#include \"all.hpp\"\nvoid move() {}\nint start() { return 1; }\nint myStop() { return 1; }\n", "");
 }
 
 /**
@@ -346,16 +397,15 @@ static void testHeaderNotIncluded(void) {
  */
 static void testRemaining(void) {
     putMachine("robot.hpp", "robot.cpp", "move", "start", "stop");
-    putFile("robot.hpp", "void move();\nint start();\n");
+    putFile("robot.hpp", "void move();\nCS_EVALUATION(start);\n");
     putFile("robot.cpp", "#include \"robot.hpp\"\nvoid move() {}\n");
     TEST_ASSERT_EQUAL_INT(1, runTool("--check machine.json"));
-    assertFile("output", "move\tneeds extern \"C\" or an asm label\nstart\tmissing\nstop\tmissing\n");
+    assertFile("output", "move\told form\nstart\tmissing\nstop\tmissing\n");
 
     TEST_ASSERT_EQUAL_INT(1, runTool("machine.json"));
-    assertContains("robot.cpp", "int stop() { return 0; }\n");
-    assertContains("errors", "move is left to you, and the machine will not load: needs extern \"C\" or an asm label\n");
-    assertContains("errors", "start is left to you");
-    TEST_ASSERT_NULL(strstr(getFile("errors"), "stop"));
+    assertContains("robot.cpp", "CS_EVALUATION(start) { return 0; }\n\nCS_EVALUATION(stop) { return 0; }\n");
+    assertContains("errors", "move is left to you, and the machine will not load: old form, see --convert\n");
+    TEST_ASSERT_NULL(strstr(getFile("errors"), "start"));
 }
 
 /**
@@ -363,7 +413,7 @@ static void testRemaining(void) {
  */
 static void testDefinedInHeader(void) {
     putMachine("robot.h", "robot.c", "move", "start", "stop");
-    putFile("robot.h", "#ifndef ROBOT_H\n#define ROBOT_H\nstatic inline void move(void) {}\n#endif\n");
+    putFile("robot.h", "#ifndef ROBOT_H\n#define ROBOT_H\nstatic inline CS_ACTION(move) {}\n#endif\n");
     TEST_ASSERT_EQUAL_INT(1, runTool("machine.json"));
     TEST_ASSERT_NULL(strstr(getFile("robot.c"), "move"));
 }
@@ -373,9 +423,11 @@ static void testDefinedInHeader(void) {
  */
 static void testWindowsNewlines(void) {
     putMachine("robot.h", "robot.c", "move", "start", "stop");
-    putFile("robot.h", "#pragma once\r\n\r\n/* STATE DEFINITION */\r\n\r\n/* TRANSITION DEFINITION */\r\nint start(void);\r\nint stop(void);\r\n");
+    putFile("robot.h", "#pragma once\r\n\r\n/* STATE DEFINITION */\r\n\r\n/* TRANSITION DEFINITION */\r\nCS_EVALUATION(start);\r\nCS_EVALUATION(stop);\r\n");
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
-    assertFile("robot.h", "#pragma once\r\n\r\n/* STATE DEFINITION */\r\nvoid move(void);\r\n\r\n/* TRANSITION DEFINITION */\r\nint start(void);\r\nint stop(void);\r\n");
+    assertFile(
+        "robot.h",
+        "#pragma once\r\n\r\n#include <corstate/corstate.h>\r\n\r\n/* STATE DEFINITION */\r\nCS_ACTION(move);\r\n\r\n/* TRANSITION DEFINITION */\r\nCS_EVALUATION(start);\r\nCS_EVALUATION(stop);\r\n");
 }
 
 /**
@@ -383,9 +435,9 @@ static void testWindowsNewlines(void) {
  */
 static void testNoFinalNewline(void) {
     putMachine("robot.h", "robot.c", "move", "start", "stop");
-    putFile("robot.h", "void move(void);\nint start(void); // the end");
+    putFile("robot.h", "CS_ACTION(move);\nCS_EVALUATION(start); // the end");
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
-    assertFile("robot.h", "void move(void);\nint start(void); // the end\n\n/* TRANSITION DEFINITION */\nint stop(void);\n");
+    assertFile("robot.h", "#include <corstate/corstate.h>\n\nCS_ACTION(move);\nCS_EVALUATION(start); // the end\n\n/* TRANSITION DEFINITION */\nCS_EVALUATION(stop);\n");
 }
 
 /**
@@ -428,7 +480,7 @@ static void testPermissionsAndLink(void) {
     TEST_ASSERT_EQUAL_INT(0, runCommand("chmod 640 real.c && ln -s real.c robot.c"));
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
     assertContains("real.c", "/* mine */\n");
-    assertContains("real.c", "int stop(void)");
+    assertContains("real.c", "CS_EVALUATION(stop)");
     TEST_ASSERT_EQUAL_INT(0, runCommand("test -L robot.c && ls -l real.c | grep '^-rw-r-----'"));
 }
 
@@ -442,8 +494,8 @@ static void testCheck(void) {
     TEST_ASSERT_NULL(getFile("robot.h"));
     TEST_ASSERT_NULL(getFile("robot.c"));
 
-    putFile("robot.h", "void move(void);\nint start(void);\nint stop(void);\n");
-    putFile("robot.c", "#include \"robot.h\"\nvoid move(void) {}\nint stop(void) { return 1; }\n");
+    putFile("robot.h", "CS_ACTION(move);\nCS_EVALUATION(start);\nCS_EVALUATION(stop);\n");
+    putFile("robot.c", "#include \"robot.h\"\nCS_ACTION(move) {}\nCS_EVALUATION(stop) { return 1; }\n");
     TEST_ASSERT_EQUAL_INT(1, runTool("--check machine.json"));
     assertFile("output", "start\tmissing\n");
 
@@ -475,14 +527,10 @@ static void testRefusedMachines(void) {
  * Names and paths that the library does not check, but that the tool cannot use, are refused.
  */
 static void testRefusedNames(void) {
-    putMachine("robot.h", "robot.c", "move", "move", "stop");
+    putMachine("robot.h", "robot.c", "int", "main", "while");
     TEST_ASSERT_EQUAL_INT(3, runTool("machine.json"));
-    assertContains("errors", "move is used both as an action and as an evaluation");
-
-    putMachine("robot.h", "robot.c", "2move", "go on", "while");
-    TEST_ASSERT_EQUAL_INT(3, runTool("machine.json"));
-    assertContains("errors", "\"2move\"");
-    assertContains("errors", "\"go on\"");
+    assertContains("errors", "\"int\"");
+    assertContains("errors", "\"main\"");
     assertContains("errors", "\"while\"");
 
     putMachine("robot.hpp", "robot.cpp", "delete", "start", "stop");
@@ -490,8 +538,118 @@ static void testRefusedNames(void) {
     putMachine("robot.h", "robot.c", "delete", "start", "stop");
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
 
-    putMachine("robot.c", "robot.c", "move", "start", "stop");
+    putMachine("robot.h", "robot.c", "move", "move", "stop");
     TEST_ASSERT_EQUAL_INT(3, runTool("machine.json"));
+    assertContains("errors", "move is used both as an action and as an evaluation");
+}
+
+/**
+ * Check that a machine is refused because of its paths, whatever the mode, and that nothing is written.
+ * @param header The path to the header.
+ * @param source The path to the source.
+ * @param options The options.
+ * @param mention What the message must contain.
+ */
+static void assertRefusedPaths(const char* header, const char* source, const char* options, const char* mention) {
+    char arguments[256];
+
+    putMachine(header, source, "move", "start", "stop");
+    TEST_ASSERT_EQUAL_INT(0, runCommand("find .. | sort > ../before"));
+    snprintf(arguments, sizeof(arguments), "%s machine.json", options);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(3, runTool(arguments), header);
+    assertContains("errors", mention);
+    snprintf(arguments, sizeof(arguments), "--check %s machine.json", options);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(3, runTool(arguments), header);
+    TEST_ASSERT_EQUAL_INT(0, runCommand("find .. | sort | cmp - ../before && rm ../before"));
+}
+
+/**
+ * Only a header and a source of C or C++ are ever completed: a machine that somebody sent cannot name .bashrc.
+ */
+static void testRefusedExtensions(void) {
+    const char* const headers[] = {"robot.hpp", "robot.hpp", "robot", "robot.txt", "robot.c", ".h/robot", "robot.hpp", "robot.hpp.sh"};
+    const char* const sources[] = {".bashrc", "Makefile", "robot.cpp", "robot.cpp", "robot.c", "robot.cpp", "robot.hpp", "robot.cpp"};
+
+    for (size_t i = 0; i < sizeof(headers) / sizeof(headers[0]); i++) {
+        assertRefusedPaths(headers[i], sources[i], "", "must be a header");
+        assertRefusedPaths(headers[i], sources[i], "--allow-outside", "must be a header");
+    }
+}
+
+/**
+ * A path that leads out of the current folder, by itself or through a link, is refused unless the user allows it.
+ */
+static void testOutside(void) {
+    TEST_ASSERT_EQUAL_INT(0, runCommand("mkdir -p work home && ln -s ../home work/linked && ln -s ../home/robot.c work/robot.c && touch home/robot.c"));
+
+    assertRefusedPaths("../robot.h", "robot2.c", "", "../robot.h is outside of the current folder. If you trust this machine, allow it with --allow-outside");
+    assertRefusedPaths("robot.h", "/tmp/corstate_robot.c", "", "/tmp/corstate_robot.c is outside");
+    assertRefusedPaths("a/../../robot.h", "robot2.c", "", "outside");
+    assertRefusedPaths("none/../robot.h", "robot2.c", "", "outside");
+
+    TEST_ASSERT_EQUAL_INT(0, runCommand("cp machine.json work"));
+    putMachine("robot.h", "robot.c", "move", "start", "stop");
+    TEST_ASSERT_EQUAL_INT(0, runCommand("cp machine.json work/link.json"));
+    putMachine("robot.h", "linked/other.c", "move", "start", "stop");
+    TEST_ASSERT_EQUAL_INT(0, runCommand("cp machine.json work/folder.json"));
+    TEST_ASSERT_EQUAL_INT(3, runCommand("cd work && \"" CS_TOOL_PATH "\" link.json"));
+    assertContains("errors", "robot.c is outside");
+    TEST_ASSERT_EQUAL_INT(3, runCommand("cd work && \"" CS_TOOL_PATH "\" folder.json"));
+    assertContains("errors", "linked/other.c is outside");
+    assertFile("home/robot.c", "");
+
+    TEST_ASSERT_EQUAL_INT(0, runCommand("cd work && \"" CS_TOOL_PATH "\" --allow-outside folder.json"));
+    assertContains("home/other.c", "CS_ACTION(move) {}");
+    TEST_ASSERT_EQUAL_INT(0, runCommand("cd work && \"" CS_TOOL_PATH "\" --check --allow-outside folder.json"));
+}
+
+/**
+ * Parts "." and "..", and links, are accepted as long as they stay in the current folder.
+ */
+static void testInside(void) {
+    putMachine("./include/../robot.h", "source/robot.c", "move", "start", "stop");
+    TEST_ASSERT_EQUAL_INT(0, runCommand("mkdir include real && ln -s real source"));
+    TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
+    assertContains("robot.h", "CS_ACTION(move);");
+    assertContains("real/robot.c", "CS_ACTION(move) {}");
+}
+
+/**
+ * The header and the source must be two files, also through a link or a second name. A link that leads nowhere is not replaced.
+ */
+static void testSameFile(void) {
+    putFile("robot.c", "/* mine */\n");
+    TEST_ASSERT_EQUAL_INT(0, runCommand("ln -s robot.c soft.h && ln robot.c hard.h && ln -s nowhere.c lost.c"));
+    assertRefusedPaths("soft.h", "robot.c", "", "two different files");
+    assertRefusedPaths("hard.h", "./robot.c", "", "two different files");
+    assertFile("robot.c", "/* mine */\n");
+
+    putMachine("robot.h", "lost.c", "move", "start", "stop");
+    TEST_ASSERT_EQUAL_INT(4, runTool("machine.json"));
+    assertContains("errors", "lost.c is a link to a file that does not exist");
+    TEST_ASSERT_EQUAL_INT(0, runCommand("test -L lost.c && test ! -e nowhere.c && test ! -e robot.h"));
+}
+
+/**
+ * A variable with the name of a function of the machine is left to the user, as both cannot exist.
+ */
+static void testVariableNamedAsFunction(void) {
+    const char* machine =
+        "{\"SM\": {\"path\": [\"robot.h\", \"robot.c\"], \"StateMachine\": {\"Variable\": {\"move\": true, \"start\": false%s}, \"State\": {\"s\": {\"id\": 1, \"action\": \"move\"}}, "
+        "\"Transition\": {\"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"start\"}}}}}";
+    char text[1024];
+
+    snprintf(text, sizeof(text), machine, "");
+    putFile("machine.json", text);
+    TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
+    assertContains("errors", "the variable move is left to you: a function of the machine has this name");
+    assertContains("errors", "the variable start is left to you");
+    TEST_ASSERT_NULL(strstr(getFile("robot.h"), "bool"));
+
+    snprintf(text, sizeof(text), machine, ", \"move\": false");
+    putFile("machine.json", text);
+    TEST_ASSERT_EQUAL_INT(3, runTool("machine.json"));
+    assertContains("errors", "the key \"move\" twice");
 }
 
 /**
@@ -524,14 +682,14 @@ static void putVariables(const char* header, const char* source) {
 static void testVariables(void) {
     putVariables("robot.hpp", "robot.cpp");
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
-    assertContains("robot.hpp", "#include <string>\n\n/* VARIABLE DEFINITION */\nextern bool debug;\n\nextern std::string config_path;\n\n/* STATE DEFINITION */\n");
+    assertContains("robot.hpp", "#include <string>\n#include <corstate/corstate.h>\n\n/* VARIABLE DEFINITION */\nextern bool debug;\n\nextern std::string config_path;\n\n/* STATE DEFINITION */\n");
     assertContains("robot.cpp", "/* VARIABLE DEFINITION */\nbool debug = true;\n\nstd::string config_path = \"a\\\\b\\\"\\012\";\n\n/* STATE DEFINITION */\n");
     assertContains("errors", "variable speed is left to you");
     assertContains("errors", "variable list is left to you");
 
     putVariables("robot.h", "robot.c");
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
-    assertContains("robot.h", "#include <stdbool.h>\n\n/* VARIABLE DEFINITION */\nextern bool debug;\n\n/* STATE DEFINITION */\n");
+    assertContains("robot.h", "#include <stdbool.h>\n#include <corstate/corstate.h>\n\n/* VARIABLE DEFINITION */\nextern bool debug;\n\n/* STATE DEFINITION */\n");
     TEST_ASSERT_NULL(strstr(getFile("robot.h"), "config_path"));
 }
 
@@ -555,10 +713,25 @@ static void testCommandLine(void) {
     TEST_ASSERT_EQUAL_INT(0, runTool("--help"));
     assertContains("output", "Exit codes:");
     assertContains("output", "--check");
+    assertContains("output", "--convert");
+    assertContains("output", "  old form ");
+    assertContains("output", "  wrong macro ");
     assertContains("output", "  needs extern \"C\" or an asm label ");
     TEST_ASSERT_EQUAL_INT(0, runTool("--version"));
 
-    const char* const wrong[] = {"", "--check", "--other", "-f", "a.json b.json", "--other a.json", "--check a.json b.json"};
+    const char* const wrong[] = {"",
+                                 "--check",
+                                 "--other",
+                                 "-f",
+                                 "a.json b.json",
+                                 "--other a.json",
+                                 "--check a.json b.json",
+                                 "a.json --check",
+                                 "--check --allow-outside",
+                                 "--check ''",
+                                 "--dry-run a.json",
+                                 "--check --convert a.json",
+                                 "--convert"};
     for (size_t i = 0; i < sizeof(wrong) / sizeof(wrong[0]); i++) {
         TEST_ASSERT_EQUAL_INT(2, runTool(wrong[i]));
         assertContains("errors", "Usage:");
@@ -585,9 +758,11 @@ int main(void) {
     RUN_TEST(testMissingInclude);
     RUN_TEST(testFolders);
     RUN_TEST(testCurrentFolder);
-    RUN_TEST(testExternC);
+    RUN_TEST(testDefinedInSource);
+    RUN_TEST(testLibraryInclude);
     RUN_TEST(testReasonsCpp);
     RUN_TEST(testReasonsC);
+    RUN_TEST(testOldForms);
     RUN_TEST(testNoFalseAlarm);
     RUN_TEST(testHeaderNotIncluded);
     RUN_TEST(testRemaining);
@@ -600,6 +775,11 @@ int main(void) {
     RUN_TEST(testCheck);
     RUN_TEST(testRefusedMachines);
     RUN_TEST(testRefusedNames);
+    RUN_TEST(testRefusedExtensions);
+    RUN_TEST(testOutside);
+    RUN_TEST(testInside);
+    RUN_TEST(testSameFile);
+    RUN_TEST(testVariableNamedAsFunction);
     RUN_TEST(testSharedFunction);
     RUN_TEST(testVariables);
     RUN_TEST(testExistingVariables);

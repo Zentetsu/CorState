@@ -34,6 +34,7 @@
  * ----------	---	---------------------------------------------------------
  */
 
+#include <pthread.h>
 #include <string.h>
 
 #include "integrity/parents.h"
@@ -143,6 +144,40 @@ static void testGetDepth(void) {
 }
 
 /**
+ * Check a machine.
+ * @param argument Receives the error code.
+ * @return NULL.
+ */
+static void* checkInThread(void* argument) {
+    *(CsError*)argument = inferParents(sm);
+
+    return NULL;
+}
+
+/**
+ * The parents of a long chain of states are worked out on a small stack: its length does not depend on the file.
+ */
+static void testLongChain(void) {
+    pthread_attr_t attributes;
+    pthread_t thread;
+    CsError error = CS_ERR_BLOCKED;
+
+    for (int id = 1; id <= 3000; id++) {
+        addState(sm, id, CS_NO_ID, false, NULL);
+        addTransition(sm, id, id == 1 ? CS_INITIAL : id - 1, id, NULL);
+    }
+
+    pthread_attr_init(&attributes);
+    TEST_ASSERT_EQUAL_INT(0, pthread_attr_setstacksize(&attributes, 128 * 1024));
+    TEST_ASSERT_EQUAL_INT(0, pthread_create(&thread, &attributes, checkInThread, &error));
+    pthread_join(thread, NULL);
+    pthread_attr_destroy(&attributes);
+
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, error);
+    TEST_ASSERT_TRUE(findState(sm, 3000)->m_parentInferred);
+}
+
+/**
  * Run the tests of this module.
  * @return The number of failed tests.
  */
@@ -154,6 +189,7 @@ int main(void) {
     RUN_TEST(testForgetInferredParents);
     RUN_TEST(testIsInside);
     RUN_TEST(testGetDepth);
+    RUN_TEST(testLongChain);
 
     return UNITY_END();
 }

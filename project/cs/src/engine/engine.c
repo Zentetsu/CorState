@@ -80,7 +80,26 @@ static CsStatus block(StateMachine* sm) {
     return CS_STATUS_ERROR;
 }
 
+/**
+ * Run one step of a machine that is ready and has not ended ("Exact order of a step").
+ * @param sm The state machine.
+ * @return The status of the machine after the step.
+ */
+static CsStatus runStep(StateMachine* sm) {
+    const Transition* transition = selectTransition(sm);
+
+    if (isStopRequested(sm)) {
+        return finish(sm);
+    }
+
+    return transition != NULL ? takeTransition(sm, transition) : block(sm);
+}
+
 CsStatus csStep(StateMachine* sm) {
+    if (sm == NULL || refuseNestedCall(sm, NESTED_CALL_MESSAGE("csStep"))) {
+        return CS_STATUS_ERROR;
+    }
+
     if (!sm->m_ready) {
         setFixedError(sm, CS_ERR_NOT_CHECKED, "the machine is not ready: load it with csLoadJSONFile, or check it with csCheckStateMachineIntegrity");
 
@@ -91,21 +110,19 @@ CsStatus csStep(StateMachine* sm) {
         return sm->m_status;
     }
 
-    const Transition* transition = selectTransition(sm);
-
-    if (isStopRequested(sm)) {
-        sm->m_status = finish(sm);
-    } else if (transition != NULL) {
-        sm->m_status = takeTransition(sm, transition);
-    } else {
-        sm->m_status = block(sm);
-    }
+    sm->m_stepping = true;
+    sm->m_status = runStep(sm);
+    sm->m_stepping = false;
 
     return sm->m_status;
 }
 
 CsStatus csStart(StateMachine* sm) {
     CsStatus status = CS_STATUS_RUNNING;
+
+    if (sm == NULL || refuseNestedCall(sm, NESTED_CALL_MESSAGE("csStart"))) {
+        return CS_STATUS_ERROR;
+    }
 
     csRestart(sm);
 
@@ -117,11 +134,19 @@ CsStatus csStart(StateMachine* sm) {
 }
 
 void csRestart(StateMachine* sm) {
+    if (sm == NULL || refuseNestedCall(sm, NESTED_CALL_MESSAGE("csRestart"))) {
+        return;
+    }
+
     clearError(sm);
     resetRun(sm);
 }
 
-void csStop(StateMachine* sm) { atomic_store(&sm->m_stopRequested, true); }
+void csStop(StateMachine* sm) {
+    if (sm != NULL) {
+        atomic_store(&sm->m_stopRequested, true);
+    }
+}
 
 /**
  * Check whether a transition is the exception of D2: an interrupt X -> -X once X is done.

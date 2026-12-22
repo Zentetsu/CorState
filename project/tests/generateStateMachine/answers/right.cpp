@@ -36,6 +36,6 @@
 
 #include "right.hpp"
 
-void answerAction() {}
+CS_ACTION(answerAction) {}
 
-int answerEvaluation() { return 1; }
+CS_EVALUATION(answerEvaluation) { return 1; }

@@ -37,6 +37,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "conversion.h"
 #include "generator.h"
 #include "machineFile.h"
 #include "util.h"
@@ -47,8 +48,9 @@
  */
 static void printUsage(FILE* stream) {
     fputs(
-        "Usage: generateStateMachine <file.json>          create the missing functions\n"
-        "       generateStateMachine --check <file.json>  tell whether the functions will be found\n"
+        "Usage: generateStateMachine [--allow-outside] <file.json>          create the missing functions\n"
+        "       generateStateMachine --check [--allow-outside] <file.json>  tell whether the functions will be found\n"
+        "       generateStateMachine --convert [--dry-run] [--allow-outside] <file.json>  rewrite the old functions\n"
         "       generateStateMachine --help | --version\n",
         stream);
 }
@@ -62,39 +64,62 @@ static void printHelp(void) {
         "\n"
         "Creates the actions and the evaluations that a state machine names, and that the header and\n"
         "the source of its key \"path\" do not have yet. What these files contain is never changed: the\n"
-        "functions are added to them. An action does nothing, and an evaluation returns 0.\n"
+        "functions are added to them. An action does nothing, and an evaluation returns 0. They are\n"
+        "written CS_ACTION(name) and CS_EVALUATION(name), in C and in C++.\n"
         "\n"
         "The paths of the header and of the source start from the current folder. They are C++ when one\n"
-        "of them ends with .cpp, .cc, .cxx, .hpp, .hh or .hxx, and C otherwise.\n"
+        "of them ends with .cpp, .cc, .cxx, .hpp, .hh or .hxx, and C otherwise (.h, .c). Any other file is\n"
+        "refused.\n"
+        "\n"
+        "--allow-outside accepts paths that lead out of the current folder. Without it they are refused,\n"
+        "since a machine that you received would choose which of your files are changed.\n"
         "\n"
         "--check writes no file. It prints a line for each function that the library would not find when\n"
         "the machine is loaded: its name, a tab, and one of these reasons:\n"
         "  missing                             it can be created by this command\n"
-        "  declared but not defined            the source declares it, and neither file defines it\n"
+        "  old form                            it has its plain name only: --convert rewrites it\n"
+        "  wrong macro                         an action has CS_EVALUATION, or the other way round\n"
+        "  declared but not defined            neither file defines it\n"
         "  static                              only its own file can use it\n"
         "  inline                              the compiler does not have to create it\n"
-        "  needs extern \"C\" or an asm label    C++ gives it another name\n"
+        "  needs extern \"C\" or an asm label    its symbol was written by hand, and C++ changes it\n"
+        "\n"
+        "--convert rewrites with the macros the functions of the machine that are written in the old form,\n"
+        "void name() asm(\"name\"), extern \"C\" void name() or void name(void), in the header and in the\n"
+        "source. The rest of these files does not change, and nothing is written when one of the functions\n"
+        "cannot be converted. With --dry-run, the changes are printed as a diff and nothing is written.\n"
         "\n"
         "Exit codes:\n"
-        "  0  every function is there, or was created\n"
-        "  1  the machine would not load: functions listed by --check, or left to you after the creation\n"
+        "  0  every function is there, or was created or converted\n"
+        "  1  the machine would not load: functions listed by --check, or left to you\n"
         "  2  wrong command line\n"
         "  3  the machine file cannot be read, or is refused\n"
-        "  4  the header or the source cannot be read, completed or written; neither has changed");
+        "  4  the header or the source cannot be read, completed, converted or written; neither\n"
+        "     has changed, unless a message says so");
 }
 
+/* What the command line asks for. */
+typedef struct Options {
+    bool m_isChecking;
+    bool m_isConverting;
+    bool m_isDryRun;
+    bool m_isOutsideAllowed;
+} Options;
+
 /**
- * Load a machine, then create or check its functions.
+ * Load a machine, then create, check or convert its functions.
  * @param path The path to the JSON file.
- * @param isChecking Whether to check them only.
+ * @param options The options.
  * @return The exit code.
  */
-static ExitCode run(const char* path, bool isChecking) {
+static ExitCode run(const char* path, const Options* options) {
     MachineFile machine;
-    ExitCode code = loadMachineFile(&machine, path);
+    ExitCode code = loadMachineFile(&machine, path, options->m_isOutsideAllowed);
 
-    if (code == EXIT_DONE) {
-        code = isChecking ? checkMachine(&machine) : createFunctions(&machine);
+    if (code == EXIT_DONE && options->m_isConverting) {
+        code = convertFunctions(&machine, options->m_isDryRun);
+    } else if (code == EXIT_DONE) {
+        code = options->m_isChecking ? checkMachine(&machine) : createFunctions(&machine);
     }
 
     freeMachineFile(&machine);
@@ -103,7 +128,7 @@ static ExitCode run(const char* path, bool isChecking) {
 }
 
 /**
- * Create the missing functions of a state machine (B20).
+ * Create, check or convert the functions of a state machine (B20). The options come before the file.
  * @param argc The number of arguments.
  * @param argv The arguments; -f before the file is accepted, as in version 1.
  * @return The exit code.
@@ -121,15 +146,29 @@ int main(int argc, char* argv[]) {
         return EXIT_DONE;
     }
 
-    if (argc == 2 && *option != '-' && *option != '\0') {
-        return run(option, false);
+    Options options = {false, false, false, false};
+    int index = 1;
+
+    for (; index < argc - 1; index++) {
+        if (strcmp(argv[index], "--check") == 0) {
+            options.m_isChecking = true;
+        } else if (strcmp(argv[index], "--allow-outside") == 0) {
+            options.m_isOutsideAllowed = true;
+        } else if (strcmp(argv[index], "--convert") == 0) {
+            options.m_isConverting = true;
+        } else if (strcmp(argv[index], "--dry-run") == 0) {
+            options.m_isDryRun = true;
+        } else if (strcmp(argv[index], "-f") != 0) {
+            break;
+        }
     }
 
-    if (argc == 3 && (strcmp(option, "--check") == 0 || strcmp(option, "-f") == 0)) {
-        return run(argv[2], strcmp(option, "--check") == 0);
+    bool isRight = !(options.m_isChecking && options.m_isConverting) && (options.m_isConverting || !options.m_isDryRun);
+
+    if (!isRight || index != argc - 1 || *argv[index] == '-' || *argv[index] == '\0') {
+        printUsage(stderr);
+        return EXIT_USAGE;
     }
 
-    printUsage(stderr);
-
-    return EXIT_USAGE;
+    return run(argv[index], &options);
 }

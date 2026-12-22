@@ -44,12 +44,12 @@ clang-tidy; writes nothing in the repository. Third-party code (a folder named `
 
 It cannot detect:
 - a comment that is wrong but well formed, or a Last Modified date that was not updated;
-- functions written by a macro, or a comment inside the definition of a macro;
+- functions written by a macro other than CS_ACTION and CS_EVALUATION, or a comment inside the definition of a macro;
 - functions that return a pointer to a function without a typedef, or definitions in the old K&R style;
 - functions inside a class, a namespace or a template, and lambdas: C++ files are read as C with extern "C" and asm labels;
 - names in code that only another platform or another #if branch compiles;
-- some names in the files that include a header missing from the repository (unity.h, and the CorState.h of the old
-  C version): an empty header takes its place, and what clang cannot understand without it is not checked;
+- some names in the files that include unity.h, which the repository does not hold: an empty header takes its place, and
+  what clang cannot understand without it is not checked;
 - CMake and shell files beyond their header.
 """
 
@@ -67,7 +67,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 C_FILES = (".c", ".h", ".cpp", ".hpp")
 HEADERS = (".h", ".hpp")
 HASH_FILES = (".cmake", ".cmake.in", ".sh", "CMakeLists.txt")
-MISSING_HEADERS = ("unity.h", "CorState.h")
+MISSING_HEADERS = ("unity.h",)
 CLANG_FLAGS = [
     "-D_POSIX_C_SOURCE=200809L",
     '-DCS_TEST_DATA_DIR=""',
@@ -118,6 +118,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 HISTORY:
 Date      	By	Comments
 ----------	---	---------------------------------------------------------"""
+
+# The macros of corstate.h that declare or define a function, with what the function returns.
+FUNCTION_MACROS = {"CS_ACTION": "void", "CS_EVALUATION": "int"}
+
+# A function written by hand under the symbol that csLoadJSONFile looks for: the prefix is not camelBack.
+SYMBOL_NAMING = re.compile(r"invalid case style for function 'cs(Action|Evaluation)_[a-z][A-Za-z0-9]*'")
 
 C_TOKEN = re.compile(
     r"""(?P<comment>/\*.*?\*/|//[^\n]*)
@@ -290,6 +296,25 @@ def read_c(text):
     return tokens, comments
 
 
+def expand_macros(tokens):
+    """Write the functions of CS_ACTION and CS_EVALUATION as any function, with as many tokens.
+
+    Args:
+        tokens (list): tokens of the file, as (text, line)
+
+    Returns:
+        list: tokens, where `CS_ACTION ( name )` is `void name ( )`
+
+    """
+    expanded = list(tokens)
+    for i in range(len(tokens) - 3):
+        texts = [text for text, _ in tokens[i : i + 4]]
+        if texts[0] in FUNCTION_MACROS and texts[1] == "(" and texts[3] == ")":
+            name, line = tokens[i + 2]
+            expanded[i : i + 4] = [(FUNCTION_MACROS[texts[0]], line), (name, line), ("(", line), (")", line)]
+    return expanded
+
+
 def find_name(tokens):
     """Find the name of the function that a top level declaration declares.
 
@@ -323,6 +348,7 @@ def parse_c(text):
 
     """
     tokens, comments = read_c(text)
+    tokens = expand_macros(tokens)
     above = {index: (value, line) for index, value, line in comments}
     functions, problems = [], []
     i, start, current = 0, 0, []
@@ -538,7 +564,7 @@ def run_tidy(path, text, stand_ins):
     for where, line, message, check in re.findall(r"^(.+?):(\d+):\d+: \w+: (.*) \[([\w.,-]+)\]$", result.stdout, re.MULTILINE):
         where = os.path.relpath(os.path.join(ROOT, where), ROOT)
         if "readability-identifier-naming" in check:
-            if not is_vendored(where):
+            if not is_vendored(where) and not SYMBOL_NAMING.fullmatch(message):
                 problems.append((where, int(line), message))
         elif not is_partial:
             problems.append((where, int(line), "clang-tidy cannot read the file: " + message))

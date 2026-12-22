@@ -37,35 +37,53 @@
 #ifndef ROBOT_MACHINE_H
 #define ROBOT_MACHINE_H
 
+#include <corstate/corstate.h>
+
 /* The functions named by robot.json, as a C program declares them. robotMachine.hpp is its C++ twin. */
 
 /**
  * Action of the state read: note that the configuration was read.
  */
-void readConfig(void);
+CS_ACTION(readConfig);
 
 /**
  * Evaluation of the transition go.
  * @return Whether the configuration is valid, as chosen by setConfigValid.
  */
-int validConfig(void);
+CS_EVALUATION(validConfig);
 
 /**
  * Evaluation of the initial transition.
  * @return 1, always true.
  */
-int in(void);
+CS_EVALUATION(in);
 
 /**
  * Evaluation of the final transition.
  * @return 1, always true.
  */
-int out(void);
+CS_EVALUATION(out);
 
 /**
  * Action of the state move: note that the robot moved.
  */
-void moveRobot(void);
+CS_ACTION(moveRobot);
+
+/**
+ * Action named by robot_old.json that is not written with a macro, so csLoadJSONFile does not find it.
+ */
+void forgottenMacro(void);
+
+/**
+ * Action named by robot_hand.json, written by hand under the symbol that csLoadJSONFile looks for.
+ */
+void csAction_moveByHand(void);
+
+/**
+ * Evaluation named by robot_hand.json, written by hand under the symbol that csLoadJSONFile looks for.
+ * @return 1, always true.
+ */
+int csEvaluation_validByHand(void);
 
 /**
  * Forget the actions that ran, and make the configuration valid.

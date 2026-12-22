@@ -52,3 +52,10 @@ FetchContent_MakeAvailable(Unity)
 if(NOT TARGET unity)
     add_library(unity ALIAS Unity)
 endif()
+
+# Unity leaves a failed test with longjmp. The thread sanitizer of GCC 16 and of clang 23
+# crashes in setjmp or longjmp on aarch64, even in a program of three lines. Without
+# them, a failed assertion is counted all the same, and the test goes on.
+if(SANITIZE_THREAD)
+    target_compile_definitions(unity PUBLIC UNITY_EXCLUDE_SETJMP_H)
+endif()

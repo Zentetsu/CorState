@@ -36,4 +36,4 @@
 
 #include "missing.hpp"
 
-int answerEvaluation() { return 1; }
+CS_EVALUATION(answerEvaluation) { return 1; }

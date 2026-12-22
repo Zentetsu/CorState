@@ -42,17 +42,21 @@
 static std::string robotLog;
 static bool configValid = true;
 
-void readConfig() { robotLog += "read"; }
+CS_ACTION(readConfig) { robotLog += "read"; }
 
-int validConfig() { return configValid ? 1 : 0; }
+CS_EVALUATION(validConfig) { return configValid ? 1 : 0; }
 
-int in() { return 1; }
+CS_EVALUATION(in) { return 1; }
 
-int out() { return 1; }
+CS_EVALUATION(out) { return 1; }
 
-void moveRobot() { robotLog += " move"; }
+CS_ACTION(moveRobot) { robotLog += " move"; }
 
-void forgottenLabel() { std::cout << "never called" << std::endl; }
+void forgottenMacro() { std::cout << "never called" << std::endl; }
+
+void csAction_moveByHand() { robotLog += "hand"; }
+
+int validByHand() { return 1; }
 
 void resetRobot() {
     robotLog.clear();

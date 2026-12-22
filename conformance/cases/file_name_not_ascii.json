@@ -1,0 +1,20 @@
+{
+  "name": "file_name_not_ascii",
+  "checks": ["File format"],
+  "shows": "A letter that is not ASCII is refused in the name of a function.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "arrêt", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "refused",
+    "mentions": ["arrêt"]
+  }
+}

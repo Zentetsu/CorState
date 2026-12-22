@@ -44,7 +44,8 @@
  * Create the functions that a machine names and that its header or its source does not have (B20). The functions that exist but
  * that the library would not find are told on the error output, and never changed.
  * @param machine The machine.
- * @return EXIT_DONE; EXIT_NOT_FOUND when such functions remain; or EXIT_BAD_SOURCE after a message: then no file has changed.
+ * @return EXIT_DONE; EXIT_NOT_FOUND when such functions remain; or EXIT_BAD_SOURCE after a message: then no file has changed,
+ * unless another message says so.
  */
 ExitCode createFunctions(const MachineFile* machine);
 

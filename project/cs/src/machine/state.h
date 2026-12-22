@@ -41,11 +41,12 @@
 
 typedef struct State {
     int m_id;
-    void (*m_action)();
+    void (*m_action)(void);
     char m_encapsulatedModule;
     const char* m_name;
     int m_parentId;
     bool m_parentInferred; /* worked out by the check, not given */
+    bool m_owned;          /* added to a machine, which frees it */
 } State;
 
 /**

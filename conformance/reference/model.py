@@ -42,12 +42,57 @@ expectations of the cases. It is not the runtime and does not use the CorState
 package. Rule names (D1, B8...) refer to docs/BEHAVIOR.md.
 """
 
+import json
+import re
+
 INF = "inf"
 MAX_ID = 2147483646
 
 
 class LoadError(Exception):
     """The machine is refused when loading."""
+
+
+def read(content):
+    """Read a file, and refuse what no file may contain (File format).
+
+    Args:
+        content (bytes): content of the file
+
+    Returns:
+        dict: content of SM.StateMachine
+
+    """
+    try:
+        text = content.decode("utf-8")
+    except UnicodeDecodeError:
+        raise LoadError("the file is not valid UTF-8")
+
+    without_escaped_backslashes = text.replace("\\\\", "")
+    if "\0" in text or "\\u0000" in without_escaped_backslashes:
+        raise LoadError("the file contains a NUL character")
+
+    try:
+        return json.loads(text, object_pairs_hook=_read_object)["SM"]["StateMachine"]
+    except json.JSONDecodeError as error:
+        raise LoadError("the file is not JSON: %s" % error)
+
+
+def _read_object(pairs):
+    """Make an object, whose keys must all be different.
+
+    Args:
+        pairs (list): keys and values, in file order
+
+    Returns:
+        dict: object
+
+    """
+    keys = [key for key, _ in pairs]
+    for key in keys:
+        if keys.count(key) > 1:
+            raise LoadError("the key %s appears twice in the same object" % key)
+    return dict(pairs)
 
 
 class Machine:
@@ -62,12 +107,13 @@ class Machine:
             strict (bool, optional): D3, exactly one final transition. Defaults to False.
 
         """
-        self.names = {s["id"]: name for name, s in data["State"].items()}
-        self.states = list(data["State"].values())
-        self.transitions = list(data["Transition"].values())
+        self.states = [self._read_values(s) for s in data["State"].values()]
+        self.transitions = [self._read_values(t) for t in data["Transition"].values()]
         self.functions = functions
+        self.names = {s["id"]: name for name, s in zip(data["State"], self.states)}
         self.has_parent_keys = any("parent" in s for s in self.states)
 
+        self._check_values()
         self._check_ids()
         self._check_ends(strict)
         self._check_interrupts()
@@ -79,12 +125,61 @@ class Machine:
 
         self.restart()
 
+    # --------------------------------------------------------- values (File format)
+
+    def _read_values(self, item):
+        """Read a state or a transition: the optional keys left out, and the IDs written 1.0.
+
+        Args:
+            item (dict): state or transition
+
+        Returns:
+            dict: the same, where every whole number is an int
+
+        """
+        values = dict({"encapsulation": False, "interrupt": False}, **item)
+        for key, value in values.items():
+            if type(value) is float and value.is_integer():
+                values[key] = int(value)
+        return values
+
+    def _check_values(self):
+        """Check the values of the optional keys, and the names of the functions."""
+        for item in self.states + self.transitions:
+            for key in ("encapsulation", "interrupt"):
+                if item[key] is not True and item[key] is not False:
+                    raise LoadError("the %s of %s is neither true nor false" % (key, item["id"]))
+
+        for s in self.states:
+            if "parent" in s and not self._is_id(s["parent"]):
+                raise LoadError("the parent of state %s is not an ID" % s["id"])
+
+        actions = {s["action"] for s in self.states}
+        evaluations = {t["evaluation"] for t in self.transitions}
+        for name in actions | evaluations:
+            if not re.fullmatch("[A-Za-z_][A-Za-z0-9_]*", name):
+                raise LoadError("%s is not a function name" % name)
+        if actions & evaluations:
+            raise LoadError("used as an action and as an evaluation: " + ", ".join(actions & evaluations))
+
+    def _is_id(self, value):
+        """Check whether a value is an ID: a whole number from 0 to 2147483646.
+
+        Args:
+            value (object): value
+
+        Returns:
+            bool: whether it is an ID
+
+        """
+        return type(value) is int and 0 <= value <= MAX_ID
+
     # ---------------------------------------------------------- loading (B13, B14)
 
     def _check_ids(self):
         """Check the IDs and the states that the transitions use (B14)."""
         for item in self.states + self.transitions:
-            if type(item["id"]) is not int or not 0 <= item["id"] <= MAX_ID:
+            if not self._is_id(item["id"]):
                 raise LoadError("%s is not an ID: use whole numbers from 0 to %d" % (item["id"], MAX_ID))
 
         ids = [s["id"] for s in self.states]
@@ -101,7 +196,7 @@ class Machine:
 
         for t in self.transitions:
             for end in (t["id_in"], t["id_out"]):
-                if end != INF and abs(end) not in ids:
+                if end != INF and (type(end) is not int or abs(end) not in ids):
                     raise LoadError("transition %s uses the unknown state %s" % (t["id"], end))
 
     def _check_ends(self, strict):

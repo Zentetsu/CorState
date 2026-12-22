@@ -48,13 +48,62 @@
 extern "C" {
 #endif
 
+/* A program must not disturb a machine from inside one of its own steps, that is from an action, an evaluation or the
+ * report handler of this machine. The functions that say "refused from inside a step" do nothing when they are called
+ * there: the step goes on as if they had not been called. The refusal is CS_ERR_NESTED_CALL in csGetError. The others may
+ * be called there, and all of them may be called on another machine, which is how an action runs a machine of its own.
+ *
+ * Different machines can be used by different threads at the same time, whatever the functions (B19). One machine is used by
+ * one thread at a time, except csStop, which any thread and any signal handler may call at any time, until the machine is
+ * freed. The actions and the evaluations run in the thread that steps: those that two machines share must allow it.
+ *
+ * No function stops the program when it is given NULL. It does nothing, and returns CS_ERR_INVALID_ARGUMENT or
+ * CS_STATUS_ERROR, or the value that its comment tells. */
+
+/* ------------------------------------------- */
+/* Actions and evaluations named by a file     */
+/* ------------------------------------------- */
+
+/* CS_ACTION(name) and CS_EVALUATION(name) declare and define the functions that a machine file names, in the same way in C and
+ * in C++:
+ *
+ *     CS_ACTION(readConfig);                       in a header
+ *     CS_EVALUATION(validConfig);
+ *
+ *     CS_ACTION(readConfig) { puts("reading"); }   in a source
+ *     CS_EVALUATION(validConfig) { return 1; }
+ *
+ * They stand for void readConfig(void) and int validConfig(void), and the program calls these functions by these names. The file
+ * names them so too: "action": "readConfig". Only their symbols are different, csAction_readConfig and csEvaluation_validConfig.
+ * csLoadJSONFile looks for these symbols (B13), so a name cannot lead to a function of another library, nor to one of the other
+ * kind. Two functions of the same kind and of the same name cannot be in one program, even in two sources: the link fails.
+ *
+ * Each macro is a declaration that gives the symbol, exported even from a program compiled with -fvisibility=hidden, then the
+ * start of a second one, which a semicolon or a body completes: a label cannot be given to a definition. */
+#define CS_ACTION_PREFIX "csAction_"
+#define CS_EVALUATION_PREFIX "csEvaluation_"
+
+#ifdef __APPLE__
+#define CS_LABEL(symbol) __asm__("_" symbol)
+#else
+#define CS_LABEL(symbol) __asm__(symbol)
+#endif
+
+#define CS_ACTION(name)                                      \
+    void name(void) CS_LABEL(CS_ACTION_PREFIX #name) CS_API; \
+    void name(void)
+
+#define CS_EVALUATION(name)                                     \
+    int name(void) CS_LABEL(CS_EVALUATION_PREFIX #name) CS_API; \
+    int name(void)
+
 /* ------------------------------------------- */
 /* Machine                                     */
 /* ------------------------------------------- */
 
 /**
  * Create an empty state machine. Machines share nothing, so any number can live in one process (B19).
- * @param name The name of the state machine. It is not copied: it must live as long as the machine.
+ * @param name The name of the state machine. It is not copied: it must live as long as the machine. NULL is an empty name.
  * @return The state machine, or NULL without memory.
  */
 CS_API StateMachine* csCreateStateMachine(const char* name);
@@ -62,12 +111,13 @@ CS_API StateMachine* csCreateStateMachine(const char* name);
 /**
  * Get the name of a state machine.
  * @param sm The state machine.
- * @return The name given to csCreateStateMachine.
+ * @return The name given to csCreateStateMachine, never NULL: an empty text without name or without machine.
  */
 CS_API const char* csGetName(const StateMachine* sm);
 
 /**
- * Free a state machine, with its states and its transitions.
+ * Free a state machine, with its states and its transitions. Refused from inside a step: nothing is freed, and the pointer
+ * is not changed.
  * @param sm The address of the state machine pointer, set to NULL.
  */
 CS_API void csFreeStateMachine(StateMachine** sm);
@@ -79,10 +129,10 @@ CS_API void csFreeStateMachine(StateMachine** sm);
 /**
  * Load a machine from a JSON file and check it, so that it is ready to run. Nothing is ever written (B20). On a refusal
  * the machine is left empty, and csGetError tells why, with every missing name (B13, B14).
- * The actions and the evaluations are the functions that the program declares for its state machine, `void name(void)` and
- * `int name(void)`, found by their names with dlsym. They must not be static. In C++, each needs its plain name: declare it
- * extern "C", or with a label, `void name() asm("name");`. The program must export its symbols: the CMake target
- * CorState::CorState arranges it, otherwise link the program with -rdynamic.
+ * The actions and the evaluations are the functions that the program writes with CS_ACTION and CS_EVALUATION, found by their
+ * symbols with dlsym. They must not be static, and one written without these macros is missing. The program must export its
+ * symbols: the CMake target CorState::CorState arranges it, otherwise link the program with -rdynamic.
+ * Refused from inside a step.
  * @param sm The state machine, still empty.
  * @param filename The path to the JSON file.
  * @param strict Whether the machine must have exactly one final transition (D3).
@@ -104,7 +154,7 @@ CS_API State* csCreateState(int id);
 /**
  * Get the ID of a state.
  * @param state The state.
- * @return The ID.
+ * @return The ID, or CS_NO_ID for NULL.
  */
 CS_API int csGetStID(const State* state);
 
@@ -132,7 +182,7 @@ CS_API void csSetStEncapsulatedModule(State* state, char encapsulatedModule);
 /**
  * Get whether a state contains an inner machine.
  * @param state The state.
- * @return 1 for an encapsulating state, 0 otherwise.
+ * @return 1 for an encapsulating state, 0 otherwise and for NULL.
  */
 CS_API char csGetStEncapsulatedModule(const State* state);
 
@@ -145,22 +195,25 @@ CS_API char csGetStEncapsulatedModule(const State* state);
 CS_API void csSetStParent(State* state, int parentId);
 
 /**
- * Free a state that no machine owns.
+ * Free a state that no machine owns. Nothing is done for a state added to a machine, which frees it itself.
  * @param state The address of the state pointer, set to NULL.
  */
 CS_API void csFreeState(State** state);
 
 /**
  * Add a state to a machine, which then owns it. The machine must be checked again before it runs, and a state must not
- * be changed any more once it is checked.
+ * be changed any more once it is checked. Refused from inside a step. The ID is not compared with those of the other states:
+ * csCheckStateMachineIntegrity finds the duplicates.
  * @param sm The state machine.
  * @param state The state.
- * @return The error code. On an error, the state still belongs to the caller.
+ * @return The error code: CS_ERR_ALREADY_ADDED when a machine already owns the state, this one or another. On any other
+ * error, the state still belongs to the caller.
  */
 CS_API CsError csAddState(StateMachine* sm, State* state);
 
 /**
- * Remove a state from a machine, and free it. The machine must be checked again before it runs.
+ * Remove a state from a machine, and free it. The machine must be checked again before it runs. Refused from inside a step:
+ * only csGetError tells it.
  * @param sm The state machine.
  * @param id The ID of the state.
  */
@@ -176,7 +229,7 @@ CS_API Transition* csCreateTransition(int id);
 /**
  * Get the ID of a transition.
  * @param transition The transition.
- * @return The ID.
+ * @return The ID, or CS_NO_ID for NULL.
  */
 CS_API int csGetTrID(const Transition* transition);
 
@@ -190,10 +243,10 @@ CS_API int csGetTrID(const Transition* transition);
 CS_API void csSetTrInOutID(Transition* transition, int idIn, int idOut);
 
 /**
- * Get the two ends of a transition.
+ * Get the two ends of a transition. For NULL, nothing is written.
  * @param transition The transition.
- * @param idIn The state it starts at.
- * @param idOut The state it goes to.
+ * @param idIn Receives the state it starts at, or NULL when it is not needed.
+ * @param idOut Receives the state it goes to, or NULL when it is not needed.
  */
 CS_API void csGetTrInOutID(const Transition* transition, int* idIn, int* idOut);
 
@@ -213,22 +266,26 @@ CS_API void csSetTrInterrupt(Transition* transition, bool interrupt);
 CS_API void csSetEvaluation(Transition* transition, int (*evaluation)(void));
 
 /**
- * Free a transition that no machine owns.
+ * Free a transition that no machine owns. Nothing is done for a transition added to a machine, which frees it itself.
  * @param transition The address of the transition pointer, set to NULL.
  */
 CS_API void csFreeTransition(Transition** transition);
 
 /**
  * Add a transition to a machine, which then owns it. Transitions are tried in the order they are added (B4). The
- * machine must be checked again before it runs, and a transition must not be changed any more once it is checked.
+ * machine must be checked again before it runs, and a transition must not be changed any more once it is checked. Refused
+ * from inside a step. The ID is not compared with those of the other transitions: csCheckStateMachineIntegrity finds the
+ * duplicates.
  * @param sm The state machine.
  * @param transition The transition.
- * @return The error code. On an error, the transition still belongs to the caller.
+ * @return The error code: CS_ERR_ALREADY_ADDED when a machine already owns the transition, this one or another. On any other
+ * error, the transition still belongs to the caller.
  */
 CS_API CsError csAddTransition(StateMachine* sm, Transition* transition);
 
 /**
- * Remove a transition from a machine, and free it. The machine must be checked again before it runs.
+ * Remove a transition from a machine, and free it. The machine must be checked again before it runs. Refused from inside a
+ * step: only csGetError tells it.
  * @param sm The state machine.
  * @param id The ID of the transition.
  */
@@ -236,7 +293,7 @@ CS_API void csRemoveTransition(StateMachine* sm, int id);
 
 /**
  * Check a machine built by hand with the rules of a file (B13, B14), and make it ready to run: this is where the memory
- * used by the steps is reserved (B18). csLoadJSONFile already does it.
+ * used by the steps is reserved (B18). csLoadJSONFile already does it. Refused from inside a step.
  * @param sm The state machine.
  * @param strict Whether the machine must have exactly one final transition (D3).
  * @return The error code; csGetError gives the detail.
@@ -250,15 +307,18 @@ CS_API CsError csCheckStateMachineIntegrity(StateMachine* sm, bool strict);
 /**
  * Run one step: take at most one transition, and run the action of the state it reaches (B1). A step never waits,
  * allocates no memory, opens no file and prints nothing (B2, B18). After the end or an error, it calls nothing and
- * gives the same result until the machine is started again. It must not be called from an action or an evaluation of
- * the same machine.
+ * gives the same result until the machine is started again.
+ * Refused from inside a step, with CS_STATUS_ERROR for the nested call only. The step that is running gives its own result.
+ * The actions, the evaluations and the report handler must return: a step left by longjmp or by a C++ exception never
+ * ends, and the machine then refuses everything, even to be freed.
  * @param sm The state machine, loaded or checked.
  * @return CS_STATUS_RUNNING, CS_STATUS_FINISHED, or CS_STATUS_ERROR with the detail in csGetError (D1).
  */
 CS_API CsStatus csStep(StateMachine* sm);
 
 /**
- * Start a machine from its initial transition, and repeat csStep, without any pause, until the end (B2, B15).
+ * Start a machine from its initial transition, and repeat csStep, without any pause, until the end (B2, B15). Refused from
+ * inside a step, with CS_STATUS_ERROR for the nested call only.
  * @param sm The state machine, loaded or checked.
  * @return CS_STATUS_FINISHED, or CS_STATUS_ERROR with the detail in csGetError (D1).
  */
@@ -266,7 +326,8 @@ CS_API CsStatus csStart(StateMachine* sm);
 
 /**
  * Put a machine back before its initial transition, whatever happened before, for a caller that uses csStep (B15). The
- * last error is forgotten, but not a stop request that is still waiting (B16). No function is called.
+ * last error is forgotten, but not a stop request that is still waiting (B16). No function is called. Refused from inside a
+ * step: only csGetError tells it.
  * @param sm The state machine.
  */
 CS_API void csRestart(StateMachine* sm);
@@ -282,13 +343,17 @@ CS_API void csStop(StateMachine* sm);
 
 /**
  * Get the last error of a machine, from loading, checking or running it.
+ * CS_ERR_NESTED_CALL tells that a call was refused from inside a step: the message names the function, the first one if
+ * there were several. It does not stop the machine, so it can be there after CS_STATUS_RUNNING or CS_STATUS_FINISHED, until
+ * the machine is started, restarted, checked or loaded again. The error of a step that gives CS_STATUS_ERROR replaces it.
  * @param sm The state machine.
- * @return The detail, never NULL, valid until the next call on this machine.
+ * @return The detail, never NULL, valid until the next call on this machine. For NULL, CS_ERR_INVALID_ARGUMENT.
  */
 CS_API const CsErrorDetail* csGetError(const StateMachine* sm);
 
 /**
- * Set the function that receives what a machine does while it runs (B17).
+ * Set the function that receives what a machine does while it runs (B17). Called from inside a step, it applies from the
+ * next report.
  * @param sm The state machine.
  * @param handler The function, or NULL for none.
  * @param userData Passed to the function with each report.

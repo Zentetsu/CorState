@@ -37,15 +37,17 @@
 #ifndef ANSWER_UNDEFINED_HPP
 #define ANSWER_UNDEFINED_HPP
 
+#include <corstate/corstate.h>
+
 /**
  * An action that is declared but not defined.
  */
-void answerAction() asm("answerAction");
+CS_ACTION(answerAction);
 
 /**
  * The evaluation of every transition.
  * @return 1, always true.
  */
-int answerEvaluation() asm("answerEvaluation");
+CS_EVALUATION(answerEvaluation);
 
 #endif /* ANSWER_UNDEFINED_HPP */

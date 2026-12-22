@@ -36,6 +36,6 @@
 
 #include "inline.h"
 
-inline void answerAction(void) {}
+inline void csAction_answerAction(void) {}
 
-int answerEvaluation(void) { return 1; }
+CS_EVALUATION(answerEvaluation) { return 1; }

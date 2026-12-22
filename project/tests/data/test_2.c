@@ -34,7 +34,9 @@
  * ----------	---	---------------------------------------------------------
  */
 
-/* The functions named by test_2.json, found by their names. */
+#include "corstate/corstate.h"
+
+/* The functions named by test_2.json. */
 
 static int enteredS0 = 0;
 static int enteredS2 = 0;
@@ -42,83 +44,83 @@ static int enteredS2 = 0;
 /**
  * Action of the state s0.
  */
-void fa20(void) { enteredS0 = 1; }
+CS_ACTION(fa20) { enteredS0 = 1; }
 
 /**
  * Action of the state s1.
  */
-void fa21(void) {}
+CS_ACTION(fa21) {}
 
 /**
  * Action of the state s2.
  */
-void fa22(void) { enteredS2 = 1; }
+CS_ACTION(fa22) { enteredS2 = 1; }
 
 /**
  * Action of the state s3.
  */
-void fa23(void) {}
+CS_ACTION(fa23) {}
 
 /**
  * Action of the state s4.
  */
-void fa24(void) {}
+CS_ACTION(fa24) {}
 
 /**
  * Action of the state s5.
  */
-void fa25(void) {}
+CS_ACTION(fa25) {}
 
 /**
  * Evaluation of the transition in.
  * @return 1, always true.
  */
-int ft20(void) { return 1; }
+CS_EVALUATION(ft20) { return 1; }
 
 /**
  * Evaluation of the transition t0, true once s0 was entered.
  * @return Whether that state was entered.
  */
-int ft21(void) { return enteredS0; }
+CS_EVALUATION(ft21) { return enteredS0; }
 
 /**
  * Evaluation of the transition t1.
  * @return 1, always true.
  */
-int ft22(void) { return 1; }
+CS_EVALUATION(ft22) { return 1; }
 
 /**
  * Evaluation of the transition t2, true once s2 was entered.
  * @return Whether that state was entered.
  */
-int ft23(void) { return enteredS2; }
+CS_EVALUATION(ft23) { return enteredS2; }
 
 /**
  * Evaluation of the transition t3.
  * @return 0, never true.
  */
-int ft24(void) { return 0; }
+CS_EVALUATION(ft24) { return 0; }
 
 /**
  * Evaluation of the transition t4.
  * @return 0, never true.
  */
-int ft25(void) { return 0; }
+CS_EVALUATION(ft25) { return 0; }
 
 /**
  * Evaluation of the transition out.
  * @return 1, always true.
  */
-int ft26(void) { return 1; }
+CS_EVALUATION(ft26) { return 1; }
 
 /**
  * Evaluation of the transition t7.
  * @return 1, always true.
  */
-int ft27(void) { return 1; }
+CS_EVALUATION(ft27) { return 1; }
 
 /**
  * Evaluation of the transition t8.
  * @return 1, always true.
  */
-int ft28(void) { return 1; }
+CS_EVALUATION(ft28) { return 1; }

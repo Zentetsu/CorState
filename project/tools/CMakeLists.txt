@@ -45,12 +45,16 @@ include(GNUInstallDirs)
 # -----------------------------------------------------------------------------
 add_library(corstate_generator STATIC
     generateStateMachine/util.c
+    generateStateMachine/paths.c
     generateStateMachine/textFile.c
     generateStateMachine/machineFile.c
     generateStateMachine/tokenizer.c
     generateStateMachine/scanner.c
     generateStateMachine/completion.c
+    generateStateMachine/sources.c
     generateStateMachine/generator.c
+    generateStateMachine/diff.c
+    generateStateMachine/conversion.c
 )
 
 target_include_directories(corstate_generator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/generateStateMachine)

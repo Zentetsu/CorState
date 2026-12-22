@@ -1,0 +1,24 @@
+{
+  "name": "file_names_accepted",
+  "checks": ["File format"],
+  "shows": "Letters of both cases, digits after the first character and _ make a function name.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "_Idle2", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go_2_Work"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [_Idle2]",
+      "go_2_Work=true [work]",
+      "end=true"
+    ]
+  }
+}

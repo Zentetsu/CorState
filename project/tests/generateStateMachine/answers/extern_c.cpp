@@ -36,6 +36,6 @@
 
 #include "extern_c.hpp"
 
-void answerAction() {}
+void csAction_answerAction() {}
 
-int answerEvaluation() { return 1; }
+CS_EVALUATION(answerEvaluation) { return 1; }

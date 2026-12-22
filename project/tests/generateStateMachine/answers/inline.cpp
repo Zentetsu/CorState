@@ -36,6 +36,6 @@
 
 #include "inline.hpp"
 
-inline void answerAction() {}
+inline void csAction_answerAction() {}
 
-int answerEvaluation() { return 1; }
+CS_EVALUATION(answerEvaluation) { return 1; }

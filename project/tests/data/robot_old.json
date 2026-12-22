@@ -14,7 +14,7 @@
                 },
                 "move": {
                     "id": 2,
-                    "action": "forgottenLabel",
+                    "action": "forgottenMacro",
                     "encapsulation": false
                 }
             },

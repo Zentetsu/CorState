@@ -37,15 +37,17 @@
 #ifndef ANSWER_UNDEFINED_H
 #define ANSWER_UNDEFINED_H
 
+#include <corstate/corstate.h>
+
 /**
  * An action that is declared but not defined.
  */
-void answerAction(void);
+CS_ACTION(answerAction);
 
 /**
  * The evaluation of every transition.
  * @return 1, always true.
  */
-int answerEvaluation(void);
+CS_EVALUATION(answerEvaluation);
 
 #endif /* ANSWER_UNDEFINED_H */

@@ -37,47 +37,59 @@
 #ifndef ROBOT_MACHINE_HPP
 #define ROBOT_MACHINE_HPP
 
-/* The functions named by robot.json, as a C++ program declares them. robotMachine.h is its C twin. The label gives each its plain name, the one
- * dlsym looks for. */
+#include <corstate/corstate.h>
+
+/* The functions named by robot.json, as a C++ program declares them. robotMachine.h is its C twin, where they are written in the same way. */
 
 /**
  * Action of the state read: note that the configuration was read.
  */
-void readConfig() asm("readConfig");
+CS_ACTION(readConfig);
 
 /**
  * Evaluation of the transition go.
  * @return Whether the configuration is valid, as chosen by setConfigValid.
  */
-int validConfig() asm("validConfig");
+CS_EVALUATION(validConfig);
 
 /**
  * Evaluation of the initial transition.
  * @return 1, always true.
  */
-int in() asm("in");
+CS_EVALUATION(in);
 
 /**
  * Evaluation of the final transition.
  * @return 1, always true.
  */
-int out() asm("out");
+CS_EVALUATION(out);
 
-/* The other way to get a plain name. */
+/* A block extern "C" changes nothing to a function written with a macro. */
 extern "C" {
 
 /**
  * Action of the state move: note that the robot moved.
  */
-void moveRobot();
+CS_ACTION(moveRobot);
 }
 
 /**
- * Action named by robot_mangled.json that keeps its C++ name, so that dlsym does not find it.
+ * Action named by robot_old.json that is not written with a macro, so csLoadJSONFile does not find it.
  */
-void forgottenLabel();
+void forgottenMacro() asm("forgottenMacro");
 
-/* What the tests call directly needs no plain name. */
+/**
+ * Action named by robot_hand.json, written by hand under the symbol that csLoadJSONFile looks for.
+ */
+extern "C" void csAction_moveByHand();
+
+/**
+ * Evaluation named by robot_hand.json, written by hand under the symbol that csLoadJSONFile looks for.
+ * @return 1, always true.
+ */
+int validByHand() asm("csEvaluation_validByHand");
+
+/* What only the tests call needs no macro. */
 
 /**
  * Forget the actions that ran, and make the configuration valid.

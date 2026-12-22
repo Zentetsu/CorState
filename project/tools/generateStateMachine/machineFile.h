@@ -65,9 +65,11 @@ typedef struct MachineFile {
  * Load a machine with the reader and the checks of the library, except that no function has to exist.
  * @param machine The machine to fill.
  * @param path The path to the JSON file.
+ * @param isOutsideAllowed Whether the header and the source may be out of the current folder. A machine file may come from
+ * anywhere, and must not choose which files of the user are written.
  * @return EXIT_DONE, or EXIT_BAD_MACHINE after a message.
  */
-ExitCode loadMachineFile(MachineFile* machine, const char* path);
+ExitCode loadMachineFile(MachineFile* machine, const char* path, bool isOutsideAllowed);
 
 /**
  * Check whether a name can be given to a function or to a variable.
