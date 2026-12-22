@@ -48,15 +48,28 @@
 
 enum { HEADER, SOURCE, FILE_COUNT };
 
-/* What a file has about one function: all its declarations and definitions together. */
+/* What the files have about one function: all its declarations and definitions together. */
 typedef struct Presence {
     bool m_isPresent;
     bool m_isDefined;
-    bool m_isLocal;
+    bool m_isStatic;
+    bool m_isInline;
+    bool m_isExternal; /* declared once at least without inline, or with extern: C then creates it */
     bool m_isExternC;
     bool m_isLabelled;
     bool m_isInNamespace;
+    bool m_isUnsure; /* a macro or a condition may change what is known */
+    bool m_hasAttribute;
+    const char* m_otherName; /* the name in C++ of the function that has this name as its label, or NULL */
 } Presence;
+
+/* What is known of a function that the machine names. */
+typedef struct FunctionState {
+    Presence m_header;
+    Presence m_source;
+    bool m_isDeclarationMissing;
+    bool m_isDefinitionMissing;
+} FunctionState;
 
 /* The two files of a machine, and what to add to them. */
 typedef struct Generation {
@@ -70,12 +83,17 @@ typedef struct Generation {
 
 /**
  * Find what a file has about a function.
- * @param scan What the file contains.
+ * @param generation The generation.
+ * @param file HEADER or SOURCE.
  * @param name The name of the function.
  * @return What it has.
  */
-static Presence findFunction(const Scan* scan, const char* name) {
-    Presence presence = {false, false, false, false, false, false};
+static Presence findFunction(const Generation* generation, int file, const char* name) {
+    const Scan* scan = &generation->m_scans[file];
+    size_t depth = findRegion(scan, generation->m_files[file].m_size).m_depth;
+    Presence presence;
+
+    memset(&presence, 0, sizeof(presence));
 
     for (size_t i = 0; i < scan->m_functionCount; i++) {
         const ScannedFunction* function = &scan->m_functions[i];
@@ -83,10 +101,15 @@ static Presence findFunction(const Scan* scan, const char* name) {
         if (strcmp(function->m_name, name) == 0) {
             presence.m_isPresent = true;
             presence.m_isDefined = presence.m_isDefined || function->m_isDefined;
-            presence.m_isLocal = presence.m_isLocal || function->m_isLocal;
+            presence.m_isStatic = presence.m_isStatic || function->m_isStatic;
+            presence.m_isInline = presence.m_isInline || function->m_isInline;
+            presence.m_isExternal = presence.m_isExternal || !function->m_isInline || function->m_isExtern;
             presence.m_isExternC = presence.m_isExternC || function->m_isExternC;
             presence.m_isLabelled = presence.m_isLabelled || function->m_isLabelled;
             presence.m_isInNamespace = presence.m_isInNamespace || function->m_isInNamespace;
+            presence.m_isUnsure = presence.m_isUnsure || function->m_isUnsure || function->m_depth != depth;
+            presence.m_hasAttribute = presence.m_hasAttribute || function->m_hasAttribute;
+            presence.m_otherName = function->m_otherName != NULL ? function->m_otherName : presence.m_otherName;
         }
     }
 
@@ -265,50 +288,138 @@ static char* getDefinition(const FunctionName* function, bool isCpp) {
 }
 
 /**
- * Tell the user why a function that exists may not be found when the machine is loaded.
+ * Add to what a file has about a function what it has about the same function under its name in C++.
+ * @param generation The generation.
+ * @param file HEADER or SOURCE.
+ * @param otherName The name in C++.
+ * @param presence What the file has, completed.
+ */
+static void addOtherName(const Generation* generation, int file, const char* otherName, Presence* presence) {
+    Presence other = findFunction(generation, file, otherName);
+
+    presence->m_isPresent = presence->m_isPresent || other.m_isPresent;
+    presence->m_isDefined = presence->m_isDefined || other.m_isDefined;
+    presence->m_isStatic = presence->m_isStatic || other.m_isStatic;
+    presence->m_isInline = presence->m_isInline || other.m_isInline;
+    presence->m_isExternal = presence->m_isExternal || other.m_isExternal;
+    presence->m_isUnsure = presence->m_isUnsure || other.m_isUnsure;
+    presence->m_hasAttribute = presence->m_hasAttribute || other.m_hasAttribute;
+}
+
+/**
+ * Find what the two files have about a function, and what they miss: a declaration in the header, a definition in the
+ * source. A function that is static, in a namespace, or that has another name in C++, is left to the user: another one would
+ * contradict it.
  * @param generation The generation.
  * @param name The name of the function.
- * @param header What the header has about it.
- * @param source What the source has about it.
+ * @return What is known.
  */
-static void warnFunction(const Generation* generation, const char* name, const Presence* header, const Presence* source) {
-    bool isPlain = !generation->m_machine->m_isCpp || header->m_isLabelled || header->m_isExternC || source->m_isLabelled || source->m_isExternC;
+static FunctionState getState(const Generation* generation, const char* name) {
+    FunctionState state = {findFunction(generation, HEADER, name), findFunction(generation, SOURCE, name), false, false};
+    const char* otherName = state.m_header.m_otherName != NULL ? state.m_header.m_otherName : state.m_source.m_otherName;
 
-    if (header->m_isLocal || source->m_isLocal) {
-        printMessage("warning: %s is static or inline: it may not be found when the machine is loaded", name);
-    } else if (header->m_isPresent && !isPlain) {
-        printMessage("warning: %s keeps its C++ name: it is found when the machine is loaded only with extern \"C\" or the label asm(\"%s\")", name, name);
-    } else if (source->m_isPresent && !source->m_isDefined && !header->m_isDefined) {
-        printMessage("warning: %s is declared in %s but not defined there: the definition is left to you", name, generation->m_files[SOURCE].m_path);
+    if (otherName != NULL) {
+        addOtherName(generation, HEADER, otherName, &state.m_header);
+        addOtherName(generation, SOURCE, otherName, &state.m_source);
+    }
+
+    const Presence* header = &state.m_header;
+    const Presence* source = &state.m_source;
+    bool isLocal = header->m_isStatic || source->m_isStatic || header->m_isInline || source->m_isInline;
+    bool isSpecial = isLocal || header->m_isInNamespace || source->m_isInNamespace || otherName != NULL;
+
+    state.m_isDeclarationMissing = !header->m_isPresent && !isSpecial;
+    state.m_isDefinitionMissing = !source->m_isPresent && !header->m_isDefined && !isSpecial;
+
+    return state;
+}
+
+/**
+ * Tell why a function is not found by its name when the machine is loaded, although nothing about it is missing any more. Only
+ * what the two files make certain is told: not what a macro, a condition or an attribute may change.
+ * @param machine The machine.
+ * @param state What is known of the function.
+ * @param isHeaderSeen Whether the source may include the header, and so its labels.
+ * @return The reason, one of those of the help, or NULL.
+ */
+static const char* getReason(const MachineFile* machine, const FunctionState* state, bool isHeaderSeen) {
+    const Presence* header = &state->m_header;
+    const Presence* source = &state->m_source;
+    bool isSure = !header->m_isUnsure && !source->m_isUnsure;
+    bool isInline = (header->m_isInline || source->m_isInline) && !header->m_hasAttribute && !source->m_hasAttribute;
+    bool isExternal = !machine->m_isSourceCpp && (header->m_isExternal || source->m_isExternal);
+    bool isLabelled = state->m_isDeclarationMissing || header->m_isLabelled || header->m_isExternC;
+    bool isPlain = source->m_isLabelled || source->m_isExternC || (isLabelled && isHeaderSeen);
+
+    if (!state->m_isDefinitionMissing && !header->m_isDefined && !source->m_isDefined) {
+        return header->m_isInNamespace || source->m_isInNamespace ? NULL : "declared but not defined";
+    }
+    if (isSure && (header->m_isStatic || source->m_isStatic)) {
+        return "static";
+    }
+    if (isSure && isInline && !isExternal) {
+        return "inline";
+    }
+
+    return isSure && machine->m_isSourceCpp && !isPlain ? "needs extern \"C\" or an asm label" : NULL;
+}
+
+/**
+ * Check whether a source may include the header: directly, or by any other header, which is not read.
+ * @param generation The generation.
+ * @return Whether it contains one #include at least.
+ */
+static bool mayIncludeHeader(const Generation* generation) {
+    const Scan* scan = &generation->m_scans[SOURCE];
+
+    for (size_t i = 0; i < scan->m_directiveCount; i++) {
+        if (strncmp(scan->m_directives[i].m_keyword, "include", 7) == 0) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Work out what to add for a function: a declaration in the header, a definition in the source.
+ * @param generation The generation.
+ * @param function The function.
+ */
+static void planFunction(Generation* generation, const FunctionName* function) {
+    bool isCpp = generation->m_machine->m_isCpp;
+    Section section = function->m_isAction ? SECTION_STATE : SECTION_TRANSITION;
+    FunctionState state = getState(generation, function->m_name);
+
+    if (state.m_isDeclarationMissing) {
+        add(generation, HEADER, section, getDeclaration(function, isCpp, state.m_source.m_isExternC), function->m_name);
+    }
+    if (state.m_isDefinitionMissing) {
+        add(generation, SOURCE, section, getDefinition(function, isCpp), function->m_name);
     }
 }
 
 /**
- * Work out what to add for a function: a declaration in the header, a definition in the source. A function that is static, or
- * in a namespace, is left to the user: another one would contradict it.
+ * Tell on the error output which functions are still not found by their names once the files are written.
  * @param generation The generation.
- * @param function The function.
- * @return Whether something is missing.
+ * @return EXIT_DONE when there is none, or EXIT_NOT_FOUND.
  */
-static bool planFunction(Generation* generation, const FunctionName* function) {
-    bool isCpp = generation->m_machine->m_isCpp;
-    Section section = function->m_isAction ? SECTION_STATE : SECTION_TRANSITION;
-    Presence header = findFunction(&generation->m_scans[HEADER], function->m_name);
-    Presence source = findFunction(&generation->m_scans[SOURCE], function->m_name);
-    bool isSpecial = header.m_isLocal || source.m_isLocal || header.m_isInNamespace || source.m_isInNamespace;
-    bool isDeclared = header.m_isPresent || isSpecial;
-    bool isDefined = source.m_isPresent || header.m_isDefined || isSpecial;
+static ExitCode reportRemaining(const Generation* generation) {
+    const MachineFile* machine = generation->m_machine;
+    bool isHeaderSeen = generation->m_additions[SOURCE].m_include != NULL || mayIncludeHeader(generation);
+    ExitCode code = EXIT_DONE;
 
-    warnFunction(generation, function->m_name, &header, &source);
+    for (size_t i = 0; i < machine->m_functionCount; i++) {
+        FunctionState state = getState(generation, machine->m_functions[i].m_name);
+        const char* reason = getReason(machine, &state, isHeaderSeen);
 
-    if (!isDeclared) {
-        add(generation, HEADER, section, getDeclaration(function, isCpp, source.m_isExternC), function->m_name);
-    }
-    if (!isDefined) {
-        add(generation, SOURCE, section, getDefinition(function, isCpp), function->m_name);
+        if (reason != NULL) {
+            printMessage("%s is left to you, and the machine will not load: %s", machine->m_functions[i].m_name, reason);
+            code = EXIT_NOT_FOUND;
+        }
     }
 
-    return !isDeclared || !isDefined;
+    return code;
 }
 
 /**
@@ -370,6 +481,17 @@ static void planVariable(Generation* generation, const cJSON* variable) {
 }
 
 /**
+ * Warn that a C++ source does not include the header directly: its functions then have the labels of the header only if
+ * another file includes it.
+ * @param generation The generation.
+ */
+static void warnInclude(const Generation* generation) {
+    if (generation->m_machine->m_isSourceCpp && !generation->m_isIncluding) {
+        printMessage("warning: %s does not include %s", generation->m_files[SOURCE].m_path, generation->m_files[HEADER].m_path);
+    }
+}
+
+/**
  * Work out the #include of the header. It is added to a source that lacks it when something else is added there, since the
  * definitions need the labels of the header.
  * @param generation The generation.
@@ -383,7 +505,7 @@ static void planInclude(Generation* generation) {
     }
 
     if (generation->m_names[SOURCE] == NULL) {
-        printMessage("warning: %s does not include %s", source, header);
+        warnInclude(generation);
         return;
     }
 
@@ -411,14 +533,13 @@ static void startFile(TextFile* file, bool isHeader) {
 }
 
 /**
- * Read the two files of a machine, and work out what is missing.
+ * Read the two files of a machine.
  * @param generation The generation to fill.
  * @param machine The machine.
- * @param isListing Whether to print each missing function on the standard output.
- * @return EXIT_DONE, EXIT_MISSING when functions are missing, or EXIT_BAD_SOURCE after a message.
+ * @return Whether they can be used; if not, a message was printed.
  */
-static ExitCode planGeneration(Generation* generation, const MachineFile* machine, bool isListing) {
-    ExitCode code = EXIT_DONE;
+static bool readFiles(Generation* generation, const MachineFile* machine) {
+    bool isRight = true;
 
     memset(generation, 0, sizeof(*generation));
     generation->m_machine = machine;
@@ -427,7 +548,7 @@ static ExitCode planGeneration(Generation* generation, const MachineFile* machin
 
     for (int file = 0; file < FILE_COUNT; file++) {
         if (!readTextFile(&generation->m_files[file])) {
-            return EXIT_BAD_SOURCE;
+            return false;
         }
 
         startFile(&generation->m_files[file], file == HEADER);
@@ -435,21 +556,13 @@ static ExitCode planGeneration(Generation* generation, const MachineFile* machin
 
         if (generation->m_scans[file].m_problem != NULL) {
             printMessage("%s:%zu: %s, so it cannot be read safely", generation->m_files[file].m_path, generation->m_scans[file].m_problemLine, generation->m_scans[file].m_problem);
-            code = EXIT_BAD_SOURCE;
+            isRight = false;
         }
     }
 
-    for (size_t i = 0; i < machine->m_functionCount && code != EXIT_BAD_SOURCE; i++) {
-        if (planFunction(generation, &machine->m_functions[i])) {
-            code = EXIT_MISSING;
+    generation->m_isIncluding = hasInclude(&generation->m_scans[SOURCE], getFileName(machine->m_headerPath));
 
-            if (isListing) {
-                puts(machine->m_functions[i].m_name);
-            }
-        }
-    }
-
-    return code;
+    return isRight;
 }
 
 /**
@@ -484,11 +597,14 @@ static void printAdditions(const Generation* generation) {
 ExitCode createFunctions(const MachineFile* machine) {
     Generation generation;
     const cJSON* variable = NULL;
-    bool isRight = planGeneration(&generation, machine, false) != EXIT_BAD_SOURCE;
+    bool isRight = readFiles(&generation, machine);
+    ExitCode code = EXIT_BAD_SOURCE;
 
     if (isRight) {
+        for (size_t i = 0; i < machine->m_functionCount; i++) {
+            planFunction(&generation, &machine->m_functions[i]);
+        }
         cJSON_ArrayForEach(variable, machine->m_variables) { planVariable(&generation, variable); }
-        generation.m_isIncluding = hasInclude(&generation.m_scans[SOURCE], getFileName(machine->m_headerPath));
         planInclude(&generation);
     }
 
@@ -496,20 +612,34 @@ ExitCode createFunctions(const MachineFile* machine) {
         isRight = completeFile(&generation.m_files[file], &generation.m_scans[file], &generation.m_additions[file]);
     }
 
-    isRight = isRight && writeTextFiles(generation.m_files, FILE_COUNT);
-
-    if (isRight) {
+    if (isRight && writeTextFiles(generation.m_files, FILE_COUNT)) {
         printAdditions(&generation);
+        code = reportRemaining(&generation);
     }
 
     freeGeneration(&generation);
 
-    return isRight ? EXIT_DONE : EXIT_BAD_SOURCE;
+    return code;
 }
 
-ExitCode listMissingFunctions(const MachineFile* machine) {
+ExitCode checkMachine(const MachineFile* machine) {
     Generation generation;
-    ExitCode code = planGeneration(&generation, machine, true);
+    ExitCode code = readFiles(&generation, machine) ? EXIT_DONE : EXIT_BAD_SOURCE;
+
+    for (size_t i = 0; i < machine->m_functionCount && code != EXIT_BAD_SOURCE; i++) {
+        FunctionState state = getState(&generation, machine->m_functions[i].m_name);
+        bool isMissing = state.m_isDeclarationMissing || state.m_isDefinitionMissing;
+        const char* reason = isMissing ? "missing" : getReason(machine, &state, mayIncludeHeader(&generation));
+
+        if (reason != NULL) {
+            printf("%s\t%s\n", machine->m_functions[i].m_name, reason);
+            code = EXIT_NOT_FOUND;
+        }
+    }
+
+    if (code == EXIT_DONE) {
+        warnInclude(&generation);
+    }
 
     freeGeneration(&generation);
 

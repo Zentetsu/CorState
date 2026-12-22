@@ -236,6 +236,18 @@ The tool also refuses what cannot be written: a name that is not an identifier, 
 **Nothing is lost.** Lines are only added, between two lines that are outside of any declaration, comment, body, class,
 namespace and condition. When braces or conditions do not agree, nothing is written. A file is not touched when nothing is missing.
 
+**The answer of `--check`.** It is the one of `csLoadJSONFile` on the compiled program: `tests/generateStateMachine/answers/` has
+one function for each reason, and compares both. A reason is given only when the two files make it certain. These cases give none:
+
+- a function in a condition, with a word that may be a macro (`EXPORT void f();`), or after such a word alone on its line
+  (`BEGIN_DECLS`), as the macro may hide `extern "C"`;
+- a C++ source that includes other headers but not the one of `path`: they may include it. There is a warning only;
+- an `inline` function with an attribute, or in C with a declaration that makes the compiler create it;
+- hidden visibility, and a program linked without `-rdynamic`.
+
+Two reasons follow a rule: the two files of `path` are taken to be complete, so a function defined in a third one is "missing" or
+"declared but not defined"; and an `inline` function of C++ is always told, though it exists when other code happens to use it.
+
 **What the scanner does not see**, since it does not compile the file:
 
 - functions that come from a macro, or whose name is in parentheses: `void (f)(void);`. They would be created again;

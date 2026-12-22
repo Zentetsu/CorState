@@ -48,7 +48,7 @@
 static void printUsage(FILE* stream) {
     fputs(
         "Usage: generateStateMachine <file.json>          create the missing functions\n"
-        "       generateStateMachine --check <file.json>  list them, and write nothing\n"
+        "       generateStateMachine --check <file.json>  tell whether the functions will be found\n"
         "       generateStateMachine --help | --version\n",
         stream);
 }
@@ -67,18 +67,26 @@ static void printHelp(void) {
         "The paths of the header and of the source start from the current folder. They are C++ when one\n"
         "of them ends with .cpp, .cc, .cxx, .hpp, .hh or .hxx, and C otherwise.\n"
         "\n"
+        "--check writes no file. It prints a line for each function that the library would not find when\n"
+        "the machine is loaded: its name, a tab, and one of these reasons:\n"
+        "  missing                             it can be created by this command\n"
+        "  declared but not defined            the source declares it, and neither file defines it\n"
+        "  static                              only its own file can use it\n"
+        "  inline                              the compiler does not have to create it\n"
+        "  needs extern \"C\" or an asm label    C++ gives it another name\n"
+        "\n"
         "Exit codes:\n"
-        "  0  nothing is missing, or everything was created\n"
-        "  1  --check: functions are missing; they are listed on the standard output, one on each line\n"
+        "  0  every function is there, or was created\n"
+        "  1  the machine would not load: functions listed by --check, or left to you after the creation\n"
         "  2  wrong command line\n"
         "  3  the machine file cannot be read, or is refused\n"
         "  4  the header or the source cannot be read, completed or written; neither has changed");
 }
 
 /**
- * Load a machine, then create or list its missing functions.
+ * Load a machine, then create or check its functions.
  * @param path The path to the JSON file.
- * @param isChecking Whether to list them only.
+ * @param isChecking Whether to check them only.
  * @return The exit code.
  */
 static ExitCode run(const char* path, bool isChecking) {
@@ -86,7 +94,7 @@ static ExitCode run(const char* path, bool isChecking) {
     ExitCode code = loadMachineFile(&machine, path);
 
     if (code == EXIT_DONE) {
-        code = isChecking ? listMissingFunctions(&machine) : createFunctions(&machine);
+        code = isChecking ? checkMachine(&machine) : createFunctions(&machine);
     }
 
     freeMachineFile(&machine);

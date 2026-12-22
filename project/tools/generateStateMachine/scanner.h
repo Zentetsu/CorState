@@ -47,9 +47,15 @@ typedef enum Section { SECTION_VARIABLE, SECTION_STATE, SECTION_TRANSITION, SECT
 typedef struct ScannedFunction {
     char* m_name;
     bool m_isDefined;
-    bool m_isLocal;       /* static or inline: dlsym may not find it */
-    bool m_isExternC;     /* extern "C", alone or by a block */
-    bool m_isLabelled;    /* has the label asm("name"), which is its plain name */
+    bool m_isStatic;
+    bool m_isInline;
+    bool m_isExtern;
+    bool m_isExternC;  /* extern "C", alone or by a block */
+    bool m_isLabelled; /* has the label asm("name"), which is its plain name */
+    bool m_isUnsure;   /* a word that is not of the language, maybe a macro, may change its name */
+    bool m_hasAttribute;
+    size_t m_depth;       /* the number of #if open there */
+    char* m_otherName;    /* the name in C++ of a function that has m_name as its label, or NULL when they are the same */
     bool m_isInNamespace; /* only noted when it has a plain name, as the others are different functions */
 } ScannedFunction;
 

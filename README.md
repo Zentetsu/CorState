@@ -166,7 +166,7 @@ When a machine names functions that your code does not have yet, `generateStateM
 your project after changing the machine; loading a machine never writes anything.
 ```console
 > generateStateMachine robot.json          # creates them
-> generateStateMachine --check robot.json  # lists them, one on each line, and writes nothing
+> generateStateMachine --check robot.json  # tells whether the machine will find its functions, and writes nothing
 ```
 The key `path` of the machine gives the header and the source, from the current folder: `"path": ["robot.hpp", "robot.cpp"]`.
 They are in C++ when one of them ends with `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh` or `.hxx`, and in C otherwise.
@@ -184,10 +184,29 @@ changed: functions are added after those that follow the comments `/* STATE DEFI
 the machine stops there with an error instead of running on. Of the variables of the machine, only those whose type is certain
 are created: `true` and `false`, and a text in C++.
 
+`--check` prints one line for each function that would not be found when the machine is loaded: its name, a tab, and the
+reason.
+```console
+> generateStateMachine --check robot.json
+cleanTracker	missing
+readConfig	static
+initCamera	needs extern "C" or an asm label
+```
+
+| Reason | Meaning |
+|---|---|
+| `missing` | the command can create it |
+| `declared but not defined` | the source declares it, and neither file defines it |
+| `static` | only its own file can use it |
+| `inline` | the compiler does not have to create it |
+| `needs extern "C" or an asm label` | C++ gives it another name |
+
+The command creates the missing ones only. The others are your code: it names them on the error output, and changes nothing.
+
 | Exit code | Meaning |
 |---|---|
-| 0 | nothing is missing, or everything was created |
-| 1 | `--check`: functions are missing |
+| 0 | every function is there, or was created |
+| 1 | the machine would not load: functions listed by `--check`, or left to you after the creation |
 | 2 | wrong command line |
 | 3 | the machine file cannot be read, or is refused |
 | 4 | the header or the source cannot be read, completed or written |

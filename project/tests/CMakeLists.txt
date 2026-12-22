@@ -204,6 +204,30 @@ if(BUILD_TOOLS)
         add_test(NAME test_generated_${language} COMMAND test_generated_${language})
         set_tests_properties(test_generated_${language} PROPERTIES TIMEOUT 30)
     endforeach()
+
+    # The answer of --check is the one of csLoadJSONFile: each file of answers/ holds
+    # one function written in a way, compiled then loaded.
+    set(CS_ANSWERS_c right missing static inline undefined)
+    set(CS_ANSWERS_cpp right extern_c missing static inline undefined mangled)
+
+    foreach(language IN LISTS CS_GENERATED_LANGUAGES)
+        foreach(answer IN LISTS CS_ANSWERS_${language})
+            set(program answer_${answer}_${language})
+            add_executable(${program} generateStateMachine/checkAnswer.c generateStateMachine/answers/${answer}.${language})
+            add_dependencies(${program} generateStateMachine)
+            target_link_libraries(${program} PRIVATE CorState)
+            target_compile_options(${program} PRIVATE -Wno-unused-function)
+            target_compile_definitions(${program} PRIVATE
+                CS_TOOL_PATH="$<TARGET_FILE:generateStateMachine>"
+                CS_TEST_MACHINE="${CMAKE_CURRENT_SOURCE_DIR}/generateStateMachine/answers/${answer}_${language}.json"
+            )
+            add_test(NAME ${program}
+                COMMAND ${program}
+                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/generateStateMachine/answers
+            )
+            set_tests_properties(${program} PROPERTIES TIMEOUT 30)
+        endforeach()
+    endforeach()
 else()
     message(STATUS "BUILD_TOOLS is OFF: the tests of generateStateMachine are skipped")
 endif()

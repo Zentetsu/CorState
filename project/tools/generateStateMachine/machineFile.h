@@ -54,7 +54,8 @@ typedef struct MachineFile {
     StateMachine* m_sm;
     const char* m_headerPath;
     const char* m_sourcePath;
-    bool m_isCpp;
+    bool m_isCpp;              /* the header or the source is in C++ */
+    bool m_isSourceCpp;        /* the source is compiled as C++, which changes the names of the functions */
     FunctionName* m_functions; /* once each: the actions, then the evaluations, in file order */
     size_t m_functionCount;
     const cJSON* m_variables; /* NULL when there is none */

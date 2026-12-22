@@ -269,17 +269,93 @@ static void testExternC(void) {
 }
 
 /**
- * A function that exists but that the library may not find is left as it is, with a warning.
+ * Check two files: each function that the library would not find is listed with its reason, and creating the missing ones
+ * leaves them as they are and gives the same exit code.
+ * @param isCpp Whether the files are in C++.
+ * @param header The content of the header.
+ * @param source The content of the source.
+ * @param output What the check prints, or an empty text when every function will be found.
  */
-static void testWarnings(void) {
-    putMachine("robot.hpp", "robot.cpp", "move", "start", "stop");
-    putFile("robot.hpp", "void move();\nint start() asm(\"start\");\nint stop() asm(\"stop\");\n");
-    putFile("robot.cpp", "#include \"robot.hpp\"\nvoid move() {}\nstatic int start() { return 1; }\nint stop();\n");
-    TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
+static void assertCheck(bool isCpp, const char* header, const char* source, const char* output) {
+    const char* headerName = isCpp ? "robot.hpp" : "robot.h";
+    const char* sourceName = isCpp ? "robot.cpp" : "robot.c";
+    int code = *output != '\0' ? 1 : 0;
+
+    putMachine(headerName, sourceName, "move", "start", "stop");
+    putFile(headerName, header);
+    putFile(sourceName, source);
+    TEST_ASSERT_EQUAL_INT_MESSAGE(code, runTool("--check machine.json"), getFile("output"));
+    assertFile("output", output);
+
+    TEST_ASSERT_EQUAL_INT(code, runTool("machine.json"));
     assertFile("output", "nothing to create\n");
-    assertContains("errors", "move keeps its C++ name");
-    assertContains("errors", "start is static");
-    assertContains("errors", "stop is declared in robot.cpp but not defined");
+    assertFile(headerName, header);
+    assertFile(sourceName, source);
+    TEST_ASSERT_EQUAL_INT(code, strstr(getFile("errors"), "will not load") != NULL);
+}
+
+/**
+ * Each reason in C++, on functions that the tool leaves to the user.
+ */
+static void testReasonsCpp(void) {
+    assertCheck(true, "void move();\nint start() asm(\"start\");\nint stop() asm(\"stop\");\n", "#include \"robot.hpp\"\nvoid move() {}\nstatic int start() { return 1; }\nint stop();\n",
+                "move\tneeds extern \"C\" or an asm label\nstart\tstatic\nstop\tdeclared but not defined\n");
+    assertCheck(true, "inline void move() {}\nconstexpr int start() { return 1; }\nstatic inline int stop() { return 1; }\n", "#include \"robot.hpp\"\n",
+                "move\tinline\nstart\tinline\nstop\tstatic\n");
+}
+
+/**
+ * Each reason in C, where a name is always plain, and where a declaration without inline makes the function exist.
+ */
+static void testReasonsC(void) {
+    assertCheck(false, "void move(void);\nint stop(void);\n", "#include \"robot.h\"\nvoid move(void);\nstatic int start(void) { return 1; }\ninline int stop(void) { return 1; }\n",
+                "move\tdeclared but not defined\nstart\tstatic\n");
+    assertCheck(false, "inline void move(void) {}\nint start(void);\nint stop(void);\n", "#include \"robot.h\"\nint start(void) { return 1; }\nint stop(void) { return 1; }\n", "move\tinline\n");
+}
+
+/**
+ * The style of the owner, labels in the header and plain definitions in the source, and the other right ones are accepted.
+ */
+static void testNoFalseAlarm(void) {
+    const char* source = "#include \"robot.hpp\"\nvoid move() {}\nint start() { return 1; }\nint stop() { return 1; }\n";
+
+    assertCheck(true, "void move() asm(\"move\");\nint start() asm(\"start\");\nint stop() asm(\"stop\");\n", source, "");
+    assertCheck(true, "extern \"C\" void move();\nextern \"C\" {\nint start();\nint stop();\n}\n", source, "");
+    assertCheck(true, "#include \"names.h\"\nEXPORT void move();\nBEGIN_C\nint start();\nint stop();\nEND_C\n", source, "");
+    assertCheck(true, "#ifdef ROBOT\nvoid move();\nint start();\nint stop();\n#endif\n", source, "");
+    assertCheck(true, "void moveRobot() asm(\"move\");\nint start() asm(\"start\");\nint stop() asm(\"stop\");\n",
+                "#include \"robot.hpp\"\nvoid moveRobot() {}\nint start() { return 1; }\nint stop() { return 1; }\n", "");
+    assertCheck(true, "namespace robot {\nvoid move() asm(\"move\");\n}\nint start() asm(\"start\");\nint stop() asm(\"stop\");\n",
+                "#include \"robot.hpp\"\nnamespace robot {\nvoid move() {}\n}\nint start() { return 1; }\nint stop() { return 1; }\n", "");
+    assertCheck(false, "void move(void);\nint start(void);\nint stop(void);\n", "#include \"robot.h\"\nvoid move(void) {}\nint start(void) { return 1; }\nint stop(void) { return 1; }\n", "");
+}
+
+/**
+ * A C++ source without any #include cannot have the labels of the header. With another one, it may, so only a warning is given.
+ */
+static void testHeaderNotIncluded(void) {
+    const char* header = "void move() asm(\"move\");\nint start() asm(\"start\");\nint stop() asm(\"stop\");\n";
+
+    assertCheck(true, header, "extern \"C\" void move() {}\nint start() { return 1; }\nextern \"C\" int stop() { return 1; }\n", "start\tneeds extern \"C\" or an asm label\n");
+    assertCheck(true, header, "#include \"all.hpp\"\nvoid move() {}\nint start() { return 1; }\nint stop() { return 1; }\n", "");
+    assertContains("errors", "warning: robot.cpp does not include robot.hpp");
+}
+
+/**
+ * The missing functions are created even when others are left to the user, who is told in both modes.
+ */
+static void testRemaining(void) {
+    putMachine("robot.hpp", "robot.cpp", "move", "start", "stop");
+    putFile("robot.hpp", "void move();\nint start();\n");
+    putFile("robot.cpp", "#include \"robot.hpp\"\nvoid move() {}\n");
+    TEST_ASSERT_EQUAL_INT(1, runTool("--check machine.json"));
+    assertFile("output", "move\tneeds extern \"C\" or an asm label\nstart\tmissing\nstop\tmissing\n");
+
+    TEST_ASSERT_EQUAL_INT(1, runTool("machine.json"));
+    assertContains("robot.cpp", "int stop() { return 0; }\n");
+    assertContains("errors", "move is left to you, and the machine will not load: needs extern \"C\" or an asm label\n");
+    assertContains("errors", "start is left to you");
+    TEST_ASSERT_NULL(strstr(getFile("errors"), "stop"));
 }
 
 /**
@@ -288,7 +364,7 @@ static void testWarnings(void) {
 static void testDefinedInHeader(void) {
     putMachine("robot.h", "robot.c", "move", "start", "stop");
     putFile("robot.h", "#ifndef ROBOT_H\n#define ROBOT_H\nstatic inline void move(void) {}\n#endif\n");
-    TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
+    TEST_ASSERT_EQUAL_INT(1, runTool("machine.json"));
     TEST_ASSERT_NULL(strstr(getFile("robot.c"), "move"));
 }
 
@@ -362,14 +438,14 @@ static void testPermissionsAndLink(void) {
 static void testCheck(void) {
     putMachine("robot.h", "robot.c", "move", "start", "stop");
     TEST_ASSERT_EQUAL_INT(1, runTool("--check machine.json"));
-    assertFile("output", "move\nstart\nstop\n");
+    assertFile("output", "move\tmissing\nstart\tmissing\nstop\tmissing\n");
     TEST_ASSERT_NULL(getFile("robot.h"));
     TEST_ASSERT_NULL(getFile("robot.c"));
 
     putFile("robot.h", "void move(void);\nint start(void);\nint stop(void);\n");
     putFile("robot.c", "#include \"robot.h\"\nvoid move(void) {}\nint stop(void) { return 1; }\n");
     TEST_ASSERT_EQUAL_INT(1, runTool("--check machine.json"));
-    assertFile("output", "start\n");
+    assertFile("output", "start\tmissing\n");
 
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
     TEST_ASSERT_EQUAL_INT(0, runTool("--check machine.json"));
@@ -479,6 +555,7 @@ static void testCommandLine(void) {
     TEST_ASSERT_EQUAL_INT(0, runTool("--help"));
     assertContains("output", "Exit codes:");
     assertContains("output", "--check");
+    assertContains("output", "  needs extern \"C\" or an asm label ");
     TEST_ASSERT_EQUAL_INT(0, runTool("--version"));
 
     const char* const wrong[] = {"", "--check", "--other", "-f", "a.json b.json", "--other a.json", "--check a.json b.json"};
@@ -509,7 +586,11 @@ int main(void) {
     RUN_TEST(testFolders);
     RUN_TEST(testCurrentFolder);
     RUN_TEST(testExternC);
-    RUN_TEST(testWarnings);
+    RUN_TEST(testReasonsCpp);
+    RUN_TEST(testReasonsC);
+    RUN_TEST(testNoFalseAlarm);
+    RUN_TEST(testHeaderNotIncluded);
+    RUN_TEST(testRemaining);
     RUN_TEST(testDefinedInHeader);
     RUN_TEST(testWindowsNewlines);
     RUN_TEST(testNoFinalNewline);

@@ -46,6 +46,21 @@ typedef struct Additions {
     char* m_include; /* a line #include */
 } Additions;
 
+/* Where declarations can go in a file. */
+typedef struct Region {
+    size_t m_start;
+    size_t m_end;
+    size_t m_depth; /* the number of #if open: 1 in the guard of a header, or else 0 */
+} Region;
+
+/**
+ * Find the part of a file inside its guard, #ifndef X, #define X and the last #endif. Without a guard, it is the whole file.
+ * @param scan What the file contains.
+ * @param size The size of the file.
+ * @return The part.
+ */
+Region findRegion(const Scan* scan, size_t size);
+
 /**
  * Add lines to the end of a text, after an empty line.
  * @param text The text, or NULL when there is none yet. It is freed or changed.

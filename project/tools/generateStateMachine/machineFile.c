@@ -138,7 +138,8 @@ static bool readPaths(MachineFile* machine, const char* path) {
 
     machine->m_headerPath = header->valuestring;
     machine->m_sourcePath = source->valuestring;
-    machine->m_isCpp = isCppPath(machine->m_headerPath) || isCppPath(machine->m_sourcePath);
+    machine->m_isSourceCpp = isCppPath(machine->m_sourcePath);
+    machine->m_isCpp = machine->m_isSourceCpp || isCppPath(machine->m_headerPath);
 
     if (*getFileName(machine->m_headerPath) == '\0' || *getFileName(machine->m_sourcePath) == '\0' || strcmp(machine->m_headerPath, machine->m_sourcePath) == 0) {
         printMessage("%s: SM.path must name two different files", path);

@@ -209,11 +209,11 @@ static void testConditions(void) {
  */
 static void testPlainNames(void) {
     read("void f(); extern \"C\" void g(); void h() asm(\"h\"); static void i(); inline void j() {}");
-    TEST_ASSERT_FALSE(find("f")->m_isExternC || find("f")->m_isLabelled || find("f")->m_isLocal);
+    TEST_ASSERT_FALSE(find("f")->m_isExternC || find("f")->m_isLabelled || find("f")->m_isStatic || find("f")->m_isInline);
     TEST_ASSERT_TRUE(find("g")->m_isExternC);
     TEST_ASSERT_TRUE(find("h")->m_isLabelled);
-    TEST_ASSERT_TRUE(find("i")->m_isLocal);
-    TEST_ASSERT_TRUE(find("j")->m_isLocal);
+    TEST_ASSERT_TRUE(find("i")->m_isStatic);
+    TEST_ASSERT_TRUE(find("j")->m_isInline);
 
     read("#ifdef __cplusplus\nextern \"C\" {\n#endif\nvoid f();\nvoid g() {}\n#ifdef __cplusplus\n}\n#endif\nvoid h();");
     TEST_ASSERT_TRUE(find("f")->m_isExternC);
@@ -225,12 +225,32 @@ static void testPlainNames(void) {
 }
 
 /**
+ * A word that may be a macro makes a function unsure, since it can hide extern "C" or a label.
+ */
+static void testUnsure(void) {
+    read("void f(); static inline int g(void) { return 0; } int h() noexcept;");
+    TEST_ASSERT_FALSE(find("f")->m_isUnsure || find("g")->m_isUnsure || find("h")->m_isUnsure);
+
+    read("EXPORT void f(); void g() NAMED; void h();");
+    TEST_ASSERT_TRUE(find("f")->m_isUnsure);
+    TEST_ASSERT_TRUE(find("g")->m_isUnsure);
+    TEST_ASSERT_FALSE(find("h")->m_isUnsure);
+
+    read("void f();\nBEGIN_DECLS\nvoid g();\nvoid h();\n");
+    TEST_ASSERT_FALSE(find("f")->m_isUnsure);
+    TEST_ASSERT_TRUE(find("g")->m_isUnsure);
+    TEST_ASSERT_TRUE(find("h")->m_isUnsure);
+}
+
+/**
  * A label is a name of its own, since dlsym finds the function by it.
  */
 static void testOtherLabel(void) {
     read("void startCamera() asm(\"f\");");
     TEST_ASSERT_TRUE(find("f")->m_isLabelled);
     TEST_ASSERT_FALSE(find("startCamera")->m_isLabelled);
+    TEST_ASSERT_EQUAL_STRING("startCamera", find("f")->m_otherName);
+    TEST_ASSERT_NULL(find("startCamera")->m_otherName);
 }
 
 /**
@@ -309,6 +329,7 @@ int main(void) {
     RUN_TEST(testNotFunctions);
     RUN_TEST(testConditions);
     RUN_TEST(testPlainNames);
+    RUN_TEST(testUnsure);
     RUN_TEST(testOtherLabel);
     RUN_TEST(testNamespaces);
     RUN_TEST(testProblems);

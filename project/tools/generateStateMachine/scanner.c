@@ -66,7 +66,12 @@ typedef struct Declaration {
     bool m_isTypedef;
     bool m_isNamespace;
     bool m_isOperator; /* defines an operator, whose name may contain = */
-    bool m_isLocal;
+    bool m_isStatic;
+    bool m_isInline;
+    bool m_isExtern;
+    bool m_isWordUnknown; /* the last word is not of the language */
+    bool m_isUnsure;      /* another one was not */
+    bool m_hasAttribute;
     bool m_isExternC;
     bool m_isExternCpp;
     GroupType m_group;
@@ -86,6 +91,7 @@ typedef struct Scanner {
     size_t m_conditions;
     size_t m_skipped; /* the number of #if open when #if 0 was met, or 0 */
     bool m_isLineStart;
+    bool m_isUnsure; /* a word alone on its line may be a macro that opens extern "C" */
     bool m_isInDirective;
     Directive m_directive;
     size_t m_argumentStart;
@@ -162,8 +168,9 @@ static void resetDeclaration(Scanner* scanner) { memset(&scanner->m_declaration,
  * @param length The length of the name.
  * @param isDefined Whether it has a body.
  * @param isLabelled Whether the name is the one of a label.
+ * @param other The name in C++, when the label is a different one, or NULL.
  */
-static void addFunction(Scanner* scanner, const char* name, size_t length, bool isDefined, bool isLabelled) {
+static void addFunction(Scanner* scanner, const char* name, size_t length, bool isDefined, bool isLabelled, const Token* other) {
     const Declaration* declaration = &scanner->m_declaration;
     Scan* scan = scanner->m_scan;
     bool isExternC = declaration->m_isExternC || (!declaration->m_isExternCpp && isInExternC(scanner));
@@ -173,7 +180,20 @@ static void addFunction(Scanner* scanner, const char* name, size_t length, bool 
         return;
     }
 
-    ScannedFunction function = {copyText(name, length), isDefined, declaration->m_isLocal, isExternC, isLabelled, isInNamespace};
+    ScannedFunction function = {
+        .m_name = copyText(name, length),
+        .m_isDefined = isDefined,
+        .m_isStatic = declaration->m_isStatic,
+        .m_isInline = declaration->m_isInline,
+        .m_isExtern = declaration->m_isExtern,
+        .m_isExternC = isExternC,
+        .m_isLabelled = isLabelled,
+        .m_isUnsure = scanner->m_isUnsure || declaration->m_isUnsure || declaration->m_isWordUnknown,
+        .m_hasAttribute = declaration->m_hasAttribute,
+        .m_depth = scanner->m_conditions,
+        .m_otherName = other != NULL ? copyText(other->m_start, other->m_length) : NULL,
+        .m_isInNamespace = isInNamespace,
+    };
     scan->m_functions = (ScannedFunction*)growArray(scan->m_functions, scan->m_functionCount, sizeof(ScannedFunction));
     scan->m_functions[scan->m_functionCount] = function;
     scan->m_functionCount++;
@@ -193,9 +213,9 @@ static void endFunction(Scanner* scanner, bool isDefined) {
         bool hasLabel = label->m_length > 2;
         bool isSame = hasLabel && label->m_length - 2 == function->m_length && strncmp(label->m_start + 1, function->m_start, function->m_length) == 0;
 
-        addFunction(scanner, function->m_start, function->m_length, isDefined, isSame);
+        addFunction(scanner, function->m_start, function->m_length, isDefined, isSame, NULL);
         if (hasLabel && !isSame) {
-            addFunction(scanner, label->m_start + 1, label->m_length - 2, isDefined, true);
+            addFunction(scanner, label->m_start + 1, label->m_length - 2, isDefined, true, function);
         }
     }
 
@@ -227,6 +247,7 @@ static void readWord(Scanner* scanner, const Token* token) {
     Scan* scan = scanner->m_scan;
 
     if (isTokenIn(token, " __attribute__ __attribute __declspec alignas _Alignas noexcept throw ")) {
+        declaration->m_hasAttribute = declaration->m_hasAttribute || !isTokenIn(token, " alignas _Alignas noexcept throw ");
         declaration->m_group = GROUP_ATTRIBUTE;
         return;
     }
@@ -243,7 +264,13 @@ static void readWord(Scanner* scanner, const Token* token) {
     declaration->m_isTypedef = declaration->m_isTypedef || isToken(token, "typedef") || isToken(token, "using");
     declaration->m_isNamespace = declaration->m_isNamespace || isToken(token, "namespace");
     declaration->m_isOperator = declaration->m_isOperator || isToken(token, "operator");
-    declaration->m_isLocal = declaration->m_isLocal || isTokenIn(token, " static inline __inline __inline__ constexpr consteval ");
+    declaration->m_isStatic = declaration->m_isStatic || isToken(token, "static");
+    declaration->m_isInline = declaration->m_isInline || isTokenIn(token, " inline __inline __inline__ constexpr consteval ");
+    declaration->m_isExtern = declaration->m_isExtern || isToken(token, "extern");
+    declaration->m_isUnsure = declaration->m_isUnsure || declaration->m_isWordUnknown;
+    declaration->m_isWordUnknown = !isTokenIn(token,
+                                              " static inline __inline __inline__ constexpr consteval extern void int bool _Bool char short long signed unsigned float double auto const volatile "
+                                              "override final try ");
     declaration->m_isWordAfterType = declaration->m_isAfterType;
     declaration->m_word = *token;
     declaration->m_isWordLast = true;
@@ -280,6 +307,7 @@ static void openParenthesis(Scanner* scanner) {
     if (declaration->m_isWordLast && declaration->m_isWordAfterType && !declaration->m_isAssigned && !declaration->m_isTypedef) {
         endFunction(scanner, false);
         declaration->m_function = declaration->m_word;
+        declaration->m_isWordUnknown = false;
     }
 
     declaration->m_hasParameters = true;
@@ -421,6 +449,7 @@ static bool readBracket(Scanner* scanner, const Token* token) {
     bool isSign = token->m_type == TOKEN_SIGN;
 
     if (isSign && *token->m_start == '[') {
+        scanner->m_declaration.m_hasAttribute = true;
         scanner->m_brackets++;
         return true;
     }
@@ -606,6 +635,8 @@ static void readAnyToken(Scanner* scanner, const Token* token) {
             endDirective(scanner);
         }
 
+        scanner->m_isUnsure = scanner->m_isUnsure || (scanner->m_declaration.m_tokenCount == 1 && scanner->m_declaration.m_isWordUnknown);
+
         scanner->m_isLineStart = true;
         addFreeLine(scanner, (size_t)(token->m_start - scanner->m_text) + token->m_length);
         return;
@@ -672,6 +703,7 @@ Scan scanText(const char* text) {
 void freeScan(Scan* scan) {
     for (size_t i = 0; i < scan->m_functionCount; i++) {
         free(scan->m_functions[i].m_name);
+        free(scan->m_functions[i].m_otherName);
     }
     for (size_t i = 0; i < scan->m_nameCount; i++) {
         free(scan->m_names[i]);

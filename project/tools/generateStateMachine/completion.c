@@ -53,13 +53,6 @@ typedef struct Insertion {
     bool m_isAttached; /* no empty line before it: it follows the comment of its section, or another #include */
 } Insertion;
 
-/* Where declarations can go in a file. */
-typedef struct Region {
-    size_t m_start;
-    size_t m_end;
-    size_t m_depth; /* the number of #if open: 1 in the guard of a header, or else 0 */
-} Region;
-
 char* addLine(char* text, const char* line) {
     char* longer = text != NULL ? formatText("%s\n%s\n", text, line) : formatText("%s\n", line);
 
@@ -68,13 +61,7 @@ char* addLine(char* text, const char* line) {
     return longer;
 }
 
-/**
- * Find the part of a file inside its guard, #ifndef X, #define X and the last #endif. Without a guard, it is the whole file.
- * @param scan What the file contains.
- * @param size The size of the file.
- * @return The part.
- */
-static Region findRegion(const Scan* scan, size_t size) {
+Region findRegion(const Scan* scan, size_t size) {
     const Directive* directives = scan->m_directives;
     size_t count = scan->m_directiveCount;
     Region whole = {0, size, 0};
