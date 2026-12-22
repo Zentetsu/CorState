@@ -1,0 +1,112 @@
+/*
+ * File: scanner.h
+ * Created Date: Tuesday, December 22nd 2026, 4:42:40 pm
+ * Author: Zentetsu
+ *
+ * ----
+ *
+ * Last Modified: Tue Dec 22 2026
+ * Modified By: Zentetsu
+ *
+ * ----
+ *
+ * Project: CorState
+ * Copyright (c) 2026 Zentetsu
+ *
+ * ----
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * ----
+ * HISTORY:
+ * Date      	By	Comments
+ * ----------	---	---------------------------------------------------------
+ */
+
+#ifndef SCANNER_H
+#define SCANNER_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+/* The parts of a header or of a source, each after a comment such as STATE DEFINITION. */
+typedef enum Section { SECTION_VARIABLE, SECTION_STATE, SECTION_TRANSITION, SECTION_COUNT } Section;
+
+/* A function declared or defined outside of any class and of any function body. */
+typedef struct ScannedFunction {
+    char* m_name;
+    bool m_isDefined;
+    bool m_isLocal;       /* static or inline: dlsym may not find it */
+    bool m_isExternC;     /* extern "C", alone or by a block */
+    bool m_isLabelled;    /* has the label asm("name"), which is its plain name */
+    bool m_isInNamespace; /* only noted when it has a plain name, as the others are different functions */
+} ScannedFunction;
+
+/* A comment that starts a section. */
+typedef struct Marker {
+    Section m_section;
+    size_t m_start;
+    size_t m_end;
+} Marker;
+
+/* A line of the preprocessor. */
+typedef struct Directive {
+    char* m_keyword;
+    char* m_argument;
+    size_t m_start;
+    size_t m_end;
+    size_t m_depth; /* the number of #if open after it */
+} Directive;
+
+/* The start of a line where something can be added: not in a comment, a declaration, a body, a class or a namespace. */
+typedef struct FreeLine {
+    size_t m_offset;
+    size_t m_depth; /* the number of #if open there */
+} FreeLine;
+
+/* What a text in C or C++ contains. Offsets are from the start of the text. */
+typedef struct Scan {
+    ScannedFunction* m_functions;
+    size_t m_functionCount;
+    char** m_names; /* every word used outside of parentheses and bodies: the variables are among them */
+    size_t m_nameCount;
+    size_t* m_itemEnds; /* the end of each declaration and definition */
+    size_t m_itemCount;
+    Marker* m_markers;
+    size_t m_markerCount;
+    Directive* m_directives;
+    size_t m_directiveCount;
+    FreeLine* m_freeLines;
+    size_t m_freeLineCount;
+    size_t m_firstCode;    /* the first word that is neither a comment nor for the preprocessor */
+    size_t m_lastCode;     /* the end of the last one */
+    const char* m_problem; /* why nothing can be added safely, or NULL */
+    size_t m_problemLine;
+} Scan;
+
+/**
+ * Find what a text in C or C++ contains, without compiling it: macros are not replaced, and the conditions of the
+ * preprocessor are not evaluated, except #if 0.
+ * @param text The text, which ends with a NUL character.
+ * @return What it contains, to free with freeScan.
+ */
+Scan scanText(const char* text);
+
+/**
+ * Free a scan.
+ * @param scan The scan.
+ */
+void freeScan(Scan* scan);
+
+#endif /* SCANNER_H */

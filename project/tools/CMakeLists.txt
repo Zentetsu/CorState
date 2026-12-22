@@ -40,14 +40,24 @@ include(GNUInstallDirs)
 # Code generation: generateStateMachine
 #
 # The explicit command that creates the missing functions of a machine (B20).
-# Links the static library for the vendored cJSON.
+# Links the static library, whose loader reads the machine. Everything but main is
+# in a library of its own, for the tests.
 # -----------------------------------------------------------------------------
-add_executable(generateStateMachine
-    generateStateMachine/generateStateMachine.c
-    generateStateMachine/main.c
+add_library(corstate_generator STATIC
+    generateStateMachine/util.c
+    generateStateMachine/textFile.c
+    generateStateMachine/machineFile.c
+    generateStateMachine/tokenizer.c
+    generateStateMachine/scanner.c
+    generateStateMachine/completion.c
+    generateStateMachine/generator.c
 )
 
-target_link_libraries(generateStateMachine PRIVATE corstate_static)
+target_include_directories(corstate_generator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/generateStateMachine)
+target_link_libraries(corstate_generator PUBLIC corstate_static)
+
+add_executable(generateStateMachine generateStateMachine/main.c)
+target_link_libraries(generateStateMachine PRIVATE corstate_generator)
 
 target_compile_definitions(generateStateMachine PRIVATE
     CS_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}

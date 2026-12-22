@@ -1,0 +1,90 @@
+/*
+ * File: toolRunner.h
+ * Created Date: Tuesday, December 22nd 2026, 4:47:17 pm
+ * Author: Zentetsu
+ *
+ * ----
+ *
+ * Last Modified: Tue Dec 22 2026
+ * Modified By: Zentetsu
+ *
+ * ----
+ *
+ * Project: CorState
+ * Copyright (c) 2026 Zentetsu
+ *
+ * ----
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * ----
+ * HISTORY:
+ * Date      	By	Comments
+ * ----------	---	---------------------------------------------------------
+ */
+
+#ifndef TOOL_RUNNER_H
+#define TOOL_RUNNER_H
+
+#include <stdbool.h>
+
+/**
+ * Create an empty folder for a test. The program stops when it cannot be created.
+ */
+void openFolder(void);
+
+/**
+ * Remove the folder of the test and everything in it.
+ */
+void closeFolder(void);
+
+/**
+ * Write a file in the folder of the test. The program stops when it cannot be written.
+ * @param name The name of the file.
+ * @param text Its content.
+ */
+void putFile(const char* name, const char* text);
+
+/**
+ * Read a file of the folder of the test. The text is valid until the same file, or four others, are read.
+ * @param name The name of the file.
+ * @return Its content, or NULL when it does not exist.
+ */
+const char* getFile(const char* name);
+
+/**
+ * Write a machine file, machine.json, of one state and two transitions.
+ * @param header The path to the header.
+ * @param source The path to the source.
+ * @param action The action of the state.
+ * @param in The evaluation of the initial transition.
+ * @param out The evaluation of the final transition.
+ */
+void putMachine(const char* header, const char* source, const char* action, const char* in, const char* out);
+
+/**
+ * Run a command in the folder of the test.
+ * @param command The command; its outputs go to the files output and errors.
+ * @return Its exit code, or -1 when it was killed.
+ */
+int runCommand(const char* command);
+
+/**
+ * Run generateStateMachine in the folder of the test.
+ * @param arguments The arguments.
+ * @return Its exit code, or -1 when it was killed.
+ */
+int runTool(const char* arguments);
+
+#endif /* TOOL_RUNNER_H */

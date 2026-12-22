@@ -55,7 +55,7 @@ endif()
 # Options
 # -----------------------------------------------------------------------------
 option(BUILD_TESTS  "Build test suite (fetches Unity)"      OFF)
-option(BUILD_TOOLS  "Build the generateStateMachine tool"   OFF)
+option(BUILD_TOOLS  "Build the generateStateMachine tool"   ON)
 
 # -----------------------------------------------------------------------------
 # Platform detection

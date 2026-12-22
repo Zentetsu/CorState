@@ -72,12 +72,15 @@ CLANG_FLAGS = [
     "-D_POSIX_C_SOURCE=200809L",
     '-DCS_TEST_DATA_DIR=""',
     '-DCS_TEST_OUTPUT_DIR=""',
+    '-DCS_TOOL_PATH=""',
+    '-DCS_TEST_MACHINE=""',
     "-DCS_VERSION_MAJOR=0",
     "-DCS_VERSION_MINOR=0",
     "-DCS_VERSION_PATCH=0",
     "-Iproject/cs/include",
     "-Iproject/cs/src",
     "-Iproject/tests",
+    "-Iproject/tools/generateStateMachine",
     "-ferror-limit=0",
 ]
 

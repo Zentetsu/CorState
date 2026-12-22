@@ -44,6 +44,12 @@
 #include "report/report.h"
 
 CsError csLoadJSONFile(StateMachine* sm, const char* filename, bool strict) {
+    const FunctionFinder finder = {findAction, findEvaluation};
+
+    return loadMachine(sm, filename, strict, &finder);
+}
+
+CsError loadMachine(StateMachine* sm, const char* filename, bool strict, const FunctionFinder* finder) {
     clearError(sm);
 
     if (filename == NULL) {
@@ -57,7 +63,7 @@ CsError csLoadJSONFile(StateMachine* sm, const char* filename, bool strict) {
     CsError error = readJSONFile(sm, filename);
 
     if (error == CS_ERR_OK) {
-        error = initSMByTFF(sm);
+        error = initSMByTFF(sm, finder);
     }
     if (error == CS_ERR_OK) {
         error = csCheckStateMachineIntegrity(sm, strict);
@@ -172,7 +178,7 @@ static CsError addMissing(StateMachine* sm, List* missing, char* name) {
     return CS_ERR_OK;
 }
 
-CsError initStByTFF(StateMachine* sm, State* state, const cJSON* parsedState, List* missing) {
+CsError initStByTFF(StateMachine* sm, State* state, const cJSON* parsedState, List* missing, const FunctionFinder* finder) {
     const char* name = parsedState->string;
     const cJSON* action = cJSON_GetObjectItemCaseSensitive(parsedState, "action");
     const cJSON* parent = cJSON_GetObjectItemCaseSensitive(parsedState, "parent");
@@ -199,7 +205,7 @@ CsError initStByTFF(StateMachine* sm, State* state, const cJSON* parsedState, Li
 
     csSetStEncapsulatedModule(state, isEncapsulating);
 
-    if (!findAction(action->valuestring, &fct)) {
+    if (!finder->m_findAction(action->valuestring, &fct)) {
         return addMissing(sm, missing, action->valuestring);
     }
 
@@ -208,7 +214,7 @@ CsError initStByTFF(StateMachine* sm, State* state, const cJSON* parsedState, Li
     return CS_ERR_OK;
 }
 
-CsError initTrByTFF(StateMachine* sm, Transition* transition, const cJSON* parsedTransition, List* missing) {
+CsError initTrByTFF(StateMachine* sm, Transition* transition, const cJSON* parsedTransition, List* missing, const FunctionFinder* finder) {
     const char* name = parsedTransition->string;
     const cJSON* evaluation = cJSON_GetObjectItemCaseSensitive(parsedTransition, "evaluation");
     int (*fct)(void) = NULL;
@@ -233,7 +239,7 @@ CsError initTrByTFF(StateMachine* sm, Transition* transition, const cJSON* parse
         return setError(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, "transition %s has no evaluation name", name);
     }
 
-    if (!findEvaluation(evaluation->valuestring, &fct)) {
+    if (!finder->m_findEvaluation(evaluation->valuestring, &fct)) {
         return addMissing(sm, missing, evaluation->valuestring);
     }
 
@@ -247,9 +253,10 @@ CsError initTrByTFF(StateMachine* sm, Transition* transition, const cJSON* parse
  * @param sm The state machine.
  * @param parsedState The description of the state.
  * @param missing The names of the functions that were not found.
+ * @param finder How to find the functions.
  * @return The error code.
  */
-static CsError loadState(StateMachine* sm, const cJSON* parsedState, List* missing) {
+static CsError loadState(StateMachine* sm, const cJSON* parsedState, List* missing, const FunctionFinder* finder) {
     State* state = csCreateState(CS_NO_ID);
 
     if (state == NULL || csAddState(sm, state) != CS_ERR_OK) {
@@ -258,7 +265,7 @@ static CsError loadState(StateMachine* sm, const cJSON* parsedState, List* missi
         return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to load the machine");
     }
 
-    return initStByTFF(sm, state, parsedState, missing);
+    return initStByTFF(sm, state, parsedState, missing, finder);
 }
 
 /**
@@ -266,9 +273,10 @@ static CsError loadState(StateMachine* sm, const cJSON* parsedState, List* missi
  * @param sm The state machine.
  * @param parsedTransition The description of the transition.
  * @param missing The names of the functions that were not found.
+ * @param finder How to find the functions.
  * @return The error code.
  */
-static CsError loadTransition(StateMachine* sm, const cJSON* parsedTransition, List* missing) {
+static CsError loadTransition(StateMachine* sm, const cJSON* parsedTransition, List* missing, const FunctionFinder* finder) {
     Transition* transition = csCreateTransition(CS_NO_ID);
 
     if (transition == NULL || csAddTransition(sm, transition) != CS_ERR_OK) {
@@ -277,7 +285,7 @@ static CsError loadTransition(StateMachine* sm, const cJSON* parsedTransition, L
         return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to load the machine");
     }
 
-    return initTrByTFF(sm, transition, parsedTransition, missing);
+    return initTrByTFF(sm, transition, parsedTransition, missing, finder);
 }
 
 /**
@@ -286,17 +294,18 @@ static CsError loadTransition(StateMachine* sm, const cJSON* parsedTransition, L
  * @param states The description of the states.
  * @param transitions The description of the transitions.
  * @param missing The names of the functions that were not found, completed.
+ * @param finder How to find the functions.
  * @return The error code.
  */
-static CsError loadParts(StateMachine* sm, const cJSON* states, const cJSON* transitions, List* missing) {
+static CsError loadParts(StateMachine* sm, const cJSON* states, const cJSON* transitions, List* missing, const FunctionFinder* finder) {
     CsError error = CS_ERR_OK;
 
     for (const cJSON* item = states->child; item != NULL && error == CS_ERR_OK; item = item->next) {
-        error = loadState(sm, item, missing);
+        error = loadState(sm, item, missing, finder);
     }
 
     for (const cJSON* item = transitions->child; item != NULL && error == CS_ERR_OK; item = item->next) {
-        error = loadTransition(sm, item, missing);
+        error = loadTransition(sm, item, missing, finder);
     }
 
     return error;
@@ -335,7 +344,7 @@ static CsError setMissingError(StateMachine* sm, const List* missing) {
     return error;
 }
 
-CsError initSMByTFF(StateMachine* sm) {
+CsError initSMByTFF(StateMachine* sm, const FunctionFinder* finder) {
     const cJSON* details = getObject(getObject(sm->m_data, "SM"), "StateMachine");
     const cJSON* states = getObject(details, "State");
     const cJSON* transitions = getObject(details, "Transition");
@@ -350,7 +359,7 @@ CsError initSMByTFF(StateMachine* sm) {
         return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to load the machine");
     }
 
-    CsError error = loadParts(sm, states, transitions, missing);
+    CsError error = loadParts(sm, states, transitions, missing, finder);
 
     if (error == CS_ERR_OK && getListSize(missing) > 0) {
         error = setMissingError(sm, missing);

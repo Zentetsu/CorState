@@ -22,7 +22,7 @@ Version 2 of the C library is a rewrite, with a new API. See [docs/BEHAVIOR.md](
 > cmake -B build # CONDA ENV add: -DCMAKE_INSTALL_PREFIX=$CONDA_PREFIX
 > cmake --build build && cmake --install build
 ```
-Add ``-DBUILD_TESTS=ON`` for the tests, and ``-DBUILD_TOOLS=ON`` for the code generation.
+Add ``-DBUILD_TESTS=ON`` for the tests, and ``-DBUILD_TOOLS=OFF`` to leave out the command `generateStateMachine`.
 
 ### Use case
 #### Build a program
@@ -161,10 +161,36 @@ int main(void) {
 The machine owns what is added to it. It must be checked before it runs, and again after any change. These functions can be
 `static`, and need no plain name in C++: nothing looks for their names.
 
-#### Code generation from JSON file
+#### Create the missing functions
+When a machine names functions that your code does not have yet, `generateStateMachine` creates them. Run it from the folder of
+your project after changing the machine; loading a machine never writes anything.
 ```console
-> generateStateMachine -f ./path/to/file.json
+> generateStateMachine robot.json          # creates them
+> generateStateMachine --check robot.json  # lists them, one on each line, and writes nothing
 ```
+The key `path` of the machine gives the header and the source, from the current folder: `"path": ["robot.hpp", "robot.cpp"]`.
+They are in C++ when one of them ends with `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh` or `.hxx`, and in C otherwise.
+
+| | C | C++ |
+|---|---|---|
+| Header | `void readConfig(void);` | `void readConfig() asm("readConfig");` |
+| | `int validConfig(void);` | `int validConfig() asm("validConfig");` |
+| Source | `void readConfig(void) {}` | `void readConfig() {}` |
+| | `int validConfig(void) { return 0; }` | `int validConfig() { return 0; }` |
+
+Only these two files are read: a function that you define in a third one would be created again. What they contain is never
+changed: functions are added after those that follow the comments `/* STATE DEFINITION */` and
+`/* TRANSITION DEFINITION */`, or at the end of a file without them. An evaluation that you have not written yet is false, so
+the machine stops there with an error instead of running on. Of the variables of the machine, only those whose type is certain
+are created: `true` and `false`, and a text in C++.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | nothing is missing, or everything was created |
+| 1 | `--check`: functions are missing |
+| 2 | wrong command line |
+| 3 | the machine file cannot be read, or is refused |
+| 4 | the header or the source cannot be read, completed or written |
 
 ### More
 [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](http://www.gnu.org/licenses/gpl-3.0)

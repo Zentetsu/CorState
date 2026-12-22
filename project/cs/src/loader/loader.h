@@ -39,6 +39,23 @@
 
 #include "machine/stateMachine.h"
 
+/* How the functions that a file names are found: by dlsym for csLoadJSONFile, and without looking for them in the tool that
+ * creates them (B20). */
+typedef struct FunctionFinder {
+    bool (*m_findAction)(const char* name, void (**action)(void));
+    bool (*m_findEvaluation)(const char* name, int (**evaluation)(void));
+} FunctionFinder;
+
+/**
+ * Load a machine from a file and check it: what csLoadJSONFile does, with a chosen way to find the functions.
+ * @param sm The state machine, empty.
+ * @param filename The path to the JSON file.
+ * @param strict Whether there must be exactly one final transition.
+ * @param finder How to find the functions.
+ * @return The error code. On an error the machine is left empty.
+ */
+CsError loadMachine(StateMachine* sm, const char* filename, bool strict, const FunctionFinder* finder);
+
 /**
  * Read a JSON file into m_data, which keeps it for the names of the states. The file is opened for reading only (B20).
  * @param sm The state machine.
@@ -51,9 +68,10 @@ CsError readJSONFile(StateMachine* sm, const char* filename);
  * Add the states and the transitions of m_data to a machine, in file order. It goes on after a missing function, to
  * list them all (B13).
  * @param sm The state machine.
+ * @param finder How to find the functions.
  * @return The error code: CS_ERR_MISSING_FUNCTION, with every missing name in the message.
  */
-CsError initSMByTFF(StateMachine* sm);
+CsError initSMByTFF(StateMachine* sm, const FunctionFinder* finder);
 
 /**
  * Initialize a state from its description in a file.
@@ -61,9 +79,10 @@ CsError initSMByTFF(StateMachine* sm);
  * @param state The state.
  * @param parsedState The description of the state; its key is the name of the state.
  * @param missing The names of the functions that were not found, completed when the action is one of them.
+ * @param finder How to find the functions.
  * @return The error code.
  */
-CsError initStByTFF(StateMachine* sm, State* state, const cJSON* parsedState, List* missing);
+CsError initStByTFF(StateMachine* sm, State* state, const cJSON* parsedState, List* missing, const FunctionFinder* finder);
 
 /**
  * Initialize a transition from its description in a file.
@@ -71,8 +90,9 @@ CsError initStByTFF(StateMachine* sm, State* state, const cJSON* parsedState, Li
  * @param transition The transition.
  * @param parsedTransition The description of the transition.
  * @param missing The names of the functions that were not found, completed when the evaluation is one of them.
+ * @param finder How to find the functions.
  * @return The error code.
  */
-CsError initTrByTFF(StateMachine* sm, Transition* transition, const cJSON* parsedTransition, List* missing);
+CsError initTrByTFF(StateMachine* sm, Transition* transition, const cJSON* parsedTransition, List* missing, const FunctionFinder* finder);
 
 #endif /* LOADER_H */

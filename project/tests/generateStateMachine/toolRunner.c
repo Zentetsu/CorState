@@ -1,0 +1,128 @@
+/*
+ * File: toolRunner.c
+ * Created Date: Tuesday, December 22nd 2026, 4:47:17 pm
+ * Author: Zentetsu
+ *
+ * ----
+ *
+ * Last Modified: Tue Dec 22 2026
+ * Modified By: Zentetsu
+ *
+ * ----
+ *
+ * Project: CorState
+ * Copyright (c) 2026 Zentetsu
+ *
+ * ----
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * ----
+ * HISTORY:
+ * Date      	By	Comments
+ * ----------	---	---------------------------------------------------------
+ */
+
+#include "generateStateMachine/toolRunner.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define TEXT_COUNT 4
+#define TEXT_SIZE 65536
+
+static char folder[1024];
+static char texts[TEXT_COUNT][TEXT_SIZE];
+static int nextText = 0;
+
+/**
+ * Open a file of the folder of the test.
+ * @param name The name of the file.
+ * @param mode The mode of fopen.
+ * @return The file, or NULL.
+ */
+static FILE* openFile(const char* name, const char* mode) {
+    char path[2048];
+
+    snprintf(path, sizeof(path), "%s/%s", folder, name);
+
+    return fopen(path, mode);
+}
+
+void openFolder(void) {
+    snprintf(folder, sizeof(folder), "%s/tool_XXXXXX", CS_TEST_OUTPUT_DIR);
+
+    if (mkdtemp(folder) == NULL) {
+        abort();
+    }
+}
+
+void closeFolder(void) {
+    if (runCommand("chmod -R u+w . && rm -rf \"$PWD\"") != 0) {
+        abort();
+    }
+}
+
+void putFile(const char* name, const char* text) {
+    FILE* file = openFile(name, "w");
+
+    if (file == NULL || fputs(text, file) < 0 || fclose(file) != 0) {
+        abort();
+    }
+}
+
+const char* getFile(const char* name) {
+    FILE* file = openFile(name, "r");
+    char* text = texts[nextText];
+
+    if (file == NULL) {
+        return NULL;
+    }
+
+    text[fread(text, 1, TEXT_SIZE - 1, file)] = '\0';
+    fclose(file);
+    nextText = (nextText + 1) % TEXT_COUNT;
+
+    return text;
+}
+
+void putMachine(const char* header, const char* source, const char* action, const char* in, const char* out) {
+    char text[4096];
+
+    snprintf(text, sizeof(text),
+             "{\"SM\": {\"path\": [\"%s\", \"%s\"], \"StateMachine\": {\"Variable\": {}, \"State\": {\"s\": {\"id\": 1, \"action\": \"%s\"}}, \"Transition\": {"
+             "\"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"%s\"}, \"out\": {\"id\": 1, \"id_in\": 1, \"id_out\": \"inf\", \"evaluation\": \"%s\"}}}}}",
+             header, source, action, in, out);
+    putFile("machine.json", text);
+}
+
+int runCommand(const char* command) {
+    char line[8192];
+
+    snprintf(line, sizeof(line), "cd \"%s\" && { %s; } >output 2>errors", folder, command);
+    int status = system(line);
+
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+int runTool(const char* arguments) {
+    char command[3072];
+
+    snprintf(command, sizeof(command), "\"%s\" %s", CS_TOOL_PATH, arguments);
+
+    return runCommand(command);
+}

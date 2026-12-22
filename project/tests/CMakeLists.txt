@@ -147,3 +147,63 @@ foreach(program IN LISTS CS_LANGUAGE_PROGRAMS)
         target_compile_definitions(${program} PRIVATE CS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
     endif()
 endforeach()
+
+# -----------------------------------------------------------------------------
+# generateStateMachine (B20)
+# -----------------------------------------------------------------------------
+if(BUILD_TOOLS)
+    add_executable(test_scanner generateStateMachine/test_scanner.c)
+    target_link_libraries(test_scanner PRIVATE corstate_generator unity)
+    add_test(NAME test_scanner COMMAND test_scanner)
+    set_tests_properties(test_scanner PROPERTIES TIMEOUT 30)
+
+    # These run the command itself
+    add_executable(test_generateStateMachine
+        generateStateMachine/test_generateStateMachine.c
+        generateStateMachine/toolRunner.c
+    )
+    add_dependencies(test_generateStateMachine generateStateMachine)
+    target_include_directories(test_generateStateMachine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(test_generateStateMachine PRIVATE unity)
+    target_compile_definitions(test_generateStateMachine PRIVATE
+        CS_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+        CS_TOOL_PATH="$<TARGET_FILE:generateStateMachine>"
+    )
+    add_test(NAME test_generateStateMachine COMMAND test_generateStateMachine)
+    set_tests_properties(test_generateStateMachine PROPERTIES TIMEOUT 60)
+
+    # From a machine and an empty folder to a program that loads the machine. The
+    # files are created during the build, and compiled with every warning as an error.
+    set(CS_GENERATED_LANGUAGES c)
+    if(CMAKE_CXX_COMPILER)
+        list(APPEND CS_GENERATED_LANGUAGES cpp)
+    endif()
+
+    foreach(language IN LISTS CS_GENERATED_LANGUAGES)
+        set(machine ${CMAKE_CURRENT_SOURCE_DIR}/data/generated_${language}.json)
+        set(folder ${CMAKE_CURRENT_BINARY_DIR}/generated_${language})
+        add_custom_command(
+            OUTPUT ${folder}/robot.${language}
+            COMMAND ${CMAKE_COMMAND} -E remove_directory ${folder}
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${folder}
+            COMMAND ${CMAKE_COMMAND} -E chdir ${folder} $<TARGET_FILE:generateStateMachine> ${machine}
+            DEPENDS generateStateMachine ${machine}
+            COMMENT "Creating the functions of generated_${language}.json"
+        )
+        set_source_files_properties(${folder}/robot.${language} PROPERTIES
+            COMPILE_OPTIONS "-Wall;-Wextra;-Wpedantic;-Werror")
+
+        add_executable(test_generated_${language} generateStateMachine/loadGenerated.c ${folder}/robot.${language})
+        set_target_properties(test_generated_${language} PROPERTIES
+            CXX_STANDARD 17
+            CXX_STANDARD_REQUIRED ON
+            CXX_EXTENSIONS OFF
+        )
+        target_link_libraries(test_generated_${language} PRIVATE CorState)
+        target_compile_definitions(test_generated_${language} PRIVATE CS_TEST_MACHINE="${machine}")
+        add_test(NAME test_generated_${language} COMMAND test_generated_${language})
+        set_tests_properties(test_generated_${language} PROPERTIES TIMEOUT 30)
+    endforeach()
+else()
+    message(STATUS "BUILD_TOOLS is OFF: the tests of generateStateMachine are skipped")
+endif()

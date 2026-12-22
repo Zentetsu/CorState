@@ -36,43 +36,92 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <unistd.h>
 
-#include "generateStateMachine.h"
+#include "generator.h"
+#include "machineFile.h"
+#include "util.h"
 
 /**
- * Print the version of the tool.
+ * Print how to use the command.
+ * @param stream Where to print it.
  */
-static void printVersion(void) { printf("Version: %d.%d.%d\n", CS_VERSION_MAJOR, CS_VERSION_MINOR, CS_VERSION_PATCH); }
+static void printUsage(FILE* stream) {
+    fputs(
+        "Usage: generateStateMachine <file.json>          create the missing functions\n"
+        "       generateStateMachine --check <file.json>  list them, and write nothing\n"
+        "       generateStateMachine --help | --version\n",
+        stream);
+}
 
 /**
- * Generate the missing functions of a machine, or print the version.
+ * Print the help.
+ */
+static void printHelp(void) {
+    printUsage(stdout);
+    puts(
+        "\n"
+        "Creates the actions and the evaluations that a state machine names, and that the header and\n"
+        "the source of its key \"path\" do not have yet. What these files contain is never changed: the\n"
+        "functions are added to them. An action does nothing, and an evaluation returns 0.\n"
+        "\n"
+        "The paths of the header and of the source start from the current folder. They are C++ when one\n"
+        "of them ends with .cpp, .cc, .cxx, .hpp, .hh or .hxx, and C otherwise.\n"
+        "\n"
+        "Exit codes:\n"
+        "  0  nothing is missing, or everything was created\n"
+        "  1  --check: functions are missing; they are listed on the standard output, one on each line\n"
+        "  2  wrong command line\n"
+        "  3  the machine file cannot be read, or is refused\n"
+        "  4  the header or the source cannot be read, completed or written; neither has changed");
+}
+
+/**
+ * Load a machine, then create or list its missing functions.
+ * @param path The path to the JSON file.
+ * @param isChecking Whether to list them only.
+ * @return The exit code.
+ */
+static ExitCode run(const char* path, bool isChecking) {
+    MachineFile machine;
+    ExitCode code = loadMachineFile(&machine, path);
+
+    if (code == EXIT_DONE) {
+        code = isChecking ? listMissingFunctions(&machine) : createFunctions(&machine);
+    }
+
+    freeMachineFile(&machine);
+
+    return code;
+}
+
+/**
+ * Create the missing functions of a state machine (B20).
  * @param argc The number of arguments.
- * @param argv The arguments: -f and the path to the JSON file, or -v.
- * @return 0, or 1 on an error.
+ * @param argv The arguments; -f before the file is accepted, as in version 1.
+ * @return The exit code.
  */
 int main(int argc, char* argv[]) {
-    if (argc == 1) {
-        printf("Usage: %s -f <filename> | -v\n", argv[0]);
-        return 1;
+    const char* option = argc > 1 ? argv[1] : "";
+
+    if (argc == 2 && (strcmp(option, "--help") == 0 || strcmp(option, "-h") == 0)) {
+        printHelp();
+        return EXIT_DONE;
     }
 
-    if ((argc == 2) && strcmp(argv[1], "-v") == 0) {
-        printVersion();
-    } else if ((argc == 3) && strncmp(argv[1], "-f", 2) == 0) {
-        if ((access(argv[2], F_OK) != 0)) {
-            perror("Usage: generateStateMachine <file>\n");
-            return 1;
-        }
-
-        if (loadJSONFile(argv[2])) {
-            perror("Error loading JSON file.\n");
-            return 1;
-        }
-    } else {
-        printf("Invalid option. Use -f<filename> or -v.\n");
-        return 1;
+    if (argc == 2 && (strcmp(option, "--version") == 0 || strcmp(option, "-v") == 0)) {
+        printf("generateStateMachine %d.%d.%d\n", CS_VERSION_MAJOR, CS_VERSION_MINOR, CS_VERSION_PATCH);
+        return EXIT_DONE;
     }
 
-    return 0;
+    if (argc == 2 && *option != '-' && *option != '\0') {
+        return run(option, false);
+    }
+
+    if (argc == 3 && (strcmp(option, "--check") == 0 || strcmp(option, "-f") == 0)) {
+        return run(argv[2], strcmp(option, "--check") == 0);
+    }
+
+    printUsage(stderr);
+
+    return EXIT_USAGE;
 }

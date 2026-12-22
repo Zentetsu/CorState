@@ -10,8 +10,8 @@ does; this document says **where** each part of it lives. The organization follo
 | Path | Content |
 |---|---|
 | `project/cs/` | The library: public headers in `include/corstate/`, one folder per group of modules in `src/`. |
-| `project/tests/<module>/test_<module>.c` | One Unity program per module. `usage/` runs the same scenarios from C and from C++, `memory/` checks B18, `data/` holds machines and the functions they name, `support/` what several tests share. |
-| `project/tools/generateStateMachine/` | The command that creates missing functions (B20). |
+| `project/tests/<module>/test_<module>.c` | One Unity program per module. `usage/` runs the same scenarios from C and from C++, `memory/` checks B18, `generateStateMachine/` runs the command, `data/` holds machines and the functions they name, `support/` what several tests share. |
+| `project/tools/generateStateMachine/` | The command that creates missing functions (B20), see below. |
 | `conformance/` | The cases shared with the Python version, and `targets/cs.py`, which runs them on this library. |
 | `scripts/check_conventions.py` | Checks the conventions below. Run it on every change. |
 | `docs/`, `cmake/`, `dependencies/` | Documents; package files and the check of exported symbols; Unity, for the tests only. |
@@ -36,7 +36,7 @@ Paths are relative to `project/cs/`. Rules are those of `docs/BEHAVIOR.md`.
 | lookup | `src/loader/lookup.{h,c}` | B13 | Name of a function → its address. The only module that uses `dlsym`. |
 | integrity | `src/integrity/integrity.{h,c}` | B13, B14, D3 | Every check of a machine, loaded or built by hand; memory reserved for the steps (B18). |
 | engine | `src/engine/engine.{h,c}` | B1–B12, B15, B16, B18, D1, D2 | The step, on which start is built; restart and stop. |
-| loader | `src/loader/loader.{h,c}` | B13, B14, B20 | JSON file → states and transitions. The file is only read. |
+| loader | `src/loader/loader.{h,c}` | B13, B14, B20 | JSON file → states and transitions. The file is only read. How functions are found is a parameter, for the tool. |
 | cJSON | `src/vendor/cjson/` | — | Third-party JSON parser, unchanged copy. |
 
 ---
@@ -201,9 +201,9 @@ For a loaded machine, the names of the states point into `m_data`.
 
 ## Build
 
-    cmake -B build && cmake --build build                  the library: no network, no dependency
+    cmake -B build && cmake --build build                  the library and its command: no network, no dependency
     cmake -B build -DBUILD_TESTS=ON                        also the tests: fetches Unity
-    cmake -B build -DBUILD_TOOLS=ON                        also generateStateMachine
+    cmake -B build -DBUILD_TOOLS=OFF                       without generateStateMachine
     cmake -B build -DCMAKE_BUILD_TYPE=Debug                with the address and undefined behaviour sanitizers
 
 Every source is compiled once, then packaged twice: `libCorState` (shared, installed, public headers only) and
@@ -213,11 +213,33 @@ The tests from C++ are skipped only when there is no C++ compiler, and the summa
 
 ---
 
-## Known bugs of generateStateMachine
+## generateStateMachine
 
-The tool is not part of the default build, and was carried over as it was:
+The command of B20, in `project/tools/generateStateMachine/`. It uses the internal headers of the library, which never uses it.
+Each module uses only those above it, and `util`.
 
-- it writes one byte too many when the path of the JSON file has no folder (a Debug build stops there);
-- it finds functions by looking for their name anywhere in a line, and cuts lines at 255 characters;
-- it demands exactly one transition named `in` and one named `out`, against D3;
-- it writes plain C declarations (`void name();`), which a C++ program cannot use without `extern "C"` or a label.
+| Module | Responsibility |
+|---|---|
+| util | Messages, exit codes, memory. |
+| textFile | Reading a header or a source; replacing both of them only once both new contents are written next to them. |
+| machineFile | The machine: its paths, the names of its functions once each, its variables. |
+| tokenizer | C and C++ text → words, signs, strings, comments, newlines. |
+| scanner | Tokens → the functions declared or defined, the comments that start the sections, the lines where something can be added. |
+| completion | Where each addition goes, and the new text. A new file is a guard or nothing, completed in the same way. |
+| generator | What is missing, and how it is written in C and in C++. |
+| main | The command line. |
+
+**One reader.** `loadMachine` of the loader does the work of `csLoadJSONFile`, with a `FunctionFinder` that says how a name
+becomes a function: `dlsym` for the library, any name accepted for the tool. So both refuse the same files, with the same messages.
+The tool also refuses what cannot be written: a name that is not an identifier, or used as an action and as an evaluation.
+
+**Nothing is lost.** Lines are only added, between two lines that are outside of any declaration, comment, body, class,
+namespace and condition. When braces or conditions do not agree, nothing is written. A file is not touched when nothing is missing.
+
+**What the scanner does not see**, since it does not compile the file:
+
+- functions that come from a macro, or whose name is in parentheses: `void (f)(void);`. They would be created again;
+- any file but the two of `path`: a function defined in a third file would be defined again, and the link would fail;
+- the value of conditions, except `#if 0`: a function in `#ifdef X` counts as present, whatever `X` is;
+- parameters and return types: `void f(int)` counts as `f`;
+- braces opened in one branch of `#if` and in the other too: the file is refused.
