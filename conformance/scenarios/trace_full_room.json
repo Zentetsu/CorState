@@ -1,0 +1,33 @@
+{
+  "name": "trace_full_room",
+  "checks": ["T4", "T6"],
+  "shows": "A step that fills the room is kept. The mark counts: the first step has 3 events.",
+  "StateMachine": {
+    "State": {
+      "a": {"id": 1, "action": "a", "encapsulation": false},
+      "outer": {"id": 2, "action": "outer", "encapsulation": true},
+      "middle": {"id": 3, "action": "middle", "encapsulation": true, "parent": 2},
+      "leaf": {"id": 4, "action": "leaf", "encapsulation": false, "parent": 3}
+    },
+    "Transition": {
+      "start": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "jump": {"id": 1, "id_in": 1, "id_out": 4, "evaluation": "jump"},
+      "up": {"id": 2, "id_in": 4, "id_out": -3, "evaluation": "up"},
+      "up2": {"id": 3, "id_in": 3, "id_out": -2, "evaluation": "up2"},
+      "out": {"id": 4, "id_in": 2, "id_out": "inf", "evaluation": "out"},
+      "quit": {"id": 5, "id_in": 2, "id_out": "inf", "evaluation": "quit", "interrupt": true}
+    }
+  },
+  "answers": {
+    "quit": [false]
+  },
+  "starts": 2,
+  "steps": 2,
+  "trace": {"size": 4, "grouped": false},
+  "expect": {
+    "lost": 3,
+    "steps": [
+      "{\"t\": *, \"events\": [{\"transition\": 1}, {\"enter\": 2}, {\"enter\": 3}, {\"enter\": 4}]}"
+    ]
+  }
+}

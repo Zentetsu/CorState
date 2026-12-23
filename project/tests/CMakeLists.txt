@@ -49,6 +49,8 @@ set(CS_TEST_MODULES
     state
     transition
     stateMachine
+    recorder
+    trace
     report
     parents
     integrity
@@ -115,7 +117,10 @@ target_compile_definitions(corstate_counted PRIVATE
 add_executable(test_memory memory/test_memory.c)
 target_include_directories(test_memory PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(test_memory PRIVATE corstate_counted unity)
-target_compile_definitions(test_memory PRIVATE CS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+target_compile_definitions(test_memory PRIVATE
+    CS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+    CS_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+)
 add_test(NAME test_memory COMMAND test_memory)
 set_tests_properties(test_memory PROPERTIES TIMEOUT 30)
 
@@ -186,7 +191,10 @@ foreach(program IN LISTS CS_LANGUAGE_PROGRAMS)
         target_link_libraries(${program} PRIVATE unity)
         target_include_directories(${program} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
         target_compile_options(${program} PRIVATE -Werror)
-        target_compile_definitions(${program} PRIVATE CS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+        target_compile_definitions(${program} PRIVATE
+            CS_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+            CS_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+        )
     endif()
 endforeach()
 

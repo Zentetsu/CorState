@@ -10,7 +10,7 @@ does; this document says **where** each part of it lives. The organization follo
 | Path | Content |
 |---|---|
 | `project/cs/` | The library: public headers in `include/corstate/`, one folder per group of modules in `src/`. |
-| `project/tests/<module>/test_<module>.c` | One Unity program per module. `usage/` runs the same scenarios from C and from C++, `step/` checks B18, `memory/` refuses memory, `machines/` checks B19 with threads, `generateStateMachine/` runs the command, `data/` holds machines and the functions they name, `support/` what several tests share. |
+| `project/tests/<module>/test_<module>.c` | One Unity program per module. `usage/` runs the same scenarios from C and from C++, `step/` checks B18, `memory/` refuses memory, `recorder/` and `trace/` save from other threads (T7), `machines/` checks B19 with threads, `generateStateMachine/` runs the command, `data/` holds machines and the functions they name, `support/` what several tests share. |
 | `project/tools/generateStateMachine/` | The command that creates missing functions (B20), see below. |
 | `python/` | The Python version. `python/ARCHITECTURE.md` describes it. |
 | `conformance/` | The cases shared with the Python version, and `targets/cs.py`, which runs them on this library. |
@@ -18,8 +18,8 @@ does; this document says **where** each part of it lives. The organization follo
 | `docs/`, `cmake/`, `dependencies/` | Documents; package files and the check of exported symbols; Unity, for the tests only. |
 
 The C and the Python version are written separately, and both follow `docs/BEHAVIOR.md`. `conformance/` holds them together: the
-same cases run on both, `reference/` is a model of the rules that checks the cases themselves, and `differential.py` compares each version with
-this model on random machines.
+same cases run on both, `reference/` is a model of the rules that checks the cases themselves, `differential.py` compares each version with
+this model on random machines, and `traces.py` compares their trace files with those of the model.
 
 ---
 
@@ -37,11 +37,13 @@ Paths are relative to `project/cs/`. Rules are those of `docs/BEHAVIOR.md`.
 | state | `src/machine/state.{h,c}` | B3 | One state and its action. |
 | transition | `src/machine/transition.{h,c}` | B6, D2 | One transition and its evaluation. |
 | stateMachine | `src/machine/stateMachine.{h,c}` | B19 | The machine: creation, adding, finding and removing states and transitions, forgetting a run, emptying, freeing; the refusal of calls from inside a step. |
-| report | `src/report/report.{h,c}` | D1, B13, B17 | The last error and its message; the events given to the handler. |
+| report | `src/report/report.{h,c}` | D1, B13, B17, T3 | The last error and its message; the events given to the handler and to the trace. |
+| recorder | `src/trace/recorder.{h,c}` | T2, T4–T9, T11 | The steps kept in memory, and their copy from another thread. It knows neither the machine nor the file. |
+| trace | `src/trace/trace.c` | T7, T12, *The trace file* | The three public functions; the file. |
 | parents | `src/integrity/parents.{h,c}` | B11, *File format* | Parents worked out from the transitions; questions about nesting. |
 | lookup | `src/loader/lookup.{h,c}` | B13 | Name of a function → its address. The only module that uses `dlsym`, and that knows the prefixes of the symbols. |
 | integrity | `src/integrity/integrity.{h,c}` | B13, B14, D3 | Every check of a machine, loaded or built by hand; memory reserved for the steps (B18). |
-| engine | `src/engine/engine.{h,c}` | B1–B12, B15, B16, B18, D1, D2 | The step, on which start is built; restart and stop. |
+| engine | `src/engine/engine.{h,c}` | B1–B12, B15, B16, B18, D1, D2, T6 | The step, on which start is built, and where a recorded step begins and ends; restart and stop. |
 | loader | `src/loader/loader.{h,c}` | B13, B14, B20 | JSON file → states and transitions. The file is only read. How functions are found is a parameter, for the tool. |
 | cJSON | `src/vendor/cjson/` | — | Third-party JSON parser, unchanged copy. |
 
@@ -55,10 +57,10 @@ A module may use only the modules in the layers **below** it.
 |---|---|
 | 5 | loader |
 | 4 | integrity, engine |
-| 3 | parents |
+| 3 | parents, trace |
 | 2 | report |
 | 1 | state and transition, then stateMachine |
-| 0 | dataType, genericList, dictionary, lookup, content, `vendor/`, and the public headers |
+| 0 | dataType, genericList, dictionary, lookup, content, recorder, `vendor/`, and the public headers |
 
 One exception, inherited: genericList and dictionary include each other, because a list can contain dictionaries
 and the other way round.
@@ -144,15 +146,15 @@ long as it may call the program, and these functions begin with `refuseNestedCal
 |---|---|
 | `csStep`, `csStart` | `CS_STATUS_ERROR` |
 | `csAddState`, `csAddTransition` | `CS_ERR_NESTED_CALL`; what was to be added still belongs to the caller |
-| `csLoadJSONFile`, `csCheckStateMachineIntegrity` | `CS_ERR_NESTED_CALL` |
-| `csRestart`, `csRemoveState`, `csRemoveTransition` | nothing |
+| `csLoadJSONFile`, `csCheckStateMachineIntegrity`, `csStartTrace` | `CS_ERR_NESTED_CALL` |
+| `csRestart`, `csRemoveState`, `csRemoveTransition`, `csStopTrace` | nothing |
 | `csFreeStateMachine` | nothing; the pointer is not set to NULL |
 
 - In every case nothing is done, and `csGetError` holds `CS_ERR_NESTED_CALL` with the name of the function. `m_status` is not
   touched, so the step that is running, and the next ones, give the results they would have given.
 - Only an empty error is replaced. So the first refusal is kept, and one made while `CS_EVENT_ERROR` is reported does not hide
   the blocked state. In the other direction, a blocked state replaces a refusal.
-- `csStop`, `csGetError`, `csGetName` and `csSetReportHandler` are allowed.
+- `csStop`, `csGetError`, `csGetName`, `csSetReportHandler` and `csSaveTrace` are allowed.
 - The flag belongs to one machine: an action may load, step and free another machine.
 - `m_stepping` is a plain `bool`, unlike `m_stopRequested`. It is only used by the thread that steps the machine, and `csStop`,
   the one function meant for other threads, does not read it. It does not protect a machine used by two threads.
@@ -175,6 +177,8 @@ A step reads structures that are complete before it, and moves nodes that alread
 - **The error message** of a blocked state is written in `m_message`, sized by the check for the longest one. The other errors
   of a step, a machine that was not checked and a nested call, are fixed texts.
 - **Reports** are passed in a `CsEvent` on the stack of the step. What the handler does is up to the program.
+- **The trace** is written in memory taken by `csStartTrace`, see below. A recorded step also reads the clock once. The C library does it without
+  a system call, except on some old systems, so the trap below allows this one call.
 - No module used by a step may call `printf`, `perror` or `fopen`. `printList` and `printDict` are for debugging only.
 - `test_step` proves it, for the C library as well as for this one. The steps run in a child process where the memory functions
   of the whole process are replaced by functions that count, and where the kernel ends the process at its first system call:
@@ -194,6 +198,8 @@ by any step. The vendored file is unchanged.
 |---|---|
 | all, on different machines | at the same time |
 | `csStop` | at any time, from any thread and from a signal handler, until the machine is freed |
+| `csSaveTrace` | at the same time as `csStep`, `csStart`, `csRestart`, `csStop`, `csGetError` and other saves, from any thread. Not from a signal handler, as it takes memory and writes a file. Not at the same time as a function that changes, checks, loads or frees the machine, nor as the two below |
+| `csStartTrace`, `csStopTrace` | one thread at a time, as the others: end the saves of the other threads first |
 | all others, on the same machine | one thread at a time: the program must synchronize them. This includes `csGetError`, whose text changes with the machine |
 | `csCreateStateMachine`, `csCreateState`, `csCreateTransition` | at the same time |
 
@@ -202,6 +208,52 @@ by any step. The vendored file is unchanged.
 - Do not call `fork` in a thread while another one loads, then load in the child: the lock may stay held there. The same is true
   of `malloc` in many C libraries.
 - `setlocale` must not be called while another thread loads: the parser reads the decimal point of the program.
+
+---
+
+## The trace (T1–T12)
+
+`csStartTrace` gives the machine a `Recorder`. `reportEvent` adds each event to it, beside the handler, and `csStep` tells it where a step begins
+and ends. Without a trace, a step only finds `m_recorder` NULL: once by itself, and once for each event.
+
+**The memory** is taken at once, and written, so that the system really gives it then and not during a step.
+
+| Ring | Places | Bytes each | Content |
+|---|---|---|---|
+| cells | `size` + 1 | 48 | A step: its first event, the number of steps before it, its time, then the last, the shortest and the longest of a repeated one |
+| events | 2 × `size` | 8 | A type and an ID |
+
+So `size` events take 64 bytes each, and 10,000 events 640 kB. A step has 2 events most of the time, so 5,000 steps then. A cell has no count: it is the
+difference with the number of steps before the next one. The number of steps lost is the one before the oldest step kept.
+The text of an error is not recorded: `csSaveTrace` makes it again from the state, with the function that made it for `csGetError`.
+
+**A step never waits for a save**, as nothing is locked. One thread steps the machine and writes. Any number of threads read, and write nothing
+that a step looks at:
+
+1. The running step puts its events in the ring after those that are kept, where the second half always leaves room for them. At its end, it fills a new
+   cell, or changes only the state when it repeats the step before it (T5).
+2. The state is eight numbers: where the steps kept begin and end, how many steps were ever made, and the three values of the newest step that may still
+   change. It has two copies. The step writes the one that is not in use, then adds one to `m_version`, whose last bit tells which one to read.
+3. A save reads the state, copies the steps and their events, then reads the state again. The steps that are not in the second state may have been written
+   again meanwhile: they are left out, and counted as lost. The file is written from the copy, afterwards.
+
+A step only writes in places that the published state does not keep. So a save made while the stepping thread is stopped by the system, even in the middle of
+its writes, succeeds at once: it does not wait either. It starts its copy again only when the machine replaced the whole room during the copy, which takes much
+less time than making the steps.
+
+Every number shared is atomic, written with *release* and read with *acquire*: a reader that sees a number written by a later step also sees the state
+published before it, hence step 3. There is no lock-free atomic of 64 bits on some processors of 32 bits (ARMv6 and older): there the compiler
+puts a short lock around each number.
+
+`test_recorder` checks each copy made during 200,000 steps against what each step did, for rooms of 1 to 5,000 events. `test_trace` does the same with
+files saved by two threads. Both run under ThreadSanitizer.
+
+**The file** is created beside the target, under the first free name `<target>.<n>.tmp`, then renamed. A link stays a link, and its target is replaced. The new
+file has the permissions of any new file, and not those of the one it replaces. A program killed during a save leaves its `.tmp` file. The
+data is not forced to the disk, so a power cut can lose the last save.
+
+**An empty trace (T9).** The change itself empties the trace, in `forgetCheck`, as the steps would name states already freed. Until a check accepts the machine
+(`m_known`), the first line has neither states nor transitions.
 
 ---
 
@@ -250,6 +302,8 @@ in C++, are found.
 - **Deep nesting and large machines are slow.** The check compares each exit with the nesting, and a step searches the states one by
   one. Measured by an independent review: 4,000 states inside each other take 72 s to load; one jump through 1,000 levels takes
   1.7 s. 20,000 states, in a chain or side by side, take from 5 to 7 s to load. Machines of some hundred states are not concerned.
+- **A state or a transition changed after the check**, which is not allowed, is not seen by the trace (T9), as it does not know its machine. The
+  first line and the names in the errors are then the new ones.
 - **Objects and lists nested more than 64 levels deep** are refused, the outermost object being the first level (rule 1.7).
 
 ---
@@ -277,6 +331,8 @@ headers, and opaque for programs.
 | `StateMachine` | + `m_stopRequested` | B16: atomic, because it is written by another thread |
 | `StateMachine` | + `m_error`, `m_message`, `m_messageSize` | D1, B13 for the content; B18 for the reserved memory |
 | `StateMachine` | + `m_reportHandler`, `m_reportData` | B17 |
+| `StateMachine` | + `m_recorder` | T1: the trace, or NULL |
+| `StateMachine` | + `m_known` | T9: the file describes only a machine that a check accepted |
 | — | − `nb_states`, `nb_transitions` | B19: IDs are given to `csCreateState` and `csCreateTransition` |
 
 Strings are not copied, as before: the names given to `csCreateStateMachine` and `csSetStName` must outlive the machine.
@@ -325,10 +381,10 @@ of these, with no warning and no failure:
     CC=clang CXX=clang++ cmake -B build/thread -DBUILD_TESTS=ON -DSANITIZE_THREAD=ON
     cmake --build build/thread && ctest --test-dir build/thread          the same for each folder
 
-`SANITIZE_THREAD` needs the package `libtsan` with GCC; clang brings its own. A race makes the test fail. Two tests
-use threads, and synchronize nothing else, as this would hide a race: `testStopsAtAnyTime` of `test_engine`, for `csStop`, and
-`test_machines`, which loads, checks and runs machines in eight threads. This build is the only one that proves B16 and B19: it is
-required before a release.
+`SANITIZE_THREAD` needs the package `libtsan` with GCC; clang brings its own. A race makes the test fail. Four tests
+use threads, and synchronize nothing else, as this would hide a race: `testStopsAtAnyTime` of `test_engine`, for `csStop`,
+`test_machines`, which loads, checks and runs machines in eight threads, `test_recorder` and `test_trace`, for the saves. This build is the only one
+that proves B16, B19 and T7: it is required before a release.
 
 The tests from C++ are skipped only when there is no C++ compiler, and the summary of the configure step says so.
 

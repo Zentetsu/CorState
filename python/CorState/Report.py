@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -35,11 +35,12 @@ Date      	By	Comments
 ----------	---	---------------------------------------------------------
 """  # noqa
 
-"""The last error of a machine, and the events given to its report handler (D1, B13, B17)."""
+"""The last error of a machine, and its events, given to its trace and to the report handler of the program (D1, B13, B17, T3)."""
 
 from typing import Callable, Optional
 
 from .CorStateError import ErrorCode, ErrorDetail, SMArgumentError
+from .Trace import Trace
 from .Types import Event, EventType
 
 
@@ -55,6 +56,7 @@ class Report:
         """
         self.__machine = machine
         self.__handler = None
+        self.__trace = None
         self.__error = ErrorDetail()
 
     def setHandler(self, handler: Optional[Callable[[object, Event], object]]) -> None:
@@ -73,7 +75,7 @@ class Report:
         self.__handler = handler
 
     def send(self, eventType: EventType, transitionId: Optional[int] = None, stateId: Optional[int] = None) -> None:
-        """Give an event to the handler, if there is one.
+        """Give an event to the trace, then to the handler, if there are.
 
         Args:
             eventType (EventType): what happens
@@ -81,8 +83,64 @@ class Report:
             stateId (int, optional): state concerned. Defaults to None.
 
         """
+        if self.__trace is not None:
+            if eventType is EventType.TRANSITION:
+                self.__trace.addEvent("transition", transitionId)
+            elif eventType is EventType.STATE_ENTERED:
+                self.__trace.addEvent("enter", stateId)
+            elif eventType is EventType.INNER_FINISHED:
+                self.__trace.addEvent("inner", stateId)
+            elif eventType is EventType.END:
+                self.__trace.addEvent("end", True)
+            else:
+                self.__trace.addEvent("error", self.__error)
+
         if self.__handler is not None:
             self.__handler(self.__machine, Event(eventType, transitionId, stateId))
+
+    def setTrace(self, trace: Optional[Trace]) -> None:
+        """Set where the steps are recorded.
+
+        Args:
+            trace (Trace): trace, or None for none
+
+        """
+        self.__trace = trace
+
+    def getTrace(self) -> Optional[Trace]:
+        """Return the trace.
+
+        Returns:
+            Trace: trace, or None
+
+        """
+        return self.__trace
+
+    def openStep(self, isStart: bool) -> None:
+        """Tell the trace that a step begins.
+
+        Args:
+            isStart (bool): whether it is the first one of a run
+
+        """
+        if self.__trace is not None:
+            self.__trace.openStep(isStart)
+
+    def closeStep(self) -> None:
+        """Tell the trace that the step is complete."""
+        if self.__trace is not None:
+            self.__trace.closeStep()
+
+    def setException(self, error: ErrorDetail) -> None:
+        """Set the error of an exception that leaves a step (B22). The trace records it; the handler does not get it.
+
+        Args:
+            error (ErrorDetail): detail
+
+        """
+        self.setError(error)
+        if self.__trace is not None:
+            self.__trace.addEvent("error", error)
 
     def setError(self, error: ErrorDetail) -> None:
         """Set the last error.

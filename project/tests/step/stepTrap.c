@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -145,13 +145,15 @@ int posix_memalign(void** memory, size_t alignment, size_t size) {
 }
 
 /**
- * Forbid every system call to this process, except the one that ends it.
+ * Forbid every system call to this process, except the one that ends it, and the one that reads the clock: the C library reads it
+ * without any, but not on every system.
  * @return Whether it was done.
  */
 static bool forbidSystemCalls(void) {
     struct sock_filter instructions[] = {
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
-        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_exit_group, 0, 1),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_exit_group, 1, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clock_gettime, 0, 1),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
     };

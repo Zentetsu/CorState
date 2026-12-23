@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -55,7 +55,7 @@ extern "C" {
  *
  * Different machines can be used by different threads at the same time, whatever the functions (B19). One machine is used by
  * one thread at a time, except csStop, which any thread and any signal handler may call at any time, until the machine is
- * freed. The actions and the evaluations run in the thread that steps: those that two machines share must allow it.
+ * freed, and csSaveTrace, which any thread may call while the machine is stepped. The actions and the evaluations run in the thread that steps: those that two machines share must allow it.
  *
  * No function stops the program when it is given NULL. It does nothing, and returns CS_ERR_INVALID_ARGUMENT or
  * CS_STATUS_ERROR, or the value that its comment tells. */
@@ -359,6 +359,44 @@ CS_API const CsErrorDetail* csGetError(const StateMachine* sm);
  * @param userData Passed to the function with each report.
  */
 CS_API void csSetReportHandler(StateMachine* sm, CsReportHandler handler, void* userData);
+
+/* ------------------------------------------- */
+/* Trace                                       */
+/* ------------------------------------------- */
+
+/**
+ * Turn on the trace of a machine: from the next step, what each step reports is recorded with its time, beside the report
+ * handler (T1, T3). All the memory is taken here, 64 bytes for each event, and none by the steps (T2). Called while a trace is
+ * on, it begins a new one. Changing the machine, or loading, empties the trace and leaves it on (T9). Refused from inside a step.
+ * @param sm The state machine.
+ * @param size The number of events that are kept, 1 at least. The mark of a new run is one event. A step has 2 of them most of the
+ * time, and more when it enters several levels. When there is no room left, the oldest steps are lost (T4).
+ * @param grouped Whether a step that does the same as the one before it is only counted, as when a state waits (T5), or
+ * recorded with its own time (T11).
+ * @return The error code. On an error, the trace that was on goes on.
+ */
+CS_API CsError csStartTrace(StateMachine* sm, int size, bool grouped);
+
+/**
+ * Save the steps recorded so far, without the one that is running, and go on recording (T7). It can be called from an action, from
+ * the report handler, and from any thread while another one steps the machine, which never waits for it. It must not be called
+ * from a signal handler, nor at the same time as a function that changes the machine, checks it, frees it, or turns the trace on
+ * or off.
+ * The file is written beside the target under another name, then takes its place once complete, with the permissions of a new file.
+ * @param sm The state machine.
+ * @param path The path of the file, for example robot.trace.jsonl. The one that was there is replaced, at the end of the link if
+ * it is one.
+ * @return The error code: CS_ERR_NO_TRACE when no trace is on, CS_ERR_FILE_NOT_WRITTEN or CS_ERR_NO_MEMORY. On an error, the file that
+ * was there is unchanged. csGetError does not tell it, as another thread may be using it.
+ */
+CS_API CsError csSaveTrace(const StateMachine* sm, const char* path);
+
+/**
+ * Turn off the trace of a machine, and forget what was recorded. Freeing the machine does it too. Refused from inside a step: only
+ * csGetError tells it.
+ * @param sm The state machine.
+ */
+CS_API void csStopTrace(StateMachine* sm);
 
 #ifdef __cplusplus
 }

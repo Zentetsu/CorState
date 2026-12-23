@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -130,6 +130,16 @@ static void runEverything(void) {
 static void testStepUsesNothing(void) { TEST_ASSERT_EQUAL_INT(TRAP_NOTHING, runInTrap(runEverything)); }
 
 /**
+ * It is still true when the steps are recorded, grouped or not, with room for all of them or for some only (T2).
+ */
+static void testRecordedStepUsesNothing(void) {
+    for (int i = 0; i < 4; i++) {
+        TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, i < 2 ? 5 : 1000, i % 2 == 0));
+        TEST_ASSERT_EQUAL_INT(TRAP_NOTHING, runInTrap(runEverything));
+    }
+}
+
+/**
  * Take memory directly.
  */
 static void plantMalloc(void) { kept = malloc(10); }
@@ -228,6 +238,7 @@ int main(void) {
 
     RUN_TEST(testTrapSeesEverything);
     RUN_TEST(testStepUsesNothing);
+    RUN_TEST(testRecordedStepUsesNothing);
 
     return UNITY_END();
 }

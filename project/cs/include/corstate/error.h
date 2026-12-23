@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -52,6 +52,7 @@ typedef int CsError;
 #define CS_ERR_NOT_EMPTY 0x104     /* a file is loaded into a machine that already has states or transitions */
 #define CS_ERR_NESTED_CALL 0x105   /* called from an action, an evaluation or the report handler of the same machine */
 #define CS_ERR_ALREADY_ADDED 0x106 /* the state or the transition already belongs to a machine */
+#define CS_ERR_NO_TRACE 0x107      /* T7: a trace is saved, but none is on */
 
 /* ------------------------------------------- */
 /* Category 2 - File                           */
@@ -60,6 +61,7 @@ typedef int CsError;
 #define CS_ERR_INVALID_JSON 0x201     /* the text is not strict JSON in UTF-8, holds a NUL character, or is nested too deep */
 #define CS_ERR_INVALID_FORMAT 0x202   /* the JSON is not a CorState machine: key missing, twice, or with a wrong value */
 #define CS_ERR_MISSING_FUNCTION 0x203 /* B13: every missing name is in the message */
+#define CS_ERR_FILE_NOT_WRITTEN 0x204 /* T7: the file of a trace; the one that was there is unchanged */
 
 /* ------------------------------------------- */
 /* Category 3 - Definition of the machine      */

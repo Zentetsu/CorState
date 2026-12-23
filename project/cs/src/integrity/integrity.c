@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -91,6 +91,7 @@ CsError csCheckStateMachineIntegrity(StateMachine* sm, bool strict) {
 
     CsError error = checkAll(sm, strict);
     sm->m_ready = error == CS_ERR_OK;
+    sm->m_known = sm->m_known || sm->m_ready;
 
     return error;
 }

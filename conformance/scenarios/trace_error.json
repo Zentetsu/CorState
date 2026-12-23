@@ -1,0 +1,28 @@
+{
+  "name": "trace_error",
+  "checks": ["T3", "D1"],
+  "shows": "A blocked state gives its ID and the message of the error, escaped as JSON asks and no more.",
+  "StateMachine": {
+    "State": {
+      "wait \"here\"\\é/\t\u001f": {"id": 1, "action": "rest", "encapsulation": false}
+    },
+    "Transition": {
+      "start": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "go"}
+    }
+  },
+  "starts": 2,
+  "answers": {
+    "go": [false]
+  },
+  "trace": {"size": 100, "grouped": true},
+  "expect": {
+    "lost": 0,
+    "steps": [
+      "{\"t\": *, \"events\": [{\"start\": true}, {\"transition\": 0}, {\"enter\": 1}]}",
+      "{\"t\": *, \"events\": [{\"error\": 1, \"code\": \"BLOCKED\", \"message\": \"state 1 (wait \\\"here\\\"\\\\é/\\t\\u001f) is blocked: none of its transitions is possible\"}]}",
+      "{\"t\": *, \"events\": [{\"start\": true}, {\"transition\": 0}, {\"enter\": 1}]}",
+      "{\"t\": *, \"events\": [{\"error\": 1, \"code\": \"BLOCKED\", \"message\": \"state 1 (wait \\\"here\\\"\\\\é/\\t\\u001f) is blocked: none of its transitions is possible\"}]}"
+    ]
+  }
+}

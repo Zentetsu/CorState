@@ -21,7 +21,8 @@ A module may import only those of the layers **below** it. `tests/test_layers.py
 | 2 | `State.py` | B3 | One state and its action; its values in a file. | state |
 | 2 | `Transition.py` | B6, D2 | One transition and its evaluation; its values in a file. | transition |
 | 3 | `Definition.py` | B4 | The states and the transitions of a machine, in order. | stateMachine |
-| 3 | `Report.py` | D1, B17 | The last error; the events given to the handler. | report |
+| 2 | `Trace.py` | T1–T12 | What a run did, step by step, and the file that the designer replays. | trace |
+| 3 | `Report.py` | D1, B17, T3 | The last error; the events given to the trace and to the handler. | report |
 | 3 | `Parents.py` | B11, *File format* | Parents worked out from the transitions; questions about nesting. | parents |
 | 4 | `Integrity.py` | B13, B14, D3 | Every check of a machine, and the tables that the steps read. | integrity |
 | 5 | `Engine.py` | B1–B12, B15, B16, B22, D1, D2 | The step; restart and stop. | engine |
@@ -56,7 +57,28 @@ A module may import only those of the layers **below** it. `tests/test_layers.py
 - **Variables are created once.** The command creates a variable of `Variable` that the file does not have, with its value; later the
   Python file is the truth. A whole number is an `int` whatever its spelling (`1.0` gives `1`), any other one a `float`. `--check` lists the missing ones after the functions, as `name<TAB>variable`, and its exit code does not
   depend on them: loading does not need them.
+- **The trace never makes a step wait.** The thread that steps and a thread that saves share no lock. An entry never changes, it is
+  only replaced, and each one knows how many steps came before it: a save copies the entries, again if a step changed them
+  meanwhile, and so finds the machine between two steps. A step is added when it is complete, also when an exception ends it (B22).
+- **A trace that cannot be saved does not stop the machine**, and `getError()` does not tell it. In an action, an exception of
+  `saveTrace` that is not caught is an exception of this action like any other, and the machine is then in error (B22).
+- **A change of the machine empties the trace at once** (T9): adding, removing, loading. A call that is refused and a check empty
+  nothing. A change made through a state or a transition that is already in the machine, as with `setInOutID` or `setParent`, is
+  only seen by the next check, which then empties the trace. The first line of the file describes the machine as a check last
+  accepted it: when it changed since, or was never accepted, the two lists are empty and there is no step.
 - **Two files written at once**, or two commands that complete the same file together, are not handled.
+
+A trace, from the start to the file, also when the machine is blocked or raises:
+
+```python
+machine = StateMachine("robot")
+machine.loadJSON("robot.json")
+machine.startTrace(10000)
+try:
+    machine.start()
+finally:
+    machine.saveTrace("robot.trace.jsonl")
+```
 
 ---
 
@@ -73,6 +95,8 @@ A module may import only those of the layers **below** it. `tests/test_layers.py
 | `path` | read by the command only | read by `loadJSON` too: one `.py`. A machine file is therefore for C or for Python, not for both |
 | Python file that raises when it is imported | does not exist | `SMModuleError`, code `MODULE_NOT_IMPORTED` (0x2F0) |
 | No state, no parent | `CS_NO_ID` | `None` |
+| Trace | its memory is reserved by `csStartTrace` | at most `size` events are kept, their memory is taken as they come |
+| Trace of an exception (B22) | does not exist | an `error` event with the code `EXCEPTION` |
 | Report handler | receives `userData` | does not: a function can hold what it needs |
 | Same state in two machines | refused, as a machine owns and frees its states | allowed; twice in one machine is refused |
 | Removing what does not exist | nothing | `KeyError`, as before |

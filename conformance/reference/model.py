@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -42,6 +42,7 @@ expectations of the cases. It is not the runtime and does not use the CorState
 package. Rule names (D1, B8...) refer to docs/BEHAVIOR.md.
 """
 
+import json
 import re
 
 INF = "inf"
@@ -338,6 +339,8 @@ class Machine:
         self._checkFunctions()
         self.byId = {s["id"]: s for s in self.states}
         self.parent = self._findParents()
+        self.trace = None
+        self.stopRequested = False
         self._checkParents()
         self._checkExits()
 
@@ -604,6 +607,10 @@ class Machine:
         self.blocked = None
         self.message = ""
 
+    def stop(self):
+        """Request the end of the machine. It is not forgotten before a step takes it (B16)."""
+        self.stopRequested = True
+
     def step(self):
         """Run one step. Once the machine has ended, nothing more happens.
 
@@ -612,24 +619,47 @@ class Machine:
 
         """
         if self.result == "running":
+            self.events = [{"start": True}] if not self.active else []
             self.result = self._step()
+            if self.trace:
+                self.trace.steps.append(self.events)
         return self.result
 
+    def _end(self):
+        """End the machine, by a final transition or by a stop, which is then used up (B12, B16).
+
+        Returns:
+            str: "finished"
+
+        """
+        self.stopRequested = False
+        self.active = []
+        self.events.append({"end": True})
+        return "finished"
+
     def _step(self):
-        """Take the first possible transition, or report that there is none (D1).
+        """Take the first possible transition, or report that there is none (D1). A stop comes before the next call (B16).
 
         Returns:
             str: "running", "finished" or "error"
 
         """
         for t in self._candidates():
-            if self.functions[t["evaluation"]]():
+            if self.stopRequested:
+                break
+            isPossible = self.functions[t["evaluation"]]()
+            if isPossible and not self.stopRequested:
+                self.events.append({"transition": t["id"]})
                 return self._take(t["id_out"])
+        if self.stopRequested:
+            return self._end()
+
         if self.active:
             self.blocked = self.active[-1]
-            self.message = "state %d (%s) is blocked" % (self.blocked, self.names[self.blocked])
+            self.message = "state %d (%s) is blocked: none of its transitions is possible" % (self.blocked, self.names[self.blocked])
         else:
-            self.message = "the initial transition is false"
+            self.message = "the machine cannot start: its initial transition is not possible"
+        self.events.append({"error": self.blocked, "code": "BLOCKED", "message": self.message})
         return "error"
 
     def _candidates(self):
@@ -686,12 +716,12 @@ class Machine:
 
         """
         if target == INF:
-            self.active = []
-            return "finished"
+            return self._end()
 
         if target < 0:
             self.active = self.active[: self.active.index(-target) + 1]
             self.situation = "done"
+            self.events.append({"inner": -target})
             return "running"
 
         containers = self._containers(target)
@@ -699,5 +729,95 @@ class Machine:
         self.active = containers + [target]
         self.situation = "just entered" if self.byId[target]["encapsulation"] else None
         for state in entered:
+            self.events.append({"enter": state})
             self.functions[self.byId[state]["action"]]()
+            if self.stopRequested:
+                return self._end()
         return "running"
+
+
+class Trace:
+    """The trace of a run (T3 to T6 and T11). It keeps every step, and applies the rules only when it writes the file.
+
+    steps holds the events of each step.
+    """
+
+    def __init__(self, machine, size, isGrouped):
+        """Class constructor.
+
+        Args:
+            machine (Machine): machine that is recorded
+            size (int): number of events that can be kept
+            isGrouped (bool): whether equal steps in a row share a line (T5, T11)
+
+        """
+        self.machine = machine
+        self.size = size
+        self.isGrouped = isGrouped
+        self.steps = []
+
+    def write(self):
+        """Write the file. The date and the times are invented: step n begins at the microsecond n.
+
+        Each entry holds the events of a step, then the times of all the equal steps in a row.
+
+        Returns:
+            bytes: content of the file
+
+        """
+        entries = []
+        for time, events in enumerate(self.steps):
+            if self.isGrouped and entries and entries[-1][0] == events:
+                entries[-1][1].append(time)
+            else:
+                entries.append((events, [time]))
+
+        lostCount = 0
+        while sum(len(events) for events, _ in entries) > self.size:
+            lostCount += len(entries.pop(0)[1])
+
+        lines = [self._describeMachine(lostCount)] + [self._describeEntry(events, times) for events, times in entries]
+        return "".join(json.dumps(line, ensure_ascii=False) + "\n" for line in lines).encode("utf-8")
+
+    def _describeMachine(self, lostCount):
+        """Give the first line.
+
+        Args:
+            lostCount (int): number of steps that were dropped (T4)
+
+        Returns:
+            dict: keys and values, in the order of the file
+
+        """
+        line = {"corstate_trace": 1, "date": "2026-12-23T10:12:03Z", "lost": lostCount}
+        if not self.isGrouped:
+            line["grouped"] = False
+
+        line["states"] = []
+        for state in sorted(self.machine.parent):
+            parent = self.machine.parent[state]
+            line["states"].append({"id": state} if parent is None else {"id": state, "parent": parent})
+
+        line["transitions"] = []
+        for t in self.machine.transitions:
+            line["transitions"].append({"id": t["id"], "id_in": t["id_in"], "id_out": t["id_out"]})
+            if t["interrupt"]:
+                line["transitions"][-1]["interrupt"] = True
+        return line
+
+    def _describeEntry(self, events, times):
+        """Give the line of a step, or of equal steps in a row.
+
+        Args:
+            events (list): events of the step
+            times (list): times of the steps
+
+        Returns:
+            dict: keys and values, in the order of the file
+
+        """
+        line = {"t": times[0], "events": events}
+        if len(times) > 1:
+            gaps = [after - before for before, after in zip(times, times[1:])]
+            line.update(count=len(times), last=times[-1], shortest=min(gaps), longest=max(gaps))
+        return line

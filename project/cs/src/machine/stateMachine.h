@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -45,6 +45,7 @@
 #include "corstate/corstate.h"
 #include "machine/state.h"
 #include "machine/transition.h"
+#include "trace/recorder.h"
 #include "vendor/cjson/cJSON.h"
 
 /* Where the innermost active state is, when it is encapsulating ("Exact order of a step"). It is running when it is
@@ -72,6 +73,8 @@ typedef struct StateMachine {
     size_t m_messageSize;
     CsReportHandler m_reportHandler;
     void* m_reportData;
+    bool m_known;         /* accepted by a check since the last change, even if another check refused it later (T9) */
+    Recorder* m_recorder; /* the trace, or NULL when it is off (T1) */
 } StateMachine;
 
 /* The message of refuseNestedCall. It is a fixed text, so that a refusal inside a step allocates nothing (B18). */

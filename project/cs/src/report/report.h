@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -81,6 +81,15 @@ CsError setFixedError(StateMachine* sm, CsError code, const char* message);
 void setBlockedError(StateMachine* sm, const State* state);
 
 /**
+ * Write the message of a machine blocked in a state, as snprintf does.
+ * @param text Receives the message, or NULL to know its length only.
+ * @param size The size of the text.
+ * @param state The blocked state, or NULL when the initial transition is false.
+ * @return The length of the whole message, or a negative number.
+ */
+int formatBlockedMessage(char* text, size_t size, const State* state);
+
+/**
  * Reserve the memory of the longest message that setBlockedError can write for the states of a machine (B18).
  * @param sm The state machine.
  * @return Whether there was enough memory.
@@ -88,7 +97,7 @@ void setBlockedError(StateMachine* sm, const State* state);
 bool reserveMessage(StateMachine* sm);
 
 /**
- * Give an event to the report handler of a machine, if it has one (B17).
+ * Give an event to the report handler of a machine, if it has one (B17), and to its trace, if it is on (T3).
  * @param sm The state machine.
  * @param type The type of the event.
  * @param transitionId The transition of the event, or CS_NO_ID.

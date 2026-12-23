@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -74,14 +74,8 @@ bool readContent(FILE* file, char** text, size_t* size) {
     return *text != NULL;
 }
 
-/**
- * Get the length of the first character of a text in UTF-8, as RFC 3629 defines it: neither longer than needed, nor half of a
- * pair of UTF-16, nor above U+10FFFF.
- * @param text The text.
- * @param size The number of bytes left, 1 at least.
- * @return The number of bytes, or 0 when they are not UTF-8.
- */
-static size_t getCharacterLength(const unsigned char* text, size_t size) {
+size_t getCharacterLength(const char* characters, size_t size) {
+    const unsigned char* text = (const unsigned char*)characters;
     unsigned char first = text[0];
     size_t length = 0;
 
@@ -124,7 +118,7 @@ static const char* findEncodingProblem(const char* text, size_t size, size_t* in
     size_t length = 0;
 
     for (*index = 0; *index < size; *index += length) {
-        length = getCharacterLength((const unsigned char*)text + *index, size - *index);
+        length = getCharacterLength(text + *index, size - *index);
 
         if (length == 0) {
             return "bytes that are not UTF-8";

@@ -6,7 +6,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -274,18 +274,19 @@ def runCases(name, cases, options):
 # ------------------------------------------------------------------- main
 
 
-def loadCases(prefixes):
+def loadCases(prefixes, folderName="cases"):
     """Read the cases.
 
     Args:
         prefixes (list): starts of the wanted names, or an empty list for all
+        folderName (str, optional): folder of the cases, beside this file. Defaults to "cases".
 
     Returns:
         list: cases, sorted by name
 
     """
     cases = []
-    folder = os.path.join(HERE, "cases")
+    folder = os.path.join(HERE, folderName)
     for fileName in sorted(os.listdir(folder)):
         with open(os.path.join(folder, fileName)) as file:
             case = json.load(file)

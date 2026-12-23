@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -66,6 +66,7 @@ class Structure:
         self.__states = states
         self.__parents = parents
         self.__transitions = {}
+        self.__allTransitions = list(transitions)
         for transition in transitions:
             key = (transition.getInOutID()[0], transition.getInterrupt())
             self.__transitions.setdefault(key, []).append(transition)
@@ -106,6 +107,26 @@ class Structure:
 
         """
         return self.__transitions.get((origin, isInterrupt), [])
+
+    def describe(self) -> dict:
+        """Describe the machine by its IDs, with the keys and the values of a machine file, for its trace.
+
+        Returns:
+            dict: `states`, sorted by ID and with their effective parent, and `transitions`, in file order
+
+        """
+        states = []
+        for stateId in sorted(self.__states):
+            parentId = self.__parents[stateId]
+            states.append({"id": stateId} if parentId is None else {"id": stateId, "parent": parentId})
+
+        transitions = []
+        for transition in self.__allTransitions:
+            origin, target = transition.getInOutID()
+            line = {"id": transition.getID(), "id_in": "inf" if origin == INITIAL else origin, "id_out": "inf" if target == FINAL else target}
+            transitions.append(dict(line, interrupt=True) if transition.getInterrupt() else line)
+
+        return {"states": states, "transitions": transitions}
 
 
 def checkDefinition(definition: Definition, isStrict: bool) -> Structure:

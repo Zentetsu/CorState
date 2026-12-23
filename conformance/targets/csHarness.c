@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -38,6 +38,7 @@
  * Runs one machine on the C library of this repository, through its public functions.
  *
  * Arguments: <JSON file> <strict> <number of starts> <steps for each start, or 0 to run until the end>
+ *            <function that requests a stop: A<n>, E<n> or -> [<trace file> <size of the trace> <grouped>]
  *
  * The file names the functions csAction<n> and csEvaluation<n>, numbered from 0. Standard input, one line per
  * evaluation, in that order:
@@ -66,12 +67,29 @@
 static int answers[MAX][MAX_ANSWERS];
 static int answerCount[MAX];
 static int nextAnswer[MAX];
+static StateMachine* sm = NULL;
+static char stopLetter = '-';
+static int stopNumber = -1;
+
+/**
+ * Request a stop, if the function that is running is the one that must do it.
+ * @param letter A for an action, E for an evaluation.
+ * @param n The number of the function.
+ */
+static void stopIfAsked(char letter, int n) {
+    if (letter == stopLetter && n == stopNumber) {
+        csStop(sm);
+    }
+}
 
 /**
  * Report the call of an action.
  * @param n The number of the action.
  */
-static void logAction(int n) { printf("A %d\n", n); }
+static void logAction(int n) {
+    printf("A %d\n", n);
+    stopIfAsked('A', n);
+}
 
 /**
  * Report the call of an evaluation, and give its next answer. The last answer repeats.
@@ -84,6 +102,7 @@ static int logEvaluation(int n) {
     if (nextAnswer[n] < answerCount[n] - 1) {
         nextAnswer[n]++;
     }
+    stopIfAsked('E', n);
     return answer;
 }
 
@@ -149,11 +168,10 @@ static bool readAnswers(void) {
 
 /**
  * Run a machine step by step, from where it is.
- * @param sm The state machine.
  * @param steps The number of steps, or 0 to run until the end.
  * @return The word for the result.
  */
-static const char* runSteps(StateMachine* sm, int steps) {
+static const char* runSteps(int steps) {
     const char* words[] = {"running", "finished", "error"};
     CsStatus status = CS_STATUS_RUNNING;
 
@@ -172,30 +190,39 @@ static const char* runSteps(StateMachine* sm, int steps) {
  * Load the machine and run it as many times as asked.
  * @param argc The number of arguments.
  * @param argv The arguments described at the top of this file.
- * @return 0, or 2 when the arguments or the input are wrong.
+ * @return 0, 2 when the arguments or the input are wrong, or 3 when the trace cannot be recorded or saved.
  */
 int main(int argc, char* argv[]) {
     setvbuf(stdout, NULL, _IONBF, 0);
-    if (argc != 5 || !readAnswers()) {
+    bool isTraced = argc == 9;
+    if ((argc != 6 && !isTraced) || !readAnswers()) {
         fputs("csHarness: bad input\n", stderr);
         return 2;
     }
 
-    StateMachine* sm = csCreateStateMachine("conformance");
+    stopLetter = argv[5][0];
+    stopNumber = atoi(argv[5] + 1);
+    sm = csCreateStateMachine("conformance");
     CsError error = csLoadJSONFile(sm, argv[1], atoi(argv[2]) != 0);
 
     if (error != CS_ERR_OK) {
         puts("refused");
     } else {
         const char* result = "";
+        if (isTraced && csStartTrace(sm, atoi(argv[7]), atoi(argv[8]) != 0) != CS_ERR_OK) {
+            return 3;
+        }
         for (int i = 0; i < atoi(argv[3]); i++) {
             if (i > 0) {
                 puts("(start-again)");
                 csRestart(sm);
             }
-            result = runSteps(sm, atoi(argv[4]));
+            result = runSteps(atoi(argv[4]));
         }
         puts(result);
+        if (isTraced && csSaveTrace(sm, argv[6]) != CS_ERR_OK) {
+            return 3;
+        }
     }
 
     printf("blocked %d\ncode %d\nmessage\n%s", csGetError(sm)->m_stateId, csGetError(sm)->m_code, csGetError(sm)->m_message);

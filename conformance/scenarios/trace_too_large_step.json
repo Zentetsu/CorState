@@ -1,0 +1,32 @@
+{
+  "name": "trace_too_large_step",
+  "checks": ["T4"],
+  "shows": "The jump has 4 events and the room is for 3: it is lost with what precedes it. The wait before it and the error after it would fit together, but there would be a hole between them.",
+  "StateMachine": {
+    "State": {
+      "a": {"id": 1, "action": "a", "encapsulation": false},
+      "outer": {"id": 2, "action": "outer", "encapsulation": true},
+      "middle": {"id": 3, "action": "middle", "encapsulation": true, "parent": 2},
+      "leaf": {"id": 4, "action": "leaf", "encapsulation": false, "parent": 3}
+    },
+    "Transition": {
+      "start": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "wait": {"id": 1, "id_in": 1, "id_out": 1, "evaluation": "wait"},
+      "jump": {"id": 2, "id_in": 1, "id_out": 4, "evaluation": "jump"},
+      "up": {"id": 3, "id_in": 4, "id_out": -3, "evaluation": "up"},
+      "up2": {"id": 4, "id_in": 3, "id_out": -2, "evaluation": "up2"},
+      "out": {"id": 5, "id_in": 2, "id_out": "inf", "evaluation": "out"}
+    }
+  },
+  "answers": {
+    "wait": [true, false],
+    "up": [false]
+  },
+  "trace": {"size": 3, "grouped": true},
+  "expect": {
+    "lost": 3,
+    "steps": [
+      "{\"t\": *, \"events\": [{\"error\": 4, \"code\": \"BLOCKED\", \"message\": \"state 4 (leaf) is blocked: none of its transitions is possible\"}]}"
+    ]
+  }
+}

@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -39,12 +39,17 @@
 #include <stdlib.h>
 
 /**
- * Note that a machine changed: it must be checked again, and its run cannot go on.
+ * Note that a machine changed: it must be checked again, its run cannot go on, and its trace is empty (T9).
  * @param sm The state machine.
  */
 static void forgetCheck(StateMachine* sm) {
     sm->m_ready = false;
+    sm->m_known = false;
     resetRun(sm);
+
+    if (sm->m_recorder != NULL) {
+        emptyRecorder(sm->m_recorder);
+    }
 }
 
 StateMachine* csCreateStateMachine(const char* name) {
@@ -72,6 +77,8 @@ StateMachine* csCreateStateMachine(const char* name) {
     sm->m_messageSize = 0;
     sm->m_reportHandler = NULL;
     sm->m_reportData = NULL;
+    sm->m_known = false;
+    sm->m_recorder = NULL;
 
     if (sm->m_states == NULL || sm->m_transitions == NULL || sm->m_statesStack == NULL || sm->m_spareStack == NULL) {
         freeDict(&sm->m_states);
@@ -217,6 +224,7 @@ void csFreeStateMachine(StateMachine** sm) {
         freeDict(&((*sm)->m_transitions));
         freeList(&((*sm)->m_statesStack));
         freeList(&((*sm)->m_spareStack));
+        freeRecorder(&(*sm)->m_recorder);
         free((*sm)->m_message);
         free(*sm);
 

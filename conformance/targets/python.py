@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -85,11 +85,12 @@ def close():
     sys.path.remove(PACKAGE_FOLDER)
 
 
-def run(case):
+def run(case, trace=None):
     """Run a case on the Python package.
 
     Args:
         case (dict): case, as read from its file
+        trace (tuple, optional): size and grouping of the trace to record. Defaults to None, no trace.
 
     Returns:
         Outcome: what it did
@@ -97,6 +98,7 @@ def run(case):
     """
     script = Script(case, limit=10 * MAX_STEPS)
     machine = CorState.StateMachine("conformance")
+    script.requestStop = machine.stop
     path, modules = list(sys.path), set(sys.modules)
     sys.modules[HOOK] = types.ModuleType(HOOK)
     sys.modules[HOOK].functions = script.functions
@@ -108,13 +110,35 @@ def run(case):
                 machine.loadJSON(machinePath, case.get("strict", False))
             except CorState.SMError as error:
                 return Outcome("refused", message=str(error), code=int(error.code))
-        return drive(machine, case, script)
+        if trace:
+            machine.startTrace(*trace)
+        outcome = drive(machine, case, script)
+        if trace:
+            outcome.saved = saveTrace(machine)
+        return outcome
     except Exception as error:
         return Outcome("crash", message=f"{type(error).__name__}: {error}")
     finally:
         sys.path[:] = path
         for name in set(sys.modules) - modules:
             del sys.modules[name]
+
+
+def saveTrace(machine):
+    """Save the trace of a machine, and read the file.
+
+    Args:
+        machine (StateMachine): machine
+
+    Returns:
+        bytes: content of the file
+
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "machine.trace.jsonl")
+        machine.saveTrace(path)
+        with open(path, "rb") as file:
+            return file.read()
 
 
 def writeFiles(folder, case, script):

@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -58,10 +58,12 @@ class ErrorCode(IntEnum):
     NOT_EMPTY = 0x104
     NESTED_CALL = 0x105
     ALREADY_ADDED = 0x106
+    NO_TRACE = 0x107
     FILE_NOT_READ = 0x200
     INVALID_JSON = 0x201
     INVALID_FORMAT = 0x202
     MISSING_FUNCTION = 0x203
+    FILE_NOT_WRITTEN = 0x204
     MODULE_NOT_IMPORTED = 0x2F0
     INVALID_ID = 0x300
     DUPLICATE_STATE = 0x301
@@ -141,7 +143,11 @@ class SMNestedCallError(SMError):
 
 
 class SMFileError(SMError, OSError):
-    """The file of a machine, or the Python file that it names, cannot be read."""
+    """The file of a machine, or the Python file that it names, cannot be read, or a trace cannot be written."""
+
+
+class SMTraceError(SMError):
+    """A trace is saved, but none is turned on."""
 
 
 class SMJSONIntegrityError(SMError):

@@ -5,10 +5,12 @@ cases that the Python and the C version must both pass.
 
     cases/        one JSON file per case
     reference/    docs/BEHAVIOR.md as a small Python model, to check the cases themselves
+    scenarios/    cases made for the trace files, with the lines expected
     targets/      how to run a case on the model, on the C library, and on the Python package
     run.py        runs the cases (python3 only, nothing to install)
     differential.py  compares a target with the model on random machines
     codes.py      compares the error codes of the C and of the Python version
+    traces.py     compares the trace files of a target with those of the model
 
 ## Running
 
@@ -48,6 +50,33 @@ something that `docs/BEHAVIOR.md` does not say.
 The two versions must refuse a machine for the same reason, and not only refuse it. This prints
 the code of C and the code of Python side by side, and compares the two lists of codes. The exit
 code is not zero when a number differs. The codes that one version has alone are listed in the script.
+
+## Trace files
+
+    python3 conformance/traces.py reference          # the model, with the lines written by hand
+    python3 conformance/traces.py cs                 # the C library
+    python3 conformance/traces.py python             # the Python package
+    python3 conformance/traces.py cs -v trace_stop   # only some cases or scenarios, with the files that differ
+
+Each case that loads is run with the trace on, in a room for 1,000 events, then without grouping, then in a room for 5 events, where steps are lost. The file
+that the target saves must be the one of the model, byte for byte, once the date and the times are replaced by `*`. The times are only checked for sense: they
+never go back, and the shortest and the longest agree with the first, the last and the count. `Trace` in `reference/model.py` applies the rules literally: it
+keeps every step, and drops or groups them when it writes the file.
+
+`scenarios/` has what the cases do not reach: a long wait, several starts, errors, stops, small rooms. A scenario is a case with these differences:
+
+| Field | Meaning |
+|---|---|
+| `stopIn` | Optional. The action or the evaluation that requests a stop each time it is called (B16). |
+| `trace.size`, `trace.grouped` | The room and the grouping of the trace, turned on after loading. |
+| `expect.lost` | The number of steps lost, in the first line. |
+| `expect.first` | Optional. The whole first line, with its date replaced by `*`. |
+| `expect.steps` | The other lines, with `*` in the place of the times. |
+
+`run.py` does not read them. The lines are written by hand from `docs/BEHAVIOR.md`, as the traces of the cases are, and the model must give them too.
+
+A target records a trace when `run` gets `trace=(size, grouped)`: it turns it on after loading, saves it after the last step, and gives the content of the file in
+`Outcome.saved`. Not covered here: saving during the run, changes of the machine (T9), refusals (T12) and errors of writing, which each version tests.
 
 ## A case
 

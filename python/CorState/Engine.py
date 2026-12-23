@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -130,12 +130,14 @@ class Engine:
 
         try:
             self.__isStepping = True
+            self.__report.openStep(self.isBeforeStart())
             self.__status = self.__runStep()
         except BaseException as error:
             self.__status = Status.ERROR
-            self.__report.setError(self.__describeException(error))
+            self.__report.setException(self.__describeException(error))
             raise
         finally:
+            self.__report.closeStep()
             self.__isStepping = False
 
         return self.__status

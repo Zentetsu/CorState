@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -51,6 +51,7 @@ class Outcome:
             endless (went past the call limit or the timeout), crash.
     trace:  one line per step.
     code:   number of the error, 0 without error; None for a target that has no numbers.
+    saved:  content of the trace file (T1 to T12), when one was asked for and the machine was loaded.
     """
 
     result: str
@@ -58,6 +59,7 @@ class Outcome:
     blocked: int = None  # state named by the error, if any
     message: str = ""
     code: int = None
+    saved: bytes = None
 
 
 class Stop(BaseException):
@@ -69,7 +71,7 @@ class Script:
     """The functions of one run: scripted evaluations, and a log of every call."""
 
     def __init__(self, case, limit):
-        """Class constructor.
+        """Class constructor. The target sets requestStop once it knows its machine.
 
         Args:
             case (dict): case, as read from its file
@@ -79,6 +81,8 @@ class Script:
         self.answers = {name: list(values) for name, values in case.get("answers", {}).items()}
         self.limit = limit
         self.calls = 0
+        self.stopIn = case.get("stopIn")
+        self.requestStop = None
         self.log = []
 
         machine = case["StateMachine"]
@@ -115,6 +119,7 @@ class Script:
         values = self.answers.get(name, [True])
         value = values.pop(0) if len(values) > 1 else values[0]
         self.log.append("%s=%s" % (name, json.dumps(value)))
+        self._stopIfAsked(name)
         return value
 
     def act(self, name):
@@ -126,6 +131,17 @@ class Script:
         """
         self._count()
         self.log.append("[%s]" % name)
+        self._stopIfAsked(name)
+
+    def _stopIfAsked(self, name):
+        """Request the stop of the machine (B16), if the case wants it from this function.
+
+        Args:
+            name (str): name of the function that is running
+
+        """
+        if name == self.stopIn and self.requestStop:
+            self.requestStop()
 
 
 def fileContent(case):

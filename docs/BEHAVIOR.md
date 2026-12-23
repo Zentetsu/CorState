@@ -1,6 +1,6 @@
 # CorState behaviour rules
 
-Status: version 1.8 (2026-12-23). Decisions D1 to D3 and rules B1 to B21 are
+Status: version 1.9 (2026-12-23). Decisions D1 to D3 and rules B1 to B21 are
 agreed. Version 1.1 settles the unclear points found while writing the shared
 tests (marked *1.1*), 1.2 four more (marked *1.2*), 1.3 the stop request
 and how functions are found (marked *1.3*), 1.4 adds B21, and 1.5 settles how
@@ -9,6 +9,8 @@ the functions of a C or C++ program a prefixed symbol (marked *1.6*). 1.7
 makes the file strict JSON and says what the Python version does with
 exceptions (marked *1.7*). 1.8 adds the `sources` key and says what the
 commands that create functions do with variables (marked *1.8*).
+ 1.9 adds the
+trace of a run, rules T1 to T12 (marked *1.9*).
 
 These rules say what a CorState machine does when it runs. The C and the Python
 version must both follow them, and the shared tests check them. C is the main
@@ -342,6 +344,108 @@ code does not have yet. Both only add, and never change what exists.
   A missing variable is never a reason for the check to fail, since loading
   does not need it: the check lists it apart, as `name<TAB>variable`, and its
   exit code depends on the functions only.
+
+## The trace of a run
+
+*1.9* A machine can record what it does while it runs, and save
+it to a file that the designer replays on the drawing. CorState does the
+recording; the program only turns it on and says when to save.
+
+| | C and C++ | Python |
+|---|---|---|
+| Turn it on, with room for `size` events | `csStartTrace(sm, size, grouped)` | `startTrace(size, grouped=True)` |
+| Save what is recorded so far | `csSaveTrace(sm, path)` | `saveTrace(path)` |
+| Turn it off and forget it | `csStopTrace(sm)` | `stopTrace()` |
+
+- **T1** Without `startTrace` nothing is recorded, and a machine runs as before.
+  Recording never changes what a machine does.
+- **T2** All the memory is reserved when the trace is turned on. In C a step
+  still allocates nothing, opens no file and prints nothing (B18).
+- **T3** What is recorded is what the machine reports (B17), grouped by step,
+  with the time of the step. The report handler of the program is not used
+  for it and stays free. A step that reports nothing, after the end or an
+  error, is not recorded.
+- **T4** When the room is used up, the oldest steps are dropped, whole steps
+  only, so the end of the run is always kept. The file says how many steps
+  were lost, a grouped entry counting for all of its steps. A single step
+  with more events than the whole room is lost with everything before it, so
+  that what is kept is always the end of the run, without a hole.
+- **T5** A step that reports exactly the same events as the step before it is
+  counted and not recorded again: a state that waits on its self-loop takes
+  one entry, however long it waits. The entry keeps the number of steps, the
+  time of the first and of the last, and the shortest and the longest time
+  between two of them in a row, so a loop that lost its rhythm is seen.
+- **T11** Grouping can be turned off when the trace is turned on (`grouped`
+  false): every step is then recorded with its own time. A state that waits
+  fills the room quickly, so this is for short runs.
+- **T6** Starting the machine again (B15) goes on in the same trace, with a mark
+  where each run starts. The mark is one event of the first step of the run:
+  it counts in the room and in the comparison of T5. A trace turned on in the
+  middle of a run has no mark before the next run.
+- **T7** Saving can be done at any time, several times, from an action or from
+  another thread. A step never waits for it. It saves the steps that are
+  complete, not the one that is running. It replaces the file only once the
+  new one is complete. An error in saving is returned to the caller and
+  does not stop the machine. Saving is the one place where memory may be
+  taken and a file written, when and where the program asks for it.
+- **T12** Turning the trace on or off from inside a step of the same machine
+  is refused, like every change of the machine (B21). Saving is allowed
+  there, like a stop request.
+- **T8** Times are whole microseconds since the trace was turned on, from a clock
+  that never goes back. The time of a step is taken when it begins, before
+  its evaluations. The file also gives the date and time of the start.
+- **T9** Changing the machine (adding or removing a state or a transition,
+  loading) empties the trace at once: nothing recorded, nothing lost, the
+  same date and the same origin of the times. A call that changes nothing,
+  or a check, empties nothing. In Python, a change made through a state or a
+  transition that is already in the machine is seen, and empties the trace,
+  when the machine is checked next. Turning the trace on again is a new
+  trace, with a new date and a new origin.
+- **T10** What has not been saved is lost if the program crashes.
+
+### The trace file
+
+One JSON object per line, the same from C and Python. The name is free;
+`robot.trace.jsonl` is suggested, and is what the designer looks for.
+
+```json
+{"corstate_trace": 1, "date": "2026-12-23T10:12:03Z", "lost": 0, "states": [{"id": 1}, {"id": 2}, {"id": 3}, {"id": 4, "parent": 3}, {"id": 5, "parent": 3}, {"id": 6}], "transitions": [{"id": 0, "id_in": "inf", "id_out": 1}, {"id": 1, "id_in": 1, "id_out": 2}, {"id": 2, "id_in": 2, "id_out": 3}, {"id": 3, "id_in": 2, "id_out": 2}, {"id": 4, "id_in": -3, "id_out": 4}, {"id": 5, "id_in": 4, "id_out": 5}, {"id": 6, "id_in": 5, "id_out": -3}, {"id": 7, "id_in": 5, "id_out": 5}, {"id": 8, "id_in": 3, "id_out": 6}, {"id": 9, "id_in": 3, "id_out": 6, "interrupt": true}, {"id": 10, "id_in": 6, "id_out": "inf"}]}
+{"t": 0, "events": [{"start": true}, {"transition": 0}, {"enter": 1}]}
+{"t": 2150, "events": [{"transition": 1}, {"enter": 2}]}
+{"t": 104300, "events": [{"transition": 3}, {"enter": 2}], "count": 2, "last": 205900, "shortest": 101600, "longest": 101600}
+{"t": 307200, "events": [{"transition": 2}, {"enter": 3}]}
+{"t": 307260, "events": [{"transition": 4}, {"enter": 4}]}
+{"t": 412800, "events": [{"transition": 5}, {"enter": 5}]}
+{"t": 446100, "events": [{"transition": 7}, {"enter": 5}], "count": 3999, "last": 133712400, "shortest": 33180, "longest": 34050}
+{"t": 133745700, "events": [{"transition": 6}, {"inner": 3}]}
+{"t": 133745760, "events": [{"transition": 8}, {"enter": 6}]}
+{"t": 133751900, "events": [{"transition": 10}, {"end": true}]}
+```
+
+The steps of this example are those of a real run; the times are made up.
+
+- The first line describes the machine that ran, by its IDs and with the keys
+  of the machine file, the transitions in file order. The designer compares
+  it with the drawing and says what has changed since. It is the machine as
+  a check last accepted it; a machine changed since, or never accepted, has
+  empty `states` and `transitions`, and no step.
+- Two steps may have the same time.
+- Every other line is a step: `transition` taken, state `enter`ed, `inner`
+  machine finished, `end`, or `error` with the blocked state (`null` for
+  none), then `code`, the name of the error (`"BLOCKED"`), and `message`.
+  `start` opens each run (T6).
+- The two versions write the same bytes for the same run, times apart: the
+  keys in the order shown (`"grouped": false`, when there, right after
+  `lost`), one space after each `:` and `,`, the states sorted by ID, each
+  with the `parent` the machine uses, also when it was worked out from the
+  transitions. A text is written in UTF-8 as it is, with `\"`, `\\`, the
+  short forms `\b` `\f` `\n` `\r` `\t`, and `\u00xx` in lower case for
+  the other control characters. The shared tests compare them.
+- `count`, `last`, `shortest` and `longest` are there only for repeated steps
+  (T5): how many, the time of the last one, and the shortest and the longest
+  time between two in a row. A self-loop taken once is a line like any other.
+- The first line has `"grouped": false` for a trace recorded without grouping
+  (T11).
 
 ## Changes in the designer
 

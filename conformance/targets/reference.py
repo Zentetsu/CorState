@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -37,7 +37,7 @@ Date      	By	Comments
 
 """Target `reference`: the model of docs/BEHAVIOR.md."""
 
-from reference.model import LoadError, Machine, read
+from reference.model import LoadError, Machine, Trace, read
 
 from .common import RESTART, Outcome, Script, fileContent
 
@@ -62,11 +62,12 @@ def close():
     pass
 
 
-def run(case):
+def run(case, trace=None):
     """Run a case on the model.
 
     Args:
         case (dict): case, as read from its file
+        trace (tuple, optional): size and grouping of the trace to record. Defaults to None, no trace.
 
     Returns:
         Outcome: what it did
@@ -79,18 +80,22 @@ def run(case):
     except LoadError as error:
         return Outcome("refused", message=str(error))
 
-    trace = []
+    script.requestStop = machine.stop
+    if trace:
+        machine.trace = Trace(machine, *trace)
+    calls = []
     for start in range(case.get("starts", 1)):
         if start:
             machine.restart()
-            trace.append(RESTART)
+            calls.append(RESTART)
         for _ in range(case.get("steps", MAX_STEPS)):
             script.log.clear()
             result = machine.step()
             if script.log:
-                trace.append(" ".join(script.log))
+                calls.append(" ".join(script.log))
             if result != "running" and "steps" not in case:
                 break
     if result == "running" and "steps" not in case:
         result = "endless"
-    return Outcome(result, trace, blocked=machine.blocked, message=machine.message)
+    saved = machine.trace.write() if trace else None
+    return Outcome(result, calls, blocked=machine.blocked, message=machine.message, saved=saved)

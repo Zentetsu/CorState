@@ -175,6 +175,47 @@ int main(void) {
 The machine owns what is added to it. It must be checked before it runs, and again after any change. These functions can be
 `static`, and need no macro: nothing looks for their names.
 
+#### Record a run
+A machine can record what it does, and save it to a file that the designer replays on the drawing. This program is valid in C and in
+C++, with the functions and the file `robot.json` above:
+```c
+#include <corstate/corstate.h>
+#include <stdio.h>
+
+int main(void) {
+    StateMachine* sm = csCreateStateMachine("robot");
+
+    if (csLoadJSONFile(sm, "robot.json", false) != CS_ERR_OK || csStartTrace(sm, 10000, true) != CS_ERR_OK) {
+        csFreeStateMachine(&sm);
+        return 1;
+    }
+
+    csStart(sm);
+
+    if (csSaveTrace(sm, "robot.trace.jsonl") != CS_ERR_OK) {
+        fputs("the trace was not saved\n", stderr);
+    }
+
+    csStopTrace(sm);
+    csFreeStateMachine(&sm);
+    return 0;
+}
+```
+- `csStartTrace(sm, size, grouped)` turns the trace on, with room for `size` events, and takes 64 bytes for each. A step has 2 events
+  most of the time: the transition and the state. The steps take no memory. When the room is full, the oldest steps are lost,
+  and the file says how many.
+- With `grouped`, a step that does the same as the one before it is only counted: a state that waits on its self-loop takes one line,
+  with the number of steps and the shortest and the longest time between two of them. Without it, each step is recorded with its own
+  time, for short runs.
+- `csSaveTrace(sm, path)` writes what is recorded so far, and the machine goes on. It can be called at any time, from an action or from another
+  thread, but not from a signal handler. The steps never wait for it. On an error the file that was there does not change, and only the
+  value returned tells it, not `csGetError`.
+- `csStopTrace(sm)` turns the trace off and forgets it, as freeing the machine does.
+
+**What is not saved is lost if the program crashes.** Save from time to time, for example in another thread, when that matters. Starting
+the machine again goes on in the same trace; changing it, or loading, empties the trace. The file has one JSON object per line, first the machine
+and then the steps, with times in microseconds. [docs/BEHAVIOR.md](docs/BEHAVIOR.md#the-trace-file) describes it.
+
 #### Create the missing functions
 When a machine names functions that your code does not have yet, `generateStateMachine` creates them. Run it from the folder of
 your project after changing the machine; loading a machine never writes anything.
@@ -360,6 +401,15 @@ afterwards. Only the value of a number counts: `1.0` is written `1`.
 `--check` prints one line for each function that would not be found: its name, a tab, and `missing`, or `not callable` when the
 name is given to something else. It then lists the missing variables, as `name<TAB>variable`; they do not change its exit code, since
 loading does not need them. The Python file is read but not run, so an exception that it raises when it is imported is not seen.
+
+#### Record a run, in Python
+A machine can record what it does, for the designer to replay it on the drawing: call `machine.startTrace(10000)` before the run, with
+the number of events to keep, and `machine.saveTrace("robot.trace.jsonl")` when you want the file. When the room is used up the oldest
+steps are dropped, so the end of the run is always kept. Equal steps in a row are counted together, unless you give `grouped=False`.
+
+`saveTrace` can be called at any time, also from an action or from another thread, and a step never waits for it. If the file cannot be
+written it raises `SMFileError`, which does not stop the machine unless an action lets it through. Put it in a `finally` to keep the
+trace of a run that is blocked or raises.
 
 #### From version 0.1
 - A machine that is blocked raises an exception in `start()`, instead of printing `ERROR`.

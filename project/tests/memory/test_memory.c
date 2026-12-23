@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,6 +34,7 @@
  * ----------	---	---------------------------------------------------------
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 
 #include "corstate/corstate.h"
@@ -221,6 +222,53 @@ static void testLoadWithoutMemory(void) {
 }
 
 /**
+ * Turning on a trace without memory is reported, and the one that was on goes on. Saving without memory is reported too, and the file
+ * is not touched. Nothing is lost, whichever allocation is refused.
+ */
+static void testTraceWithoutMemory(void) {
+    const char* const path = CS_TEST_OUTPUT_DIR "/test_memory.trace.jsonl";
+    StateMachine* sm = csCreateStateMachine("memory");
+    CsError error = CS_ERR_NO_MEMORY;
+    int allowed = 0;
+    int live = liveCount;
+
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csLoadJSONFile(sm, CS_TEST_DATA_DIR "/everything.json", false));
+    remove(path);
+
+    for (int i = 0; i < 2; i++) {
+        int before = liveCount;
+
+        for (allowed = 0, error = CS_ERR_NO_MEMORY; error != CS_ERR_OK && allowed < 100; allowed++) {
+            allowedCount = allowed;
+            error = csStartTrace(sm, 20, true);
+            allowedCount = -1;
+            TEST_ASSERT_TRUE(error == CS_ERR_OK || (error == CS_ERR_NO_MEMORY && liveCount == before));
+        }
+
+        TEST_ASSERT_TRUE(error == CS_ERR_OK && allowed > 2);
+        TEST_ASSERT_EQUAL_INT(before + (i == 0 ? allowed - 1 : 0), liveCount);
+    }
+
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, csStart(sm));
+    int traced = liveCount;
+
+    for (allowed = 0, error = CS_ERR_NO_MEMORY; error != CS_ERR_OK && allowed < 100; allowed++) {
+        FILE* file = fopen(path, "r");
+        TEST_ASSERT_NULL(file);
+        allowedCount = allowed;
+        error = csSaveTrace(sm, path);
+        TEST_ASSERT_TRUE(error == CS_ERR_OK || error == CS_ERR_NO_MEMORY);
+        TEST_ASSERT_EQUAL_INT(traced, liveCount);
+        TEST_ASSERT_EQUAL_HEX(CS_ERR_BLOCKED, csGetError(sm)->m_code);
+    }
+
+    TEST_ASSERT_TRUE(error == CS_ERR_OK && allowed > 5);
+    TEST_ASSERT_EQUAL_INT(0, remove(path));
+    csFreeStateMachine(&sm);
+    TEST_ASSERT_TRUE(liveCount < live);
+}
+
+/**
  * Run the tests of this module.
  * @return The number of failed tests.
  */
@@ -231,6 +279,7 @@ int main(void) {
     RUN_TEST(testCreateWithoutMemory);
     RUN_TEST(testAddWithoutMemory);
     RUN_TEST(testLoadWithoutMemory);
+    RUN_TEST(testTraceWithoutMemory);
 
     return UNITY_END();
 }

@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -41,6 +41,7 @@
  * by test_usage_c.c and as C++ by test_usage_cpp.cpp, so both languages do exactly the same thing. It contains no cast:
  * neither language needs one. Each program first includes its own declarations of the functions of the robot. */
 
+#include <stdio.h>
 #include <string.h>
 
 #include "corstate/corstate.h"
@@ -65,6 +66,13 @@ static int nestedPlace = IN_ACTION;
 static int nestedCount = 0;
 static int nestedWrongCount = 0;
 static StateMachine* other = NULL;
+
+/* The programs in C and in C++ run at the same time: each has its own file. */
+#ifdef __cplusplus
+#define TRACE_PATH CS_TEST_OUTPUT_DIR "/usage_cpp.trace.jsonl"
+#else
+#define TRACE_PATH CS_TEST_OUTPUT_DIR "/usage_c.trace.jsonl"
+#endif
 
 /**
  * Create a machine and forget the calls and the reports before each test.
@@ -424,6 +432,22 @@ static int callFree(void) {
     return machine == sm;
 }
 
+/**
+ * Call csStartTrace.
+ * @return Its result.
+ */
+static int callStartTrace(void) { return csStartTrace(sm, 100, true); }
+
+/**
+ * Call csStopTrace.
+ * @return CS_ERR_OK, as it returns nothing.
+ */
+static int callStopTrace(void) {
+    csStopTrace(sm);
+
+    return CS_ERR_OK;
+}
+
 static const NestedCall nestedCalls[] = {
     {"csStep", callStep, CS_STATUS_ERROR},
     {"csStart", callStart, CS_STATUS_ERROR},
@@ -434,6 +458,8 @@ static const NestedCall nestedCalls[] = {
     {"csRemoveTransition", callRemoveTransition, CS_ERR_OK},
     {"csLoadJSONFile", callLoad, CS_ERR_NESTED_CALL},
     {"csCheckStateMachineIntegrity", callCheck, CS_ERR_NESTED_CALL},
+    {"csStartTrace", callStartTrace, CS_ERR_NESTED_CALL},
+    {"csStopTrace", callStopTrace, CS_ERR_OK},
     {"csFreeStateMachine", callFree, 1},
 };
 
@@ -642,6 +668,60 @@ static void testAllowedInside(void) {
 }
 
 /**
+ * Save the trace.
+ * @return The error code.
+ */
+static int saveTrace(void) { return csSaveTrace(sm, TRACE_PATH); }
+
+/**
+ * Read the trace that was saved.
+ * @param text Receives the content of the file.
+ * @param size The size of the text.
+ */
+static void readTrace(char* text, size_t size) {
+    FILE* file = fopen(TRACE_PATH, "r");
+    TEST_ASSERT_TRUE(file != NULL);
+    text[fread(text, 1, size - 1, file)] = '\0';
+    fclose(file);
+}
+
+/**
+ * A run is recorded, saved, and what is saved is the file that the designer reads: the machine, then a line for each step. A change
+ * from inside a step is refused, a save is not (T7, T12).
+ */
+static void testTrace(void) {
+    const NestedCall saving = {"csSaveTrace", saveTrace, CS_ERR_OK};
+    const NestedCall stopping = {"csStopTrace", callStopTrace, CS_ERR_OK};
+    char text[2048];
+
+    buildNesting(always);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_NO_TRACE, csSaveTrace(sm, TRACE_PATH));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csStartTrace(sm, 100, true));
+    nestedCall = &saving;
+    nestedPlace = IN_ACTION;
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csGetError(sm)->m_code);
+    readTrace(text, sizeof(text));
+    TEST_ASSERT_TRUE(strstr(text, "\"states\": [{\"id\": 1}]") != NULL);
+    TEST_ASSERT_TRUE(strstr(text, "\"events\"") == NULL);
+
+    nestedCall = &stopping;
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_NESTED_CALL, csGetError(sm)->m_code);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csSaveTrace(sm, TRACE_PATH));
+    readTrace(text, sizeof(text));
+    TEST_ASSERT_TRUE(strstr(text, "\"events\": [{\"start\": true}, {\"transition\": 0}, {\"enter\": 1}]") != NULL);
+    TEST_ASSERT_TRUE(strstr(text, "\"events\": [{\"transition\": 1}, {\"end\": true}]") != NULL);
+    TEST_ASSERT_EQUAL_INT(0, nestedWrongCount);
+    TEST_ASSERT_EQUAL_INT(2, nestedCount);
+
+    nestedCall = NULL;
+    csStopTrace(sm);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_NO_TRACE, csSaveTrace(sm, TRACE_PATH));
+    TEST_ASSERT_EQUAL_INT(0, remove(TRACE_PATH));
+}
+
+/**
  * Only the symbols count (B13): functions written without the macros are found too, when they have the same symbols.
  */
 static void testWrittenByHand(void) {
@@ -684,6 +764,11 @@ static void testNull(void) {
     TEST_ASSERT_EQUAL_INT(6, finish);
     csGetTrInOutID(transition, NULL, NULL);
 
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, csStartTrace(NULL, 10, true));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, csSaveTrace(NULL, TRACE_PATH));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, csSaveTrace(sm, NULL));
+
+    csStopTrace(NULL);
     csRestart(NULL);
     csStop(NULL);
     csSetReportHandler(NULL, NULL, NULL);
@@ -730,6 +815,7 @@ static void runScenarios(void) {
     RUN_TEST(testNestedCallAndError);
     RUN_TEST(testMachineInMachine);
     RUN_TEST(testAllowedInside);
+    RUN_TEST(testTrace);
     RUN_TEST(testNull);
 }
 

@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -95,6 +95,20 @@ static CsStatus runStep(StateMachine* sm) {
     return transition != NULL ? takeTransition(sm, transition) : block(sm);
 }
 
+/**
+ * Run one step, and record it (T3). The first step of a run is the one that begins with nothing active: every other one begins in
+ * a state, as a run that reaches none is over.
+ * @param sm The state machine, whose trace is on.
+ * @return The status of the machine after the step.
+ */
+static CsStatus runRecordedStep(StateMachine* sm) {
+    beginRecordedStep(sm->m_recorder, getActiveID(sm) == CS_NO_ID);
+    CsStatus status = runStep(sm);
+    endRecordedStep(sm->m_recorder);
+
+    return status;
+}
+
 CsStatus csStep(StateMachine* sm) {
     if (sm == NULL || refuseNestedCall(sm, NESTED_CALL_MESSAGE("csStep"))) {
         return CS_STATUS_ERROR;
@@ -111,7 +125,7 @@ CsStatus csStep(StateMachine* sm) {
     }
 
     sm->m_stepping = true;
-    sm->m_status = runStep(sm);
+    sm->m_status = sm->m_recorder == NULL ? runStep(sm) : runRecordedStep(sm);
     sm->m_stepping = false;
 
     return sm->m_status;

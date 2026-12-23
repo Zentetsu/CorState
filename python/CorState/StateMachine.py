@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -49,13 +49,15 @@ from .CorStateError import (
     SMError,
     SMNestedCallError,
     SMNotEmptyError,
+    SMTraceError,
 )
 from .Definition import Definition
 from .Engine import Engine
-from .Integrity import checkDefinition, checkFunctions
+from .Integrity import Structure, checkDefinition, checkFunctions
 from .Loader import connectFunctions, readMachineFile
 from .Report import Report
 from .State import State
+from .Trace import Trace
 from .Transition import Transition
 from .Types import Event, Status
 
@@ -63,9 +65,9 @@ from .Types import Event, Status
 class StateMachine:
     """StateMachine class. Any number of machines can live in one program, also in several threads (B19).
 
-    A machine is used by one thread at a time, except stop(). It must not be disturbed from inside one of its own steps, that is from
+    A machine is used by one thread at a time, except stop() and saveTrace(). It must not be disturbed from inside one of its own steps, that is from
     an action, an evaluation or the report handler: the methods that run or change it do nothing there, and raise SMNestedCallError
-    (B21). stop(), setReportHandler() and those that only read can be called there, and all of them on another machine.
+    (B21). stop(), saveTrace(), setReportHandler() and those that only read can be called there, and all of them on another machine.
     """
 
     def __init__(self, name: str) -> None:
@@ -77,6 +79,7 @@ class StateMachine:
         """
         self.__name = name
         self.__definition = Definition()
+        self.__structure = None
         self.__isStrict = False
         self.__report = Report(self)
         self.__engine = Engine(self.__report)
@@ -119,7 +122,7 @@ class StateMachine:
         self.__definition = machineFile.definition
         self.__isStrict = strict
         self.__report.clearError()
-        self.__engine.setStructure(structure)
+        self.__setStructure(structure)
 
     def checkIntegrity(self, strict: bool = False) -> None:
         """Check a machine built by hand with the rules of a file (B13, B14), and go back before its initial transition.
@@ -143,7 +146,7 @@ class StateMachine:
             raise
 
         self.__report.clearError()
-        self.__engine.setStructure(structure)
+        self.__setStructure(structure)
 
     def addState(self, value: Union[dict, State, None] = None, path: Optional[str] = None) -> None:
         """Add a state to the StateMachine. If it was running, it goes back before its initial transition.
@@ -170,7 +173,7 @@ class StateMachine:
             raise SMAddingStateError(ErrorCode.INVALID_ARGUMENT, f"{value!r} is not a state")
 
         self.__definition.addState(state)
-        self.restart()
+        self.__noteChange()
 
     def removeState(self, stateId: int) -> None:
         """Remove a state from the StateMachine. If it was running, it goes back before its initial transition.
@@ -184,7 +187,7 @@ class StateMachine:
         """
         self.__refuseNestedCall("removeState")
         self.__definition.removeState(stateId)
-        self.restart()
+        self.__noteChange()
 
     def getStates(self) -> Dict[int, State]:
         """Return the States dict. It is a copy: use addState and removeState to change the machine.
@@ -221,7 +224,7 @@ class StateMachine:
             raise SMAddingTransitionError(ErrorCode.INVALID_ARGUMENT, f"{value!r} is not a transition")
 
         self.__definition.addTransition(transition)
-        self.restart()
+        self.__noteChange()
 
     def removeTransition(self, transitionId: int) -> None:
         """Remove a Transition from the StateMachine. If it was running, it goes back before its initial transition.
@@ -235,7 +238,7 @@ class StateMachine:
         """
         self.__refuseNestedCall("removeTransition")
         self.__definition.removeTransition(transitionId)
-        self.restart()
+        self.__noteChange()
 
     def getTransitions(self) -> Dict[int, Transition]:
         """Return the Transitions dict. It is a copy: use addTransition and removeTransition to change the machine.
@@ -329,6 +332,83 @@ class StateMachine:
 
         """
         self.__report.setHandler(handler)
+
+    def startTrace(self, size: int, grouped: bool = True) -> None:
+        """Record what the machine does from now on, for the designer to replay it: see saveTrace().
+
+        Example:
+            machine.startTrace(10000)
+            machine.start()
+            machine.saveTrace("robot.trace.jsonl")
+
+        A trace that was already on is forgotten. The steps of every later run are recorded (T6), until stopTrace(). Changing the
+        machine empties the trace at once, which stays on (T9). A change made through one of its states or transitions empties it at
+        the next check.
+
+        Args:
+            size (int): events that can be kept, from 1: a step has two or three as a rule. After that, the oldest steps are lost (T4)
+            grouped (bool, optional): whether equal steps in a row are counted together (T5). Defaults to True. False keeps the time of
+                each step, and a state that waits then fills the room quickly (T11).
+
+        Raises:
+            SMArgumentError: when a value is not accepted
+            SMNestedCallError: when it is called from inside a step (T12)
+
+        """
+        self.__refuseNestedCall("startTrace")
+        self.__report.setTrace(Trace(size, grouped, None if self.__structure is None else self.__structure.describe()))
+
+    def saveTrace(self, path: Union[str, os.PathLike]) -> None:
+        """Save what is recorded so far, as often as needed, from any thread and also from inside a step (T7).
+
+        The steps that are complete are saved, not the one that is running. The file is replaced only once the new one is complete. An
+        error does not stop the machine, and getError() does not give it. But an action that does not catch it raises it in turn, and
+        this is an exception like any other (B22).
+
+        Args:
+            path (Union[str, os.PathLike]): path of the file; the designer looks for robot.trace.jsonl
+
+        Raises:
+            SMTraceError: when no trace is on
+            SMArgumentError: when the path is not one
+            SMFileError: when the file cannot be written
+
+        """
+        trace = self.__report.getTrace()
+        if trace is None:
+            raise SMTraceError(ErrorCode.NO_TRACE, "there is no trace to save: call startTrace before the run")
+        trace.save(path)
+
+    def stopTrace(self) -> None:
+        """Stop recording, and forget what was recorded. Without a trace, nothing happens.
+
+        Raises:
+            SMNestedCallError: when it is called from inside a step (T12)
+
+        """
+        self.__refuseNestedCall("stopTrace")
+        self.__report.setTrace(None)
+
+    def __setStructure(self, structure: Structure) -> None:
+        """Make the machine ready to run, once it is accepted.
+
+        Args:
+            structure (Structure): tables of the machine
+
+        """
+        self.__structure = structure
+        self.__engine.setStructure(structure)
+        trace = self.__report.getTrace()
+        if trace is not None:
+            trace.setMachine(structure.describe())
+
+    def __noteChange(self) -> None:
+        """Go back before the initial transition after a change, and empty the trace (T9). The next run checks the machine again."""
+        self.__structure = None
+        self.restart()
+        trace = self.__report.getTrace()
+        if trace is not None:
+            trace.empty()
 
     def __refuseNestedCall(self, method: str) -> None:
         """Refuse a call made from inside a step of this machine (B21). The error is kept, unless there is already one.

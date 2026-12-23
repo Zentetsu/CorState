@@ -4,7 +4,7 @@
 #
 # ----
 #
-# Last Modified: Tue Dec 22 2026
+# Last Modified: Wed Dec 23 2026
 # Modified By: Zentetsu
 #
 # ----
@@ -52,6 +52,9 @@ set(CS_SOURCES
     ${SRC_DIR}/machine/state.c
     ${SRC_DIR}/machine/transition.c
     ${SRC_DIR}/machine/stateMachine.c
+    # trace — T1 to T12
+    ${SRC_DIR}/trace/recorder.c
+    ${SRC_DIR}/trace/trace.c
     # report — D1, B17
     ${SRC_DIR}/report/report.c
     # integrity — B14, D3, File format

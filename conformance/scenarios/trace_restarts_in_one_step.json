@@ -1,0 +1,27 @@
+{
+  "name": "trace_restarts_in_one_step",
+  "checks": ["T5", "T6"],
+  "shows": "Runs of one equal step are counted together, mark included. The last one is different.",
+  "StateMachine": {
+    "State": {
+      "a": {"id": 1, "action": "a", "encapsulation": false}
+    },
+    "Transition": {
+      "start": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "out": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "out"}
+    }
+  },
+  "starts": 4,
+  "answers": {
+    "start": [false, false, false, true]
+  },
+  "trace": {"size": 100, "grouped": true},
+  "expect": {
+    "lost": 0,
+    "steps": [
+      "{\"t\": *, \"events\": [{\"start\": true}, {\"error\": null, \"code\": \"BLOCKED\", \"message\": \"the machine cannot start: its initial transition is not possible\"}], \"count\": 3, \"last\": *, \"shortest\": *, \"longest\": *}",
+      "{\"t\": *, \"events\": [{\"start\": true}, {\"transition\": 0}, {\"enter\": 1}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 1}, {\"end\": true}]}"
+    ]
+  }
+}

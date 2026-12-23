@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -41,6 +41,7 @@
 #include <stdlib.h>
 
 #define BLOCKED_FORMAT "state %d (%s) is blocked: none of its transitions is possible"
+#define NOT_STARTED_MESSAGE "the machine cannot start: its initial transition is not possible"
 
 const CsErrorDetail* csGetError(const StateMachine* sm) {
     static const CsErrorDetail noMachine = {CS_ERR_INVALID_ARGUMENT, CS_NO_ID, "no state machine was given"};
@@ -111,16 +112,19 @@ CsError setError(StateMachine* sm, CsError code, int stateId, const char* format
 
 void setBlockedError(StateMachine* sm, const State* state) {
     if (state == NULL) {
-        setFixedError(sm, CS_ERR_BLOCKED, "the machine cannot start: its initial transition is not possible");
+        setFixedError(sm, CS_ERR_BLOCKED, NOT_STARTED_MESSAGE);
     } else {
         setError(sm, CS_ERR_BLOCKED, state->m_id, BLOCKED_FORMAT, state->m_id, getStateName(state));
     }
 }
 
+int formatBlockedMessage(char* text, size_t size, const State* state) {
+    return state != NULL ? snprintf(text, size, BLOCKED_FORMAT, state->m_id, getStateName(state)) : snprintf(text, size, "%s", NOT_STARTED_MESSAGE);
+}
+
 bool reserveMessage(StateMachine* sm) {
     for (const NodeDict* node = sm->m_states->m_head; node != NULL; node = node->m_next) {
-        const State* state = (const State*)node->m_data;
-        int length = snprintf(NULL, 0, BLOCKED_FORMAT, state->m_id, getStateName(state));
+        int length = formatBlockedMessage(NULL, 0, (const State*)node->m_data);
 
         if (length < 0 || !growMessage(sm, (size_t)length + 1)) {
             return false;
@@ -130,7 +134,38 @@ bool reserveMessage(StateMachine* sm) {
     return true;
 }
 
+/**
+ * Add an event to the trace of a machine, with the only ID that the file gives.
+ * @param recorder The trace.
+ * @param type The type of the event.
+ * @param transitionId The transition of the event, or CS_NO_ID.
+ * @param stateId The state of the event, or CS_NO_ID.
+ */
+static void traceEvent(Recorder* recorder, CsEventType type, int transitionId, int stateId) {
+    switch (type) {
+        case CS_EVENT_TRANSITION:
+            recordEvent(recorder, RECORD_TRANSITION, transitionId);
+            break;
+        case CS_EVENT_STATE_ENTERED:
+            recordEvent(recorder, RECORD_ENTER, stateId);
+            break;
+        case CS_EVENT_INNER_FINISHED:
+            recordEvent(recorder, RECORD_INNER, stateId);
+            break;
+        case CS_EVENT_END:
+            recordEvent(recorder, RECORD_END, CS_NO_ID);
+            break;
+        case CS_EVENT_ERROR:
+            recordEvent(recorder, RECORD_ERROR, stateId);
+            break;
+    }
+}
+
 void reportEvent(const StateMachine* sm, CsEventType type, int transitionId, int stateId) {
+    if (sm->m_recorder != NULL) {
+        traceEvent(sm->m_recorder, type, transitionId, stateId);
+    }
+
     if (sm->m_reportHandler != NULL) {
         CsEvent event = {type, transitionId, stateId};
         sm->m_reportHandler(sm, &event, sm->m_reportData);

@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -94,11 +94,12 @@ def close():
         folder.cleanup()
 
 
-def run(case):
+def run(case, trace=None):
     """Run a case on the library.
 
     Args:
         case (dict): case, as read from its file
+        trace (tuple, optional): size and grouping of the trace to record. Defaults to None, no trace.
 
     Returns:
         Outcome: what it did
@@ -115,14 +116,41 @@ def run(case):
         answers = [int(answer) for answer in case.get("answers", {}).get(name, [True])]
         lines.append(" ".join(str(number) for number in [len(answers)] + answers))
     command = [os.path.join(folder.name, "harness"), path, str(int(case.get("strict", False)))]
-    command += [str(case.get("starts", 1)), str(case.get("steps", 0))]
+    command += [str(case.get("starts", 1)), str(case.get("steps", 0)), findStop(case, actions, evaluations)]
+    tracePath = os.path.join(folder.name, "machine.trace.jsonl")
+    if os.path.exists(tracePath):
+        os.remove(tracePath)
+    if trace:
+        command += [tracePath, str(trace[0]), str(int(trace[1]))]
     try:
         process = subprocess.run(command, input="\n".join(lines), capture_output=True, text=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         return Outcome("endless", message="timeout")
     if process.returncode:
         return Outcome("crash", message="exit code %d" % process.returncode)
-    return readOutput(process.stdout, case, actions, evaluations)
+    outcome = readOutput(process.stdout, case, actions, evaluations)
+    if os.path.exists(tracePath):
+        with open(tracePath, "rb") as file:
+            outcome.saved = file.read()
+    return outcome
+
+
+def findStop(case, actions, evaluations):
+    """Say which function of the harness requests a stop.
+
+    Args:
+        case (dict): case, as read from its file
+        actions (list): names of the actions, in the order of their numbers
+        evaluations (list): names of the evaluations, in the order of their numbers
+
+    Returns:
+        str: A or E, then the number of the function; - for none
+
+    """
+    for letter, names in (("A", actions), ("E", evaluations)):
+        if case.get("stopIn") in names:
+            return "%s%d" % (letter, names.index(case["stopIn"]))
+    return "-"
 
 
 def writeMachine(path, case, actions, evaluations):

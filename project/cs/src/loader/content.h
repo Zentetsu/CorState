@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -65,6 +65,15 @@ typedef struct {
  * @return Whether there was enough memory. An error of reading is left to ferror.
  */
 bool readContent(FILE* file, char** text, size_t* size);
+
+/**
+ * Get the length of the first character of a text in UTF-8, as RFC 3629 defines it: neither longer than needed, nor half of a
+ * pair of UTF-16, nor above U+10FFFF.
+ * @param characters The text.
+ * @param size The number of bytes left, 1 at least.
+ * @return The number of bytes, or 0 when they are not UTF-8.
+ */
+size_t getCharacterLength(const char* characters, size_t size);
 
 /**
  * Check that a text is strict JSON (RFC 8259) in UTF-8, without a NUL character, even escaped, and nested in MAX_NESTING levels
