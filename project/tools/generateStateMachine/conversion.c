@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -177,19 +177,23 @@ static bool convertOne(const TextFile* file, Conversion* conversion, const Scann
 }
 
 /**
- * Find the function of the machine that a declaration writes in the old way: under its plain name, without another symbol.
+ * Find the function of the machine that a declaration writes in the old way: under its plain name, without another symbol. A
+ * static function of a file is another one when the machine already finds its own.
  * @param sources The sources.
+ * @param file The place of the file.
  * @param scanned The declaration.
  * @return The function, or NULL when there is nothing to convert.
  */
-static const FunctionName* findOldFunction(const Sources* sources, const ScannedFunction* scanned) {
+static const FunctionName* findOldFunction(const Sources* sources, size_t file, const ScannedFunction* scanned) {
     const MachineFile* machine = sources->m_machine;
 
     for (size_t i = 0; i < machine->m_functionCount; i++) {
         const FunctionName* function = &machine->m_functions[i];
         bool isNamed = strcmp(scanned->m_name, function->m_name) == 0 || (scanned->m_label != NULL && strcmp(scanned->m_label, function->m_name) == 0);
+        FunctionState state = getState(sources, function);
+        bool isOther = scanned->m_isStatic && getReason(sources, &state) == NULL;
 
-        if (isNamed && scanned->m_macro == MACRO_NONE && !hasSymbol(sources, scanned, function)) {
+        if (isNamed && scanned->m_macro == MACRO_NONE && !hasSymbol(sources, file, scanned, function) && !isOther) {
             return function;
         }
     }
@@ -200,17 +204,17 @@ static const FunctionName* findOldFunction(const Sources* sources, const Scanned
 /**
  * Convert the functions of one file.
  * @param sources The sources.
- * @param file HEADER or SOURCE.
+ * @param file The place of the file.
  * @param conversion Receives the new text and the names, or NULL when there is nothing to convert.
  * @return Whether everything could be converted; if not, a message was printed for each problem.
  */
-static bool convertFile(const Sources* sources, int file, Conversion* conversion) {
+static bool convertFile(const Sources* sources, size_t file, Conversion* conversion) {
     const Scan* scan = &sources->m_scans[file];
     const TextFile* text = &sources->m_files[file];
     bool isRight = true;
 
     for (size_t i = 0; i < scan->m_functionCount; i++) {
-        const FunctionName* function = findOldFunction(sources, &scan->m_functions[i]);
+        const FunctionName* function = findOldFunction(sources, file, &scan->m_functions[i]);
         isRight = (function == NULL || convertOne(text, conversion, &scan->m_functions[i], function)) && isRight;
     }
 
@@ -224,32 +228,29 @@ static bool convertFile(const Sources* sources, int file, Conversion* conversion
 }
 
 /**
- * Work out what the two files will be: converted, and with the #include they need.
+ * Work out what the files will be: converted, and with the #include they need.
  * @param sources The sources.
  * @param conversions The converted texts.
  * @param result Receives the files as they will be. To free, whatever is returned.
  * @return Whether they are right; if not, a message was printed.
  */
 static bool planResult(const Sources* sources, const Conversion* conversions, Sources* result) {
-    const bool isUsing[FILE_COUNT] = {conversions[HEADER].m_text != NULL, conversions[SOURCE].m_text != NULL};
-    bool isNeeded[FILE_COUNT];
     bool isRight = true;
 
-    memset(result, 0, sizeof(*result));
-    result->m_machine = sources->m_machine;
+    openSources(result, sources->m_machine);
 
-    for (int file = 0; file < FILE_COUNT; file++) {
-        const char* text = isUsing[file] ? conversions[file].m_text : sources->m_files[file].m_text;
-        result->m_files[file].m_path = sources->m_files[file].m_path;
+    for (size_t file = 0; file < result->m_fileCount; file++) {
+        const char* text = conversions[file].m_text != NULL ? conversions[file].m_text : sources->m_files[file].m_text;
+        result->m_uses[file].m_isUsing = conversions[file].m_text != NULL;
         result->m_files[file].m_text = copyText(text, strlen(text));
         result->m_files[file].m_size = strlen(text);
         isRight = scanSource(result, file) && isRight;
     }
 
-    findMissingIncludes(result, isUsing, isNeeded);
+    findMissingIncludes(result);
 
-    for (int file = 0; file < FILE_COUNT && isRight; file++) {
-        Additions additions = {{NULL}, isNeeded[file] ? formatText("#include <corstate/corstate.h>\n") : NULL};
+    for (size_t file = 0; file < result->m_fileCount && isRight; file++) {
+        Additions additions = {{NULL}, result->m_uses[file].m_isIncludeAdded ? formatText("#include <corstate/corstate.h>\n") : NULL};
         isRight = completeFile(&result->m_files[file], &result->m_scans[file], &additions);
         freeAdditions(&additions);
     }
@@ -266,18 +267,21 @@ static bool planResult(const Sources* sources, const Conversion* conversions, So
  * @return Whether it was done; if not, a message was printed.
  */
 static bool finish(Sources* sources, const Conversion* conversions, const Sources* result, bool isDryRun) {
-    for (int file = 0; file < FILE_COUNT; file++) {
+    bool isChanged = false;
+
+    for (size_t file = 0; file < sources->m_fileCount; file++) {
         if (conversions[file].m_text != NULL) {
+            isChanged = true;
             sources->m_files[file].m_newText = copyText(result->m_files[file].m_text, result->m_files[file].m_size);
             sources->m_files[file].m_newSize = result->m_files[file].m_size;
         }
     }
 
-    if (!isDryRun && !writeTextFiles(sources->m_files, FILE_COUNT)) {
+    if (!isDryRun && !writeTextFiles(sources->m_files, sources->m_fileCount)) {
         return false;
     }
 
-    for (int file = 0; file < FILE_COUNT; file++) {
+    for (size_t file = 0; file < sources->m_fileCount; file++) {
         if (conversions[file].m_text != NULL && isDryRun) {
             printDiff(sources->m_files[file].m_path, sources->m_files[file].m_text, sources->m_files[file].m_newText);
         } else if (conversions[file].m_text != NULL) {
@@ -285,7 +289,7 @@ static bool finish(Sources* sources, const Conversion* conversions, const Source
         }
     }
 
-    if (conversions[HEADER].m_text == NULL && conversions[SOURCE].m_text == NULL && !isDryRun) {
+    if (!isChanged && !isDryRun) {
         puts("nothing to convert");
     }
 
@@ -295,26 +299,32 @@ static bool finish(Sources* sources, const Conversion* conversions, const Source
 ExitCode convertFunctions(const MachineFile* machine, bool isDryRun) {
     Sources sources;
     Sources result;
-    Conversion conversions[FILE_COUNT];
+    Conversion* conversions = NULL;
     ExitCode code = EXIT_BAD_SOURCE;
 
     memset(&result, 0, sizeof(result));
-    memset(conversions, 0, sizeof(conversions));
-    bool isRight = readSources(&sources, machine);
+    bool isReadable = readSources(&sources, machine);
+    bool isRight = isReadable;
 
-    if (isRight) {
-        isRight = convertFile(&sources, HEADER, &conversions[HEADER]);
-        isRight = convertFile(&sources, SOURCE, &conversions[SOURCE]) && isRight;
+    for (size_t file = 0; file < sources.m_fileCount; file++) {
+        conversions = (Conversion*)growArray(conversions, file, sizeof(Conversion));
+        memset(&conversions[file], 0, sizeof(Conversion));
+    }
+
+    for (size_t file = 0; file < sources.m_fileCount && isReadable; file++) {
+        isRight = convertFile(&sources, file, &conversions[file]) && isRight;
     }
 
     if (isRight && planResult(&sources, conversions, &result) && finish(&sources, conversions, &result, isDryRun)) {
         code = reportRemaining(&result);
     }
 
-    for (int file = 0; file < FILE_COUNT; file++) {
+    for (size_t file = 0; file < sources.m_fileCount; file++) {
         free(conversions[file].m_text);
         free(conversions[file].m_names);
     }
+
+    free(conversions);
     freeSources(&sources);
     freeSources(&result);
 

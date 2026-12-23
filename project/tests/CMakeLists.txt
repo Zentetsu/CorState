@@ -4,7 +4,7 @@
 #
 # ----
 #
-# Last Modified: Tue Dec 22 2026
+# Last Modified: Wed Dec 23 2026
 # Modified By: Zentetsu
 #
 # ----
@@ -261,15 +261,41 @@ if(BUILD_TOOLS)
             CXX_EXTENSIONS OFF
         )
         target_link_libraries(test_generated_${language} PRIVATE CorState)
+        target_compile_definitions(test_generated_${language} PRIVATE CS_TEST_MACHINE="${machine}")
+        add_test(NAME test_generated_${language} COMMAND test_generated_${language})
+        set_tests_properties(test_generated_${language} PROPERTIES TIMEOUT 30)
+
+        set(header h)
+        if(language STREQUAL "cpp")
+            set(header hpp)
+        endif()
+
+        # Each row of the table of variables, compiled with the same warnings and read back
+        set(machine ${CMAKE_CURRENT_SOURCE_DIR}/data/variables_${language}.json)
+        set(folder ${CMAKE_CURRENT_BINARY_DIR}/variables_${language})
+        add_custom_command(
+            OUTPUT ${folder}/variables.${language}
+            COMMAND ${CMAKE_COMMAND} -E remove_directory ${folder}
+            COMMAND ${CMAKE_COMMAND} -E make_directory ${folder}
+            COMMAND ${CMAKE_COMMAND} -E chdir ${folder} $<TARGET_FILE:generateStateMachine> ${machine}
+            DEPENDS generateStateMachine ${machine}
+            COMMENT "Creating the variables of variables_${language}.json"
+        )
+        add_executable(test_variables_${language} generateStateMachine/checkVariables.${language} ${folder}/variables.${language})
+        set_target_properties(test_variables_${language} PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF CXX_STANDARD 11 CXX_EXTENSIONS OFF)
+        target_compile_options(test_variables_${language} PRIVATE
+            -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wmissing-declarations -Werror)
+        set_source_files_properties(generateStateMachine/checkVariables.${language} PROPERTIES
+            COMPILE_OPTIONS "-include;${folder}/variables.${header}"
+            OBJECT_DEPENDS ${folder}/variables.${language})
+        target_link_libraries(test_variables_${language} PRIVATE CorState)
+        add_test(NAME test_variables_${language} COMMAND test_variables_${language})
+        set_tests_properties(test_variables_${language} PROPERTIES TIMEOUT 30)
 
         # The functions of answers/old.* rewritten with the macros: the same strict compilation,
         # then --check and csLoadJSONFile, which both refuse them before (answer_old)
         set(answers ${CMAKE_CURRENT_SOURCE_DIR}/generateStateMachine/answers)
         set(folder ${CMAKE_CURRENT_BINARY_DIR}/converted_${language})
-        set(header h)
-        if(language STREQUAL "cpp")
-            set(header hpp)
-        endif()
         add_custom_command(
             OUTPUT ${folder}/old.${language}
             COMMAND ${CMAKE_COMMAND} -E remove_directory ${folder}
@@ -291,9 +317,6 @@ if(BUILD_TOOLS)
         )
         add_test(NAME test_converted_${language} COMMAND test_converted_${language} WORKING_DIRECTORY ${folder})
         set_tests_properties(test_converted_${language} PROPERTIES TIMEOUT 30)
-        target_compile_definitions(test_generated_${language} PRIVATE CS_TEST_MACHINE="${machine}")
-        add_test(NAME test_generated_${language} COMMAND test_generated_${language})
-        set_tests_properties(test_generated_${language} PROPERTIES TIMEOUT 30)
     endforeach()
 
     # The text of a variable is written so that the compiled program has the same bytes
@@ -331,6 +354,20 @@ if(BUILD_TOOLS)
     add_test(NAME test_conversion COMMAND test_conversion)
     set_tests_properties(test_conversion PROPERTIES TIMEOUT 60)
 
+    add_executable(test_sources
+        generateStateMachine/test_sources.c
+        generateStateMachine/toolRunner.c
+    )
+    add_dependencies(test_sources generateStateMachine)
+    target_include_directories(test_sources PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(test_sources PRIVATE unity)
+    target_compile_definitions(test_sources PRIVATE
+        CS_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+        CS_TOOL_PATH="$<TARGET_FILE:generateStateMachine>"
+    )
+    add_test(NAME test_sources COMMAND test_sources)
+    set_tests_properties(test_sources PROPERTIES TIMEOUT 60)
+
     # The files are written with rename, which this program makes fail when it wants
     add_executable(test_textFile
         generateStateMachine/test_textFile.c
@@ -358,6 +395,33 @@ if(BUILD_TOOLS)
             target_compile_definitions(${program} PRIVATE
                 CS_TOOL_PATH="$<TARGET_FILE:generateStateMachine>"
                 CS_TEST_MACHINE="${CMAKE_CURRENT_SOURCE_DIR}/generateStateMachine/answers/${answer}_${language}.json"
+            )
+            add_test(NAME ${program}
+                COMMAND ${program}
+                WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/generateStateMachine/answers
+            )
+            set_tests_properties(${program} PROPERTIES TIMEOUT 30)
+        endforeach()
+
+        # The same with functions in the files of the key "sources": three translation units, one of them in C
+        foreach(answer IN ITEMS right absent)
+            set(program answer_${answer}_listed_${language})
+            set(camera camera)
+            if(answer STREQUAL "absent")
+                set(camera lessCamera)
+            endif()
+            add_executable(${program}
+                generateStateMachine/checkAnswer.c
+                generateStateMachine/answers/listed/robot.${language}
+                generateStateMachine/answers/listed/${camera}.${language}
+                generateStateMachine/answers/listed/wheels.c
+            )
+            add_dependencies(${program} generateStateMachine)
+            target_link_libraries(${program} PRIVATE CorState)
+            target_compile_options(${program} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+            target_compile_definitions(${program} PRIVATE
+                CS_TOOL_PATH="$<TARGET_FILE:generateStateMachine>"
+                CS_TEST_MACHINE="${CMAKE_CURRENT_SOURCE_DIR}/generateStateMachine/answers/${answer}_listed_${language}.json"
             )
             add_test(NAME ${program}
                 COMMAND ${program}

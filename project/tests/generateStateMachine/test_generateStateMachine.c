@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -682,15 +682,100 @@ static void putVariables(const char* header, const char* source) {
 static void testVariables(void) {
     putVariables("robot.hpp", "robot.cpp");
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
-    assertContains("robot.hpp", "#include <string>\n#include <corstate/corstate.h>\n\n/* VARIABLE DEFINITION */\nextern bool debug;\n\nextern std::string config_path;\n\n/* STATE DEFINITION */\n");
-    assertContains("robot.cpp", "/* VARIABLE DEFINITION */\nbool debug = true;\n\nstd::string config_path = \"a\\\\b\\\"\\012\";\n\n/* STATE DEFINITION */\n");
-    assertContains("errors", "variable speed is left to you");
-    assertContains("errors", "variable list is left to you");
+    assertContains(
+        "robot.hpp",
+        "#include <string>\n#include <corstate/corstate.h>\n\n/* VARIABLE DEFINITION */\nextern bool debug;\n\nextern std::string config_path;\n\nextern int speed;\n\n/* STATE DEFINITION */\n");
+    assertContains("robot.cpp", "/* VARIABLE DEFINITION */\nbool debug = true;\n\nstd::string config_path = \"a\\\\b\\\"\\012\";\n\nint speed = 0;\n\n/* STATE DEFINITION */\n");
+    assertContains("errors", "variable list is left to you: its value does not tell its type");
+    TEST_ASSERT_EQUAL_INT(0, runTool("--check machine.json"));
+    assertFile("output", "list\tvariable\n");
 
     putVariables("robot.h", "robot.c");
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
-    assertContains("robot.h", "#include <stdbool.h>\n#include <corstate/corstate.h>\n\n/* VARIABLE DEFINITION */\nextern bool debug;\n\n/* STATE DEFINITION */\n");
-    TEST_ASSERT_NULL(strstr(getFile("robot.h"), "config_path"));
+    assertContains(
+        "robot.h",
+        "#include <stdbool.h>\n#include <corstate/corstate.h>\n\n/* VARIABLE DEFINITION */\nextern bool debug;\n\nextern const char* config_path;\n\nextern int speed;\n\n/* STATE DEFINITION */\n");
+    assertContains("robot.h", "extern const char* config_path;\n");
+    assertContains("robot.c", "const char* config_path = \"a\\\\b\\\"\\012\";\n");
+}
+
+/**
+ * Create a variable from a value, alone in its machine.
+ * @param value The value in the file.
+ * @param definition What the source must contain, or NULL when the variable is left to the user.
+ * @param note What the user must be told, or NULL.
+ */
+static void assertVariable(const char* value, const char* definition, const char* note) {
+    char text[1024];
+
+    snprintf(text, sizeof(text),
+             "{\"SM\": {\"path\": [\"v.h\", \"v.c\"], \"StateMachine\": {\"Variable\": {\"value\": %s}, \"State\": {}, \"Transition\": {\"in\": {\"id\": 0, "
+             "\"id_in\": \"inf\", \"id_out\": \"inf\", \"evaluation\": \"start\"}}}}}",
+             value);
+    putFile("machine.json", text);
+    TEST_ASSERT_EQUAL_INT(0, runCommand("rm -f v.h v.c"));
+    TEST_ASSERT_EQUAL_INT(1, runTool("--check machine.json"));
+    assertFile("output", "start\tmissing\nvalue\tvariable\n");
+    assertFile("errors", "");
+
+    TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
+    TEST_ASSERT_EQUAL_INT(definition != NULL, strstr(getFile("v.h"), "value;") != NULL);
+    if (definition != NULL) {
+        assertContains("v.c", definition);
+        assertFile("errors", "");
+    } else {
+        assertContains("errors", note);
+    }
+
+    TEST_ASSERT_EQUAL_INT(0, runTool("--check machine.json"));
+    assertFile("output", definition != NULL ? "" : "value\tvariable\n");
+    TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
+    assertFile("output", "nothing to create\n");
+}
+
+/**
+ * Only the value of a number gives the type of its variable, and what no type holds exactly is left to the user.
+ */
+static void testVariableTypes(void) {
+    assertVariable("1.0", "\nint value = 1;\n", NULL);
+    assertVariable("1e2", "\nint value = 100;\n", NULL);
+    assertVariable("-0", "\nint value = 0;\n", NULL);
+    assertVariable("2147483647", "\nint value = 2147483647;\n", NULL);
+    assertVariable("-2147483648", "\nint value = -2147483648;\n", NULL);
+    assertVariable("0.5", "\ndouble value = 0.5;\n", NULL);
+    assertVariable("-0.1", "\ndouble value = -0.1;\n", NULL);
+    assertVariable("0.30000000000000004", "\ndouble value = 0.30000000000000004;\n", NULL);
+    assertVariable("2147483647.5", "\ndouble value = 2147483647.5;\n", NULL);
+    assertVariable("1.25e-7", "\ndouble value = 1.25e-07;\n", NULL);
+    assertVariable("true", "\nbool value = true;\n", NULL);
+    assertVariable("\"\"", "\nconst char* value = \"\";\n", NULL);
+
+    assertVariable("2147483648", NULL, "note: the variable value is left to you: its value is a whole number too large for an int\n");
+    assertVariable("-2147483649", NULL, "too large for an int");
+    assertVariable("3000000000", NULL, "too large for an int");
+    assertVariable("1e30", NULL, "too large for an int");
+    assertVariable("1e400", NULL, "too large for a double");
+    assertVariable("-1e400", NULL, "too large for a double");
+    assertVariable("null", NULL, "does not tell its type");
+    assertVariable("[]", NULL, "does not tell its type");
+    assertVariable("{}", NULL, "does not tell its type");
+}
+
+/**
+ * A name that no variable can have is told, and never listed: the code cannot answer it.
+ */
+static void testVariableNames(void) {
+    putFile("machine.json",
+            "{\"SM\": {\"path\": [\"v.h\", \"v.c\"], \"StateMachine\": {\"Variable\": {\"my var\": 1, \"int\": 1, \"start\": 1, \"SPEED\": 1}, \"State\": {}, "
+            "\"Transition\": {\"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": \"inf\", \"evaluation\": \"start\"}}}}}");
+    putFile("v.h", "#define SPEED 3\n");
+    TEST_ASSERT_EQUAL_INT(1, runTool("--check machine.json"));
+    assertFile("output", "start\tmissing\n");
+    assertContains("errors", "the variable \"my var\" is left to you: this is not a name for a variable");
+    assertContains("errors", "the variable \"int\" is left to you");
+    assertContains("errors", "the variable start is left to you: a function of the machine has this name");
+    TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
+    TEST_ASSERT_NULL(strstr(getFile("v.c"), " = "));
 }
 
 /**
@@ -714,6 +799,8 @@ static void testCommandLine(void) {
     assertContains("output", "Exit codes:");
     assertContains("output", "--check");
     assertContains("output", "--convert");
+    assertContains("output", "\"sources\"");
+    assertContains("output", "the word variable");
     assertContains("output", "  old form ");
     assertContains("output", "  wrong macro ");
     assertContains("output", "  needs extern \"C\" or an asm label ");
@@ -782,6 +869,8 @@ int main(void) {
     RUN_TEST(testVariableNamedAsFunction);
     RUN_TEST(testSharedFunction);
     RUN_TEST(testVariables);
+    RUN_TEST(testVariableTypes);
+    RUN_TEST(testVariableNames);
     RUN_TEST(testExistingVariables);
     RUN_TEST(testCommandLine);
 

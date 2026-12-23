@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -43,30 +43,14 @@
 
 #include "completion.h"
 #include "sources.h"
+#include "variable.h"
 
 /* What to add to the two files of a machine. */
 typedef struct Generation {
     Sources m_sources;
     Additions m_additions[FILE_COUNT];
-    char* m_names[FILE_COUNT];  /* what is added, for the user */
-    bool m_isUsing[FILE_COUNT]; /* functions are among it, so macros */
+    char* m_names[FILE_COUNT]; /* what is added, for the user */
 } Generation;
-
-/**
- * Check whether a file uses a name outside of any function, for a variable for example.
- * @param scan What the file contains.
- * @param name The name.
- * @return Whether it does.
- */
-static bool hasName(const Scan* scan, const char* name) {
-    for (size_t i = 0; i < scan->m_nameCount; i++) {
-        if (strcmp(scan->m_names[i], name) == 0) {
-            return true;
-        }
-    }
-
-    return false;
-}
 
 /**
  * Remove the last part of a path.
@@ -169,34 +153,12 @@ static void planFunction(Generation* generation, const FunctionName* function) {
 
     if (state.m_isDeclarationMissing) {
         add(generation, HEADER, section, formatText("%s(%s);", macro, function->m_name), function->m_name);
-        generation->m_isUsing[HEADER] = true;
+        generation->m_sources.m_uses[HEADER].m_isUsing = true;
     }
     if (state.m_isDefinitionMissing) {
         add(generation, SOURCE, section, formatText("%s(%s) {%s}", macro, function->m_name, function->m_isAction ? "" : " return 0; "), function->m_name);
-        generation->m_isUsing[SOURCE] = true;
+        generation->m_sources.m_uses[SOURCE].m_isUsing = true;
     }
-}
-
-/**
- * Write a string of C++ that gives the same bytes with any compiler. Those that are not printable ASCII are written in octal,
- * always with three digits, so that a digit can follow. A ? is escaped, or it could start a trigraph.
- * @param text The content of the string.
- * @return The string with its quotes, to free.
- */
-static char* getStringLiteral(const char* text) {
-    char* literal = copyText("\"", 1);
-
-    for (; *text != '\0'; text++) {
-        bool isPrintable = *text >= ' ' && *text <= '~';
-        char* longer = !isPrintable ? formatText("%s\\%03o", literal, (unsigned)(unsigned char)*text) : formatText("%s%s%c", literal, strchr("\"\\?", *text) != NULL ? "\\" : "", *text);
-        free(literal);
-        literal = longer;
-    }
-
-    char* closed = formatText("%s\"", literal);
-    free(literal);
-
-    return closed;
 }
 
 /**
@@ -235,44 +197,53 @@ static void addInclude(Generation* generation, int file, const char* name) {
 }
 
 /**
- * Work out what to add for a variable. Only a value whose type is certain gives a variable: true, false, and a text in C++.
+ * Check whether the code of the user can have a variable. If not, a message is printed.
+ * @param machine The machine.
+ * @param name The name of the variable.
+ * @return Whether its name is right, and is not the one of a function.
+ */
+static bool isPossible(const MachineFile* machine, const char* name) {
+    if (!isUsableName(name, machine->m_isCpp)) {
+        printMessage("note: the variable \"%s\" is left to you: this is not a name for a variable", name);
+        return false;
+    }
+
+    if (isFunction(machine, name)) {
+        printMessage("note: the variable %s is left to you: a function of the machine has this name", name);
+        return false;
+    }
+
+    return true;
+}
+
+/**
+ * Work out what to add for a variable that no file has yet: a declaration in the header, a definition with its value in the
+ * source.
  * @param generation The generation.
  * @param variable The name and the value of the variable.
  */
 static void planVariable(Generation* generation, const cJSON* variable) {
-    bool isCpp = generation->m_sources.m_machine->m_isCpp;
-    bool isText = isCpp && cJSON_IsString(variable);
-    const char* type = isText ? "std::string" : "bool";
+    const MachineFile* machine = generation->m_sources.m_machine;
+    const char* name = variable->string;
+    VariableCode code;
 
-    if (hasName(&generation->m_sources.m_scans[HEADER], variable->string) || hasName(&generation->m_sources.m_scans[SOURCE], variable->string)) {
+    if (hasName(&generation->m_sources, name) || !isPossible(machine, name)) {
         return;
     }
 
-    if (!isText && !cJSON_IsBool(variable)) {
-        printMessage("note: the variable %s is left to you: its value does not tell its type", variable->string);
+    const char* problem = describeVariable(variable, machine->m_isCpp, &code);
+
+    if (problem != NULL) {
+        printMessage("note: the variable %s is left to you: %s", name, problem);
         return;
     }
 
-    if (!isUsableName(variable->string, isCpp)) {
-        printMessage("note: the variable \"%s\" is left to you: this is not a name for a variable", variable->string);
-        return;
-    }
+    add(generation, HEADER, SECTION_VARIABLE, formatText("extern %s %s;", code.m_type, name), name);
+    add(generation, SOURCE, SECTION_VARIABLE, formatText("%s %s = %s;", code.m_type, name, code.m_value), name);
+    free(code.m_value);
 
-    if (isFunction(generation->m_sources.m_machine, variable->string)) {
-        printMessage("note: the variable %s is left to you: a function of the machine has this name", variable->string);
-        return;
-    }
-
-    char* value = isText ? getStringLiteral(variable->valuestring) : formatText("%s", cJSON_IsTrue(variable) ? "true" : "false");
-
-    add(generation, HEADER, SECTION_VARIABLE, formatText("extern %s %s;", type, variable->string), variable->string);
-    add(generation, SOURCE, SECTION_VARIABLE, formatText("%s %s = %s;", type, variable->string, value), variable->string);
-    free(value);
-
-    if (isText) {
-        addInclude(generation, HEADER, "string");
-    } else if (!isCpp) {
-        addInclude(generation, HEADER, "stdbool.h");
+    if (code.m_include != NULL) {
+        addInclude(generation, HEADER, code.m_include);
     }
 }
 
@@ -283,7 +254,6 @@ static void planVariable(Generation* generation, const cJSON* variable) {
  */
 static void planIncludes(Generation* generation) {
     Sources* sources = &generation->m_sources;
-    bool isNeeded[FILE_COUNT];
 
     if (!sources->m_isIncluding && generation->m_names[SOURCE] != NULL) {
         char* path = getRelativePath(sources->m_files[HEADER].m_path, sources->m_files[SOURCE].m_path);
@@ -292,10 +262,10 @@ static void planIncludes(Generation* generation) {
         free(path);
     }
 
-    findMissingIncludes(sources, generation->m_isUsing, isNeeded);
+    findMissingIncludes(sources);
 
     for (int file = 0; file < FILE_COUNT; file++) {
-        if (isNeeded[file]) {
+        if (sources->m_uses[file].m_isIncludeAdded) {
             addInclude(generation, file, "corstate/corstate.h");
         }
     }
@@ -362,6 +332,7 @@ ExitCode createFunctions(const MachineFile* machine) {
 
 ExitCode checkMachine(const MachineFile* machine) {
     Sources sources;
+    const cJSON* variable = NULL;
     ExitCode code = readSources(&sources, machine) ? EXIT_DONE : EXIT_BAD_SOURCE;
 
     for (size_t i = 0; i < machine->m_functionCount && code != EXIT_BAD_SOURCE; i++) {
@@ -369,8 +340,21 @@ ExitCode checkMachine(const MachineFile* machine) {
         const char* reason = getReason(&sources, &state);
 
         if (reason != NULL) {
+            const char* listed = getListedPlace(&sources, &state);
             printf("%s\t%s\n", machine->m_functions[i].m_name, reason);
             code = EXIT_NOT_FOUND;
+
+            if (listed != NULL) {
+                printMessage("note: %s: %s in %s", machine->m_functions[i].m_name, reason, listed);
+            }
+        }
+    }
+
+    const cJSON* variables = code != EXIT_BAD_SOURCE ? machine->m_variables : NULL;
+
+    cJSON_ArrayForEach(variable, variables) {
+        if (!hasName(&sources, variable->string) && isPossible(machine, variable->string)) {
+            printf("%s\tvariable\n", variable->string);
         }
     }
 

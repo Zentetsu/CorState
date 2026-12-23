@@ -197,11 +197,29 @@ They are in C++ when one of them ends with `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh` 
 
 The `#include` lines that this code needs are added when they are missing.
 
-Only these two files are read: a function that you define in a third one would be created again. What they contain is never
-changed: functions are added after those that follow the comments `/* STATE DEFINITION */` and
+What these files contain is never changed: functions are added after those that follow the comments `/* STATE DEFINITION */` and
 `/* TRANSITION DEFINITION */`, or at the end of a file without them. An evaluation that you have not written yet is false, so
-the machine stops there with an error instead of running on. Of the variables of the machine, only those whose type is certain
-are created: `true` and `false`, and a text in C++.
+the machine stops there with an error instead of running on.
+
+**Functions in other files.** Only the two files of `path` are read, so a function that you define elsewhere would be created again.
+List the other files that contain some, headers or sources, in the key `sources`, next to `path`:
+```json
+{"SM": {"path": ["robot.hpp", "robot.cpp"], "sources": ["src/camera.cpp", "src/wheels.c"], "StateMachine": {}}}
+```
+A function or a variable of one of them is there: it is not created, and `--check` looks at it as at the others. These files are only
+read, except by `--convert`. The key follows the rules of `path`: only headers and sources, in the current folder unless you add
+`--allow-outside`, each file once. Loading ignores it.
+
+**Variables.** Those of the key `Variable` that no file has yet are created with the type of their value: `extern double speed;` in the
+header, `double speed = 0.5;` in the source. After that, the value is the one of your code: the machine file is not read again for it.
+
+| Value in the file | C | C++ |
+|---|---|---|
+| `true`, `false` | `bool` | `bool` |
+| a whole number that fits an `int`, also written `1.0` or `1e2` | `int` | `int` |
+| a number that is not whole | `double` | `double` |
+| a text | `const char*` | `std::string` |
+| a larger number, a list, an object, `null` | left to you, with a note | the same |
 
 `--check` prints one line for each function that would not be found when the machine is loaded: its name, a tab, and the
 reason.
@@ -210,6 +228,7 @@ reason.
 cleanTracker	missing
 readConfig	static
 initCamera	old form
+speed	variable
 ```
 
 | Reason | Meaning |
@@ -217,23 +236,28 @@ initCamera	old form
 | `missing` | the command can create it |
 | `old form` | the function has only its plain name, as before the macros: `void f(void);`, `extern "C" void f();` or `void f() asm("f");` |
 | `wrong macro` | an action written with `CS_EVALUATION`, or an evaluation with `CS_ACTION` |
-| `declared but not defined` | the source declares it, and neither file defines it |
+| `declared but not defined` | a source declares it, and no file defines it |
 | `static` | only its own file can use it |
 | `inline` | the compiler does not have to create it |
 | `needs extern "C" or an asm label` | written by hand as `csAction_f` in C++, which gives it another symbol |
 
-The command creates the missing ones only. The others are your code: it names them on the error output, and changes nothing.
+The command creates the missing ones only. The others are your code: it names them on the error output, and changes nothing. When the
+reason comes from a file of `sources`, a message there names this file.
+
+The word `variable` is not a reason: it follows the functions, for each variable that no file has. Loading does not need the variables, so
+they never change the exit code. One that is left to you stays in this list until you write it. A name that no variable can have, such
+as `my speed`, `int` or the one of a function of the machine, is only told on the error output.
 
 | Exit code | Meaning |
 |---|---|
-| 0 | every function is there, or was created |
+| 0 | every function is there, or was created or converted |
 | 1 | the machine would not load: functions listed by `--check`, or left to you after the creation or the conversion |
 | 2 | wrong command line |
-| 3 | the machine file cannot be read, or is refused |
-| 4 | the header or the source cannot be read, completed, converted or written: nothing changed |
+| 3 | the machine file cannot be read, or is refused, also for its `path` or its `sources` |
+| 4 | a header or a source cannot be read, completed, converted or written, or a file of `sources` does not exist: nothing changed |
 
 #### Convert functions written before the macros
-`--convert` rewrites the functions that the machine names, in the two files of `path`, and only those. Look at the changes first:
+`--convert` rewrites the functions that the machine names, in the files of `path` and of `sources`, and only those. Look at the changes first:
 ```console
 > generateStateMachine --convert --dry-run robot.json  # prints a diff, and writes nothing
 > generateStateMachine --convert robot.json
@@ -251,7 +275,7 @@ The command creates the missing ones only. The others are your code: it names th
 ```
 Nothing else changes, except `#include <corstate/corstate.h>`, added when it is missing. Converting again does nothing, and a
 function that does not exist is not created. When a macro cannot say what a line says (`static`, an attribute, another type than
-`void` or `int`, a comment inside the declaration...), the message gives the file and the line, and neither file is changed.
+`void` or `int`, a comment inside the declaration...), the message gives the file and the line, and no file is changed.
 
 ### Python
 The package is in [python/](python), for Python 3.9 and later, without any dependency. It runs the same machines as the C library, and passes
@@ -325,11 +349,17 @@ machine.start()
 ```
 It is the counterpart of [`generateStateMachine`](#create-the-missing-functions), with the same exit codes and the same option
 `--allow-outside`. The functions are added at the end of the file, or before `if __name__ == "__main__":`; the rest of the file does not
-change. An action does nothing, and an evaluation returns `False`, so the machine stops there with an error instead of running on. The variables of
-the machine that the file does not have are created with their JSON value.
+change. An action does nothing, and an evaluation returns `False`, so the machine stops there with an error instead of running on.
+
+To keep functions in other files, import them in the Python file of the machine (`from camera import look`): an imported name is
+present, for loading and for the command. The key `sources` is for C and C++ only, and Python ignores it.
+
+The command also creates the variables of the machine that the file does not have yet, with their value, and never changes them
+afterwards. Only the value of a number counts: `1.0` is written `1`.
 
 `--check` prints one line for each function that would not be found: its name, a tab, and `missing`, or `not callable` when the
-name is given to something else. The Python file is read but not run, so an exception that it raises when it is imported is not seen.
+name is given to something else. It then lists the missing variables, as `name<TAB>variable`; they do not change its exit code, since
+loading does not need them. The Python file is read but not run, so an exception that it raises when it is imported is not seen.
 
 #### From version 0.1
 - A machine that is blocked raises an exception in `start()`, instead of printing `ERROR`.

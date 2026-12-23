@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -157,6 +157,72 @@ static bool readPaths(MachineFile* machine, const char* path, bool isOutsideAllo
 }
 
 /**
+ * Check one path of the key "sources".
+ * @param machine The machine, with the paths that come before.
+ * @param listed The path.
+ * @param path The path to the JSON file, for the messages.
+ * @param isOutsideAllowed Whether the file may be out of the current folder.
+ * @return Whether it is right; if not, a message was printed.
+ */
+static bool checkListedPath(const MachineFile* machine, const char* listed, const char* path, bool isOutsideAllowed) {
+    if (!hasCodeExtension(listed, true) && !hasCodeExtension(listed, false)) {
+        printMessage("%s: SM.sources can only list headers (.h, .hpp, .hh or .hxx) and sources (.c, .cpp, .cc or .cxx), not \"%s\"", path, listed);
+        return false;
+    }
+
+    if (!isOutsideAllowed && !isInCurrentFolder(listed)) {
+        printMessage("%s: %s is outside of the current folder. If you trust this machine, allow it with --allow-outside", path, listed);
+        return false;
+    }
+
+    if (isSameFile(listed, machine->m_headerPath) || isSameFile(listed, machine->m_sourcePath)) {
+        printMessage("%s: SM.sources lists %s, which is already in SM.path", path, listed);
+        return false;
+    }
+
+    for (size_t i = 0; i < machine->m_listedCount; i++) {
+        if (isSameFile(listed, machine->m_listedPaths[i])) {
+            printMessage("%s: SM.sources lists the same file twice: %s and %s", path, machine->m_listedPaths[i], listed);
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Read the key "sources", which may be absent: the other files of the program that contain functions of the machine.
+ * @param machine The machine.
+ * @param path The path to the JSON file, for the messages.
+ * @param isOutsideAllowed Whether these files may be out of the current folder.
+ * @return Whether it is right; if not, a message was printed.
+ */
+static bool readListedPaths(MachineFile* machine, const char* path, bool isOutsideAllowed) {
+    const cJSON* list = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(machine->m_sm->m_data, "SM"), "sources");
+    const cJSON* item = NULL;
+    bool isRight = list == NULL || cJSON_IsArray(list);
+
+    cJSON_ArrayForEach(item, list) { isRight = isRight && cJSON_IsString(item); }
+
+    if (!isRight) {
+        printMessage("%s: SM.sources must be a list of paths, [\"src/camera.cpp\"] for example", path);
+        return false;
+    }
+
+    cJSON_ArrayForEach(item, list) {
+        if (!checkListedPath(machine, item->valuestring, path, isOutsideAllowed)) {
+            return false;
+        }
+
+        machine->m_listedPaths = (const char**)growArray((void*)machine->m_listedPaths, machine->m_listedCount, sizeof(char*));
+        machine->m_listedPaths[machine->m_listedCount] = item->valuestring;
+        machine->m_listedCount++;
+    }
+
+    return true;
+}
+
+/**
  * Add the name of a function, unless it is already there. The library already refused a name used both as an action and as an
  * evaluation.
  * @param machine The machine.
@@ -224,11 +290,15 @@ ExitCode loadMachineFile(MachineFile* machine, const char* path, bool isOutsideA
         return EXIT_BAD_MACHINE;
     }
 
-    return readPaths(machine, path, isOutsideAllowed) && readNames(machine, path) ? EXIT_DONE : EXIT_BAD_MACHINE;
+    bool isRight = readPaths(machine, path, isOutsideAllowed) && readListedPaths(machine, path, isOutsideAllowed) && readNames(machine, path);
+
+    return isRight ? EXIT_DONE : EXIT_BAD_MACHINE;
 }
 
 void freeMachineFile(MachineFile* machine) {
     free(machine->m_functions);
+    free((void*)machine->m_listedPaths);
     machine->m_functions = NULL;
+    machine->m_listedPaths = NULL;
     csFreeStateMachine(&machine->m_sm);
 }

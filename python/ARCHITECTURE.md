@@ -48,8 +48,14 @@ A module may import only those of the layers **below** it. `tests/test_layers.py
 - **Loading writes nothing**, not even the compiled form of the Python file. The modules that this file imports are ordinary imports,
   and Python keeps their compiled form as usual.
 - **Stop is one assignment**, without lock, so a signal handler can do it. The step looks at it before each call and before it returns.
-- **The command never runs the Python file**: it reads its statements with `ast`. When a name depends on a condition or on another module,
+- **The command never runs the Python file**: it reads its statements with `ast`. When a name depends on a condition, on a call or on `import *`,
   it warns instead of guessing. It does not see an exception raised by the import, nor names given through `globals()` or `exec()`.
+- **Functions in other files are imported.** A name that the Python file imports, as in `from camera import look`, is present for the
+  machine and for the command. The key `sources`, which lists more C and C++ files, is ignored whatever its value, as every key that
+  the rules do not name.
+- **Variables are created once.** The command creates a variable of `Variable` that the file does not have, with its value; later the
+  Python file is the truth. A whole number is an `int` whatever its spelling (`1.0` gives `1`), any other one a `float`. `--check` lists the missing ones after the functions, as `name<TAB>variable`, and its exit code does not
+  depend on them: loading does not need them.
 - **Two files written at once**, or two commands that complete the same file together, are not handled.
 
 ---
@@ -71,7 +77,9 @@ A module may import only those of the layers **below** it. `tests/test_layers.py
 | Same state in two machines | refused, as a machine owns and frees its states | allowed; twice in one machine is refused |
 | Removing what does not exist | nothing | `KeyError`, as before |
 | Memory (B18), `CS_ERR_NO_MEMORY` | guaranteed | no such guarantee |
-| Command | `--convert`, seven reasons | no `--convert`; the reasons are `missing` and `not callable` |
+| More code files | listed by `sources` | imported by the Python file |
+| Variable that is a list, an object or `null` | left to the user | created |
+| Command | `--convert`, seven reasons | no `--convert`; the reasons are `missing` and `not callable`. A missing variable is listed apart in both, with the word `variable` |
 
 ---
 

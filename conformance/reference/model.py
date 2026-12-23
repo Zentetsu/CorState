@@ -325,8 +325,8 @@ class Machine:
             strict (bool, optional): D3, exactly one final transition. Defaults to False.
 
         """
-        self.states = [self._readValues(s) for s in data["State"].values()]
-        self.transitions = [self._readValues(t) for t in data["Transition"].values()]
+        self.states = [self._readValues(s, "encapsulation") for s in data["State"].values()]
+        self.transitions = [self._readValues(t, "interrupt") for t in data["Transition"].values()]
         self.functions = functions
         self.names = {s["id"]: name for name, s in zip(data["State"], self.states)}
         self.hasParentKeys = any("parent" in s for s in self.states)
@@ -345,17 +345,18 @@ class Machine:
 
     # --------------------------------------------------------- values (File format)
 
-    def _readValues(self, item):
-        """Read a state or a transition: the optional keys left out, and the IDs written 1.0.
+    def _readValues(self, item, flag):
+        """Read a state or a transition: the optional flag left out, and the IDs written 1.0.
 
         Args:
             item (dict): state or transition
+            flag (str): its key that is true or false, and false when it is left out
 
         Returns:
             dict: the same, where every whole number is an int
 
         """
-        values = dict({"encapsulation": False, "interrupt": False}, **item)
+        values = dict({flag: False}, **item)
         for key, value in values.items():
             if type(value) is float and value.is_integer():
                 values[key] = int(value)
@@ -368,8 +369,8 @@ class Machine:
             LoadError: when one is not accepted
 
         """
-        for item in self.states + self.transitions:
-            for key in ("encapsulation", "interrupt"):
+        for items, key in ((self.states, "encapsulation"), (self.transitions, "interrupt")):
+            for item in items:
                 if item[key] is not True and item[key] is not False:
                     raise LoadError("the %s of %s is neither true nor false" % (key, item["id"]))
 

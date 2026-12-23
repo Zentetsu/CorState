@@ -1,13 +1,14 @@
 # CorState behaviour rules
 
-Status: version 1.7 (2026-12-22). Decisions D1 to D3 and rules B1 to B21 are
+Status: version 1.8 (2026-12-23). Decisions D1 to D3 and rules B1 to B21 are
 agreed. Version 1.1 settles the unclear points found while writing the shared
 tests (marked *1.1*), 1.2 four more (marked *1.2*), 1.3 the stop request
 and how functions are found (marked *1.3*), 1.4 adds B21, and 1.5 settles how
 a file is read where the two versions could differ (marked *1.5*). 1.6 gives
 the functions of a C or C++ program a prefixed symbol (marked *1.6*). 1.7
 makes the file strict JSON and says what the Python version does with
-exceptions (marked *1.7*).
+exceptions (marked *1.7*). 1.8 adds the `sources` key and says what the
+commands that create functions do with variables (marked *1.8*).
 
 These rules say what a CorState machine does when it runs. The C and the Python
 version must both follow them, and the shared tests check them. C is the main
@@ -265,6 +266,13 @@ Two optional keys are added. A file without them means what it means today.
   with no entry, or an entry `-X -> ...` for a state not marked, is refused.
   The designer always writes `parent`, so its files are never read this way.
 - `strict` (D3) is not in the file: it is given when loading.
+- *1.8* Loading reads `State` and `Transition` (and `path`, in Python, to
+  find the functions), with the keys this document names for each: `id`,
+  `action`, `encapsulation` and `parent` in a state; `id`, `id_in`, `id_out`,
+  `evaluation` and `interrupt` in a transition. Every other key is ignored,
+  whatever its value: `Variable`, `sources`, what the designer adds
+  (`CorState`, `display`), and any other key in a state or a transition, such
+  as an `interrupt` written in a state.
 
 *1.5* A file is read the same way by both versions. It is refused when:
 
@@ -297,6 +305,43 @@ would tolerate. It is also refused when it holds:
 
 A number is never refused for its size alone: a very long number that the
 machine does not use, for example in `Variable`, is accepted.
+
+## The commands that create functions
+
+*1.8* Loading never writes (B20). `generateStateMachine` (C and C++) and
+`python -m CorState.generate` (Python) create what a machine file names and the
+code does not have yet. Both only add, and never change what exists.
+
+- **Functions in other files.** A C or C++ machine may list more code files:
+  `"sources": ["src/camera.cpp", ...]` in `SM`, next to `path`. They are read,
+  never written by the creation: a function found in one of them is present,
+  so nothing is created twice and the check agrees with loading. New functions
+  go into the two files of `path` only. The conversion of old code
+  (`--convert`) converts the listed files too. Loading ignores the key,
+  whatever its value. Python needs none: a name imported into the module is
+  present.
+- **Variables.** A variable of `Variable` is created only when it does not
+  exist yet, with a type taken from its value; afterwards the code is the
+  truth, and the value in the file is not read again.
+
+  | Value in the file | C | C++ | Python |
+  |---|---|---|---|
+  | `true`, `false` | `bool` | `bool` | `bool` |
+  | a whole number that fits a C `int` | `int` | `int` | `int` |
+  | a larger whole number | left to the user, with a note | the same | `int` |
+  | a number that is not whole | `double` | `double` | `float` |
+  | a number too large for a `double` | left to the user, with a note | the same | the same |
+  | a text | `const char*` | `std::string` | `str` |
+  | a list, an object, `null` | left to the user, with a note | the same | written as it is |
+
+  Only the value of a number counts, not its spelling, as for an ID: `1.0`
+  and `1e2` are whole numbers and give `int`, written `1` and `100`. A file
+  saved by the designer does not keep the spelling anyway. In Python the same
+  holds for the numbers inside a list or an object.
+
+  A missing variable is never a reason for the check to fail, since loading
+  does not need it: the check lists it apart, as `name<TAB>variable`, and its
+  exit code depends on the functions only.
 
 ## Changes in the designer
 

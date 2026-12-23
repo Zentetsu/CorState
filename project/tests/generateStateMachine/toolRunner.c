@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -39,6 +39,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -69,10 +70,16 @@ void openFolder(void) {
     if (mkdtemp(folder) == NULL) {
         abort();
     }
+
+    strncat(folder, "/test", sizeof(folder) - strlen(folder) - 1);
+
+    if (mkdir(folder, 0700) != 0) {
+        abort();
+    }
 }
 
 void closeFolder(void) {
-    if (runCommand("chmod -R u+w . && rm -rf \"$PWD\"") != 0) {
+    if (runCommand("chmod -R u+w . && rm -rf \"$(dirname \"$PWD\")\"") != 0) {
         abort();
     }
 }

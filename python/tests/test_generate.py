@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -164,6 +164,55 @@ class GenerateTest(FolderTest):
         self.assertEqual(values["count"], 7)
         self.assertEqual(self.runCommand("robot.json")[1], "nothing to create\n")
 
+    def testVariablesOfEachKind(self):
+        """The type of a variable comes from its value, and a number that Python cannot hold is left to the user."""
+        values = {"true": "True", "false": "False", "0": "0", "-12": "-12", "1.5": "1.5", "-2.5e-3": "-0.0025", '"a\\"b"': "'a\"b'", '""': "''"}
+        values.update({"null": "None", "[]": "[]", '[1, {"a": null}]': "[1, {'a': None}]", '{"a": [true, 1.5]}': "{'a': [True, 1.5]}", "3000000000": "3000000000"})
+        values.update({"1.0": "1", "1e2": "100", "-0.0": "0", "-0": "0", "0.5": "0.5", "-5.0": "-5", "1e30": "1" + "0" * 30, '[1.0, {"a": 1e2}]': "[1, {'a': 100}]"})
+        values.update({"1e400": None, "[1, -1e400]": None, "1" * 400: None, "1" * 5000: None})
+        for value, expected in values.items():
+            with self.subTest(value=value[:20]):
+                self.write("robot.py", MOVE + ALWAYS)
+                self.write("robot.json", self.read(self.writeMachine(variables={"speed": "HERE"})).replace('"HERE"', value))
+                self.assertEqual(self.runCommand("--check", "robot.json"), (0, "speed\tvariable\n", ""))
+                code, _, errors = self.runCommand("robot.json")
+                self.assertEqual((code, "speed is left to you" in errors), (0, expected is None))
+                self.assertEqual(self.read("robot.py"), MOVE + ALWAYS + (f"\n\nspeed = {expected}\n" if expected else ""))
+                self.assertIs(StateMachine("robot").loadJSON("robot.json"), None)
+                self.restoreModules(set(sys.modules) - {"robot"}, list(sys.path))
+
+    def testVariablesThatExist(self):
+        """A variable that the file has in any way is neither listed nor changed, whatever its value in the machine."""
+        self.write("other.py", "speed = 3\n")
+        self.writeMachine(variables={"speed": 1.5})
+        for code in ("speed = 'fast'\n", "speed: int = 2\n", "speed = max(1, 2)\n", "def speed():\n    pass\n", "from other import speed\n", "import other as speed\n", "if True:\n    speed = 1\n"):
+            with self.subTest(code=code):
+                self.write("robot.py", code + MOVE + ALWAYS)
+                self.assertEqual(self.runCommand("--check", "robot.json"), (0, "", ""))
+                self.assertEqual(self.runCommand("robot.json"), (0, "nothing to create\n", ""))
+                self.assertEqual(self.read("robot.py"), code + MOVE + ALWAYS)
+
+    def testCheckListsVariablesApart(self):
+        """Missing variables come after the functions, and the exit code does not depend on them."""
+        self.writeMachine(variables={"speed": 1.5, "label": "a", "big": 1, "always": 2, "class": 3})
+        self.write("robot.py", "big = 7\nmove = 3\n")
+        code, output, errors = self.runCommand("--check", "robot.json")
+        self.assertEqual((code, output), (1, "move\tnot callable\nalways\tmissing\nspeed\tvariable\nlabel\tvariable\n"))
+        self.assertEqual(errors.count("is left to you"), 2)
+        self.write("robot.py", MOVE + ALWAYS)
+        self.assertEqual(self.runCommand("--check", "robot.json")[:2], (0, "speed\tvariable\nlabel\tvariable\nbig\tvariable\n"))
+        self.assertTrue(self.canLoad())
+
+    def testSourcesAreIgnored(self):
+        """The key `sources`, for C and C++, changes nothing, whatever its value."""
+        text = self.read(self.writeMachine())
+        for value in ("null", "3", '"../a.c"', '["src/camera.cpp", 1]', '{"a": []}'):
+            with self.subTest(value=value):
+                self.write("robot.json", text.replace('"path"', f'"sources": {value}, "path"'))
+                self.write("robot.py", ALWAYS)
+                self.assertEqual(self.runCommand("--check", "robot.json"), (1, "move\tmissing\n", ""))
+                self.assertEqual(self.runCommand("robot.json"), (0, "completed robot.py: move\n", ""))
+
     def testCheckAgreesWithLoader(self):
         """--check lists a function exactly when loadJSON does not find it, and writes nothing."""
         self.write("other.py", MOVE + ALWAYS)
@@ -250,6 +299,25 @@ class GenerateTest(FolderTest):
             code, _, errors = self.runCommand(*arguments)
             self.assertEqual((code, errors.count("warning: ")), (0, 2))
         self.assertEqual(self.read("robot.py"), "from other import *\n")
+
+    def testImportedNames(self):
+        """A name imported from a module is there, without a warning. A name that depends on more than that gives one."""
+        self.write("other.py", MOVE + ALWAYS)
+        self.writeMachine()
+        answers = [
+            ("from other import move, always\n", 0),
+            ("from other import move as always, always as move\n", 0),
+            ("from other import move, always\nfrom other import *\n", 0),
+            ("from other import move\nimport other\nalways = other.always\n", 1),
+            ("from other import always\nif True:\n    from other import move\n", 1),
+        ]
+        for code, count in answers:
+            with self.subTest(code=code):
+                self.write("robot.py", code)
+                found, output, errors = self.runCommand("--check", "robot.json")
+                self.assertEqual((found, output, errors.count("warning: ")), (0, "", count))
+                self.assertEqual(self.runCommand("robot.json")[1], "nothing to create\n")
+                self.assertTrue(self.canLoad())
 
     def testCommandLine(self):
         """A wrong command line is exit code 2, and an option is never guessed."""

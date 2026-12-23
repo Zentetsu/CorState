@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -71,6 +71,12 @@ static void printHelp(void) {
         "of them ends with .cpp, .cc, .cxx, .hpp, .hh or .hxx, and C otherwise (.h, .c). Any other file is\n"
         "refused.\n"
         "\n"
+        "The key \"sources\", next to \"path\", can list other headers and sources of the program. They are\n"
+        "only read: what they contain is not created again.\n"
+        "\n"
+        "The variables that no file has yet are created too, from their values: bool, int, double, and\n"
+        "const char* in C or std::string in C++. The others are left to you.\n"
+        "\n"
         "--allow-outside accepts paths that lead out of the current folder. Without it they are refused,\n"
         "since a machine that you received would choose which of your files are changed.\n"
         "\n"
@@ -79,14 +85,16 @@ static void printHelp(void) {
         "  missing                             it can be created by this command\n"
         "  old form                            it has its plain name only: --convert rewrites it\n"
         "  wrong macro                         an action has CS_EVALUATION, or the other way round\n"
-        "  declared but not defined            neither file defines it\n"
+        "  declared but not defined            no file defines it\n"
         "  static                              only its own file can use it\n"
         "  inline                              the compiler does not have to create it\n"
         "  needs extern \"C\" or an asm label    its symbol was written by hand, and C++ changes it\n"
+        "The variables that no file has come after them, with the word variable. They do not change the\n"
+        "exit code: loading does not need them.\n"
         "\n"
         "--convert rewrites with the macros the functions of the machine that are written in the old form,\n"
-        "void name() asm(\"name\"), extern \"C\" void name() or void name(void), in the header and in the\n"
-        "source. The rest of these files does not change, and nothing is written when one of the functions\n"
+        "void name() asm(\"name\"), extern \"C\" void name() or void name(void), in the header, in the source\n"
+        "and in the files of \"sources\". The rest of these files does not change, and nothing is written when one of the functions\n"
         "cannot be converted. With --dry-run, the changes are printed as a diff and nothing is written.\n"
         "\n"
         "Exit codes:\n"
@@ -94,8 +102,8 @@ static void printHelp(void) {
         "  1  the machine would not load: functions listed by --check, or left to you\n"
         "  2  wrong command line\n"
         "  3  the machine file cannot be read, or is refused\n"
-        "  4  the header or the source cannot be read, completed, converted or written; neither\n"
-        "     has changed, unless a message says so");
+        "  4  a header or a source cannot be read, completed, converted or written, or a file of\n"
+        "     \"sources\" does not exist; none has changed, unless a message says so");
 }
 
 /* What the command line asks for. */

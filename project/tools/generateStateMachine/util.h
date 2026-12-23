@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -52,7 +52,7 @@ typedef enum ExitCode {
     EXIT_NOT_FOUND = 1,   /* the machine would not load: functions are missing, or cannot be found by their names */
     EXIT_USAGE = 2,       /* wrong command line */
     EXIT_BAD_MACHINE = 3, /* the machine file cannot be read, or is refused */
-    EXIT_BAD_SOURCE = 4   /* the header or the source cannot be read, completed or written */
+    EXIT_BAD_SOURCE = 4   /* a header or a source cannot be read, completed, converted or written */
 } ExitCode;
 
 /**

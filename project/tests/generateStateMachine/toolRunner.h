@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -40,12 +40,12 @@
 #include <stdbool.h>
 
 /**
- * Create an empty folder for a test. The program stops when it cannot be created.
+ * Create an empty folder for a test, alone in another one, so that a test can also look at what is outside. The program stops when it cannot be created.
  */
 void openFolder(void);
 
 /**
- * Remove the folder of the test and everything in it.
+ * Remove the folder of the test and the one around it.
  */
 void closeFolder(void);
 

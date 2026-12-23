@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -38,7 +38,8 @@ Date      	By	Comments
 """The Python file of the user, read without running it, and completed without changing what it holds. Only the command uses it.
 
 What a name stands for is decided from the statements of the file, in their order, as the import would execute them. When this
-depends on something else, a condition or another module, the answer is UNCERTAIN and not a guess. What is not seen at all: names
+depends on something else, such as a condition or a call, the answer is UNCERTAIN and not a guess. A name imported from another
+module is taken to be there: when it is not, the import says so. What is not seen at all: names
 given through globals(), setattr() or exec().
 """
 
@@ -58,6 +59,7 @@ class Binding(Enum):
     FUNCTION = 1
     NOT_CALLABLE = 2
     UNCERTAIN = 3
+    IMPORTED = 4
 
 
 class UserFile:
@@ -107,7 +109,7 @@ class UserFile:
 
         """
         binding = self.__bindings.get(name, Binding.MISSING)
-        return Binding.UNCERTAIN if self.__hasStarImport and binding is not Binding.FUNCTION else binding
+        return Binding.UNCERTAIN if self.__hasStarImport and binding not in (Binding.FUNCTION, Binding.IMPORTED) else binding
 
     def add(self, code: str) -> None:
         """Add statements to the file, and write it.
@@ -184,6 +186,9 @@ class UserFile:
         """
         if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             self.__bindings[statement.name] = Binding.FUNCTION
+        elif isinstance(statement, ast.ImportFrom) and statement.names[0].name != "*":
+            for alias in statement.names:
+                self.__bindings[alias.asname or alias.name] = Binding.IMPORTED
         elif isinstance(statement, ast.Assign) and all(isinstance(target, ast.Name) for target in statement.targets):
             for target in statement.targets:
                 self.__bindings[target.id] = classifyValue(statement.value)

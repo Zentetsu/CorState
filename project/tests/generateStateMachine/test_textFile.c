@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -54,7 +54,7 @@
 extern int rename(const char* from, const char* to);
 
 static char folder[1024];
-static TextFile files[2];
+static TextFile files[3];
 static int renameCount = 0;
 static int firstFailure = 0; /* the first call to rename that fails */
 static int lastFailure = 0;
@@ -86,6 +86,7 @@ void setUp(void) {
     memset(files, 0, sizeof(files));
     files[0].m_path = "robot.h";
     files[1].m_path = "robot.c";
+    files[2].m_path = "camera.c";
     renameCount = 0;
 }
 
@@ -105,6 +106,7 @@ static int removeEntry(const char* path, const struct stat* status, int type, st
 void tearDown(void) {
     freeTextFile(&files[0]);
     freeTextFile(&files[1]);
+    freeTextFile(&files[2]);
     TEST_ASSERT_EQUAL_INT(0, chdir(".."));
     nftw(folder, removeEntry, 8, FTW_DEPTH | FTW_PHYS);
 }
@@ -159,22 +161,23 @@ static int countFiles(void) {
 }
 
 /**
- * Read the two files, and write new contents while some calls to rename fail.
+ * Read the first files, and write new contents while some calls to rename fail.
+ * @param count The number of files.
  * @param first The first call that fails, or 0.
  * @param last The last one.
  * @return Whether they were written.
  */
-static bool writeBoth(int first, int last) {
+static bool writeFiles(int count, int first, int last) {
     firstFailure = first;
     lastFailure = last;
 
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < count; i++) {
         TEST_ASSERT_TRUE(readTextFile(&files[i]));
         files[i].m_newText = strdup(i == 0 ? "new header" : "new source");
         files[i].m_newSize = strlen(files[i].m_newText);
     }
 
-    return writeTextFiles(files, 2);
+    return writeTextFiles(files, (size_t)count);
 }
 
 /**
@@ -183,7 +186,7 @@ static bool writeBoth(int first, int last) {
 static void testBothReplaced(void) {
     putText("robot.h", "old header", 0640);
     putText("robot.c", "old source", 0604);
-    TEST_ASSERT_TRUE(writeBoth(0, 0));
+    TEST_ASSERT_TRUE(writeFiles(2, 0, 0));
     assertText("robot.h", "new header", 0640);
     assertText("robot.c", "new source", 0604);
     TEST_ASSERT_EQUAL_INT(2, countFiles());
@@ -195,7 +198,7 @@ static void testBothReplaced(void) {
 static void testSecondFails(void) {
     putText("robot.h", "old header", 0640);
     putText("robot.c", "old source", 0604);
-    TEST_ASSERT_FALSE(writeBoth(2, 2));
+    TEST_ASSERT_FALSE(writeFiles(2, 2, 2));
     TEST_ASSERT_EQUAL_INT(3, renameCount);
     assertText("robot.h", "old header", 0640);
     assertText("robot.c", "old source", 0604);
@@ -203,18 +206,33 @@ static void testSecondFails(void) {
 }
 
 /**
+ * When the last file cannot be replaced, all those before it get their old content back.
+ */
+static void testThirdFails(void) {
+    putText("robot.h", "old header", 0640);
+    putText("robot.c", "old source", 0604);
+    putText("camera.c", "old camera", 0600);
+    TEST_ASSERT_FALSE(writeFiles(3, 3, 3));
+    TEST_ASSERT_EQUAL_INT(5, renameCount);
+    assertText("robot.h", "old header", 0640);
+    assertText("robot.c", "old source", 0604);
+    assertText("camera.c", "old camera", 0600);
+    TEST_ASSERT_EQUAL_INT(3, countFiles());
+}
+
+/**
  * A header that did not exist is removed when the source cannot be replaced, and one that was empty is empty again.
  */
 static void testSecondFailsAfterNew(void) {
     putText("robot.c", "old source", 0604);
-    TEST_ASSERT_FALSE(writeBoth(2, 2));
+    TEST_ASSERT_FALSE(writeFiles(2, 2, 2));
     TEST_ASSERT_NOT_EQUAL(0, access("robot.h", F_OK));
     TEST_ASSERT_EQUAL_INT(1, countFiles());
 
     tearDown();
     setUp();
     putText("robot.h", "", 0640);
-    TEST_ASSERT_FALSE(writeBoth(2, 2));
+    TEST_ASSERT_FALSE(writeFiles(2, 2, 2));
     assertText("robot.h", "", 0640);
     TEST_ASSERT_EQUAL_INT(1, countFiles());
 }
@@ -225,7 +243,7 @@ static void testSecondFailsAfterNew(void) {
 static void testRestoreFails(void) {
     putText("robot.h", "old header", 0640);
     putText("robot.c", "old source", 0604);
-    TEST_ASSERT_FALSE(writeBoth(2, 3));
+    TEST_ASSERT_FALSE(writeFiles(2, 2, 3));
     assertText("robot.h", "new header", 0640);
     assertText("robot.c", "old source", 0604);
     TEST_ASSERT_EQUAL_INT(3, countFiles());
@@ -241,6 +259,7 @@ int main(void) {
 
     RUN_TEST(testBothReplaced);
     RUN_TEST(testSecondFails);
+    RUN_TEST(testThirdFails);
     RUN_TEST(testSecondFailsAfterNew);
     RUN_TEST(testRestoreFails);
 

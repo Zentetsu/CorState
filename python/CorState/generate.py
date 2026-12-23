@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -48,6 +48,7 @@ import keyword
 import math
 import os
 import sys
+from decimal import Decimal
 from typing import List, Optional
 
 from . import __version__
@@ -67,7 +68,11 @@ REASONS = {Binding.MISSING: "missing", Binding.NOT_CALLABLE: "not callable"}
 DESCRIPTION = """\
 Creates the actions and the evaluations that a state machine names, and that the Python file of its key "path" does not
 have yet. What this file contains is never changed: the functions are added to it. An action does nothing, and an
-evaluation returns False.
+evaluation returns False. The variables of the machine are created too, with their value, when the file does not have them:
+a whole number is an int, however it is written (1.0 gives 1), and any other number is a float.
+
+A function or a variable that the file imports is there: this is how to keep some of them in other files. The key "sources"
+of a machine is for C and C++, and is ignored.
 
 The path of the Python file starts from the current folder. A file that is not a .py is refused.
 """
@@ -77,11 +82,14 @@ EPILOG = """\
 these reasons:
   missing         it can be created by this command
   not callable    the name is given to something else, such as a number
+Then it prints a line for each variable that the file does not have: its name, a tab, and the word variable. The machine
+loads without them, so they do not change the exit code.
+
 The Python file is read but not run, so an exception that it raises when it is imported is not seen. A function that
-depends on a condition or on another module gives a warning only.
+depends on a condition, on a call or on "import *" gives a warning only.
 
 Exit codes:
-  0  every function is there, or was created
+  0  every function is there, or was created; variables may be missing
   1  the machine would not load: functions listed by --check, or left to you
   2  wrong command line
   3  the machine file cannot be read, or is refused
@@ -101,7 +109,7 @@ def main(arguments: Optional[List[str]] = None) -> int:
     """
     parser = argparse.ArgumentParser(prog="python3 -m CorState.generate", description=DESCRIPTION, epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("file", metavar="file.json", help="machine")
-    parser.add_argument("--check", action="store_true", help="tell whether the functions will be found, and write nothing")
+    parser.add_argument("--check", action="store_true", help="list what is missing, and write nothing")
     parser.add_argument("--allow-outside", action="store_true", dest="isOutsideAllowed", help="accept a path that leads out of the current folder")
     parser.add_argument("--version", action="version", version=f"CorState {__version__}")
     options = parser.parse_args(arguments)
@@ -149,14 +157,14 @@ def readMachine(path: str, isOutsideAllowed: bool) -> MachineFile:
 
 
 def check(machine: MachineFile, userFile: UserFile) -> int:
-    """Print the functions that would not be found when the machine is loaded.
+    """Print the functions that would not be found when the machine is loaded, then the missing variables, that it does not need.
 
     Args:
         machine (MachineFile): machine
         userFile (UserFile): its Python file
 
     Returns:
-        int: exit code
+        int: exit code, which depends on the functions only
 
     """
     code = EXIT_OK
@@ -167,6 +175,8 @@ def check(machine: MachineFile, userFile: UserFile) -> int:
             code = EXIT_NOT_LOADABLE
         elif binding is Binding.UNCERTAIN:
             warnUncertain(machine, name)
+    for name in listVariables(machine, userFile):
+        print(f"{name}\tvariable")
     return code
 
 
@@ -190,14 +200,20 @@ def create(machine: MachineFile, userFile: UserFile) -> int:
         elif binding is Binding.UNCERTAIN:
             warnUncertain(machine, name)
 
-    variables = listVariables(machine, userFile)
+    variables = []
+    for name in listVariables(machine, userFile):
+        if isWritable(machine.variables[name]):
+            variables.append(name)
+        else:
+            print(f"the variable {name} is left to you: it holds a number too large for Python", file=sys.stderr)
+
     actions = [name for name in machine.getActionNames() if userFile.getBinding(name) is Binding.MISSING]
     evaluations = [name for name in machine.getEvaluationNames() if userFile.getBinding(name) is Binding.MISSING]
     if not variables and not actions and not evaluations:
         print("nothing to create")
         return code
 
-    blocks = ["".join(f"{name} = {ascii(machine.variables[name])}\n" for name in variables)] if variables else []
+    blocks = ["".join(f"{name} = {ascii(simplifyNumbers(machine.variables[name]))}\n" for name in variables)] if variables else []
     blocks += [f"def {name}():\n    pass\n" for name in actions]
     blocks += [f"def {name}():\n    return False\n" for name in evaluations]
     userFile.add("\n\n".join(blocks))
@@ -213,49 +229,67 @@ def warnUncertain(machine: MachineFile, name: str) -> None:
         name (str): name of the function
 
     """
-    print(f"warning: {name} depends on a condition, on another module or on a call in {machine.path}: it is taken to be there", file=sys.stderr)
+    print(f"warning: {name} depends on a condition, on a call or on another module in {machine.path}: it is taken to be there", file=sys.stderr)
 
 
 def listVariables(machine: MachineFile, userFile: UserFile) -> List[str]:
-    """List the variables of the machine to create, and tell those that cannot be.
+    """List the variables of the machine that its Python file does not have, and tell those that no file can have.
 
     Args:
         machine (MachineFile): machine
         userFile (UserFile): its Python file
 
     Returns:
-        List[str]: names of those that the file does not have
+        List[str]: names, in file order
 
     """
     functions = machine.getActionNames() + machine.getEvaluationNames()
     names = []
-    for name, value in machine.variables.items():
+    for name in machine.variables:
         if not isFunctionName(name) or keyword.iskeyword(name):
             print(f'the variable "{name}" is left to you: this is not a name for a variable', file=sys.stderr)
         elif name in functions:
             print(f"the variable {name} is left to you: a function of the machine has the same name", file=sys.stderr)
-        elif not isWritable(value):
-            print(f"the variable {name} is left to you: it holds a number too large for Python", file=sys.stderr)
         elif userFile.getBinding(name) is Binding.MISSING:
             names.append(name)
     return names
 
 
 def isWritable(value: object) -> bool:
-    """Check whether a value of JSON can be written in Python. Only the numbers that became infinite cannot.
+    """Check whether a value of JSON can be written in Python. Only the numbers too large for a float cannot.
 
     Args:
         value (object): value
 
     Returns:
-        bool: whether it holds no infinite number
+        bool: whether it holds no such number
 
     """
     if isinstance(value, dict):
         return all(isWritable(item) for item in value.values())
     if isinstance(value, list):
         return all(isWritable(item) for item in value)
-    return not isinstance(value, float) or math.isfinite(value)
+    try:
+        return not isinstance(value, (int, float)) or math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def simplifyNumbers(value: object) -> object:
+    """Give the whole numbers of a value as int, whatever their spelling: 1.0 is 1, and 1e30 is a one and thirty zeros.
+
+    Args:
+        value (object): value of JSON, without number too large
+
+    Returns:
+        object: same value
+
+    """
+    if isinstance(value, dict):
+        return {key: simplifyNumbers(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [simplifyNumbers(item) for item in value]
+    return int(Decimal(repr(value))) if isinstance(value, float) and value.is_integer() else value
 
 
 if __name__ == "__main__":

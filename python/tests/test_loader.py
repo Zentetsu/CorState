@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Wed Dec 23 2026
 Modified By: Zentetsu
 
 ----
@@ -149,6 +149,22 @@ class ContentTest(FolderTest):
             self.assertEqual(caught.exception.code, ErrorCode.INVALID_FORMAT)
             self.assertIn('"a" twice', caught.exception.message)
         self.load(self.putValue(b'{"a": {"a": 1}, "A": 1, "b": {"a": 1}}'))
+
+    def testIgnoredKeys(self):
+        """A key that the rules do not name is ignored in every object, whatever its value."""
+        with open(self.writeMachine(), "rb") as file:
+            content = json.load(file)
+        machine = content["SM"]["StateMachine"]
+        places = [(content, ["sources", "CorState", "other"]), (content["SM"], ["Variable", "sources", "CorState", "display", "other"])]
+        places += [(machine, ["Variable", "sources", "CorState", "display", "other"])]
+        places += [(machine["State"]["idle"], ["display", "sources", "evaluation", "other"]), (machine["Transition"]["in"], ["display", "sources", "action", "other"])]
+        for place, names in places:
+            for name in names:
+                for value in (None, True, -1, 1.5, "", "../a.c", [], [1, None], {}, {"id": "x"}):
+                    with self.subTest(name=name, value=value):
+                        place[name] = value
+                        self.assertIs(self.load(json.dumps(content).encode()).start(), Status.FINISHED)
+                        del place[name]
 
     def testNotAMachine(self):
         """JSON that is not a machine is refused as such."""

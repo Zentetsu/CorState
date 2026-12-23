@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -42,17 +42,27 @@
 #include "textFile.h"
 #include "util.h"
 
+/* The place of the two files of the key "path". Those of the key "sources" come after them. */
 enum { HEADER, SOURCE, FILE_COUNT };
 
-/* The header and the source of a machine, and what they contain. */
+/* What a file has to do with the header of the library. */
+typedef struct LibraryUse {
+    bool m_isUsing;        /* macros are added to the file */
+    bool m_hasLibrary;     /* it includes the header, by itself or by another file that was read */
+    bool m_isIncludeAdded; /* it must be given the #include */
+} LibraryUse;
+
+/* The files of a machine, and what they contain. */
 typedef struct Sources {
     const MachineFile* m_machine;
-    TextFile m_files[FILE_COUNT];
-    Scan m_scans[FILE_COUNT];
+    size_t m_fileCount;
+    TextFile* m_files;
+    Scan* m_scans;
+    LibraryUse* m_uses;
     bool m_isIncluding; /* the source includes the header */
 } Sources;
 
-/* How the two files write a function that the machine names. */
+/* How the files write a function that the machine names. */
 typedef enum FunctionForm {
     FORM_NONE,      /* they do not */
     FORM_RIGHT,     /* with its macro, or by hand with the same symbol */
@@ -77,15 +87,25 @@ typedef struct Presence {
 /* What is known of a function that the machine names. */
 typedef struct FunctionState {
     FunctionForm m_form;
-    Presence m_header;
-    Presence m_source;
+    Presence m_header;           /* what the headers have, all together */
+    Presence m_source;           /* what one source has: the one where the function is right, or else where it is defined */
+    size_t m_unit;               /* this source */
+    size_t m_place;              /* the file to name to the user */
     bool m_isPlain;              /* the program calls it by the name that the machine gives */
     bool m_isDeclarationMissing; /* one can be added to the header */
     bool m_isDefinitionMissing;  /* one can be added to the source */
 } FunctionState;
 
 /**
- * Read the two files of a machine. A header that does not exist, or that is empty, is given a guard.
+ * Make room for the files of a machine, which are not read yet.
+ * @param sources The sources to fill.
+ * @param machine The machine.
+ */
+void openSources(Sources* sources, const MachineFile* machine);
+
+/**
+ * Read the files of a machine. A header to complete that does not exist, or that is empty, is given a guard. A file of the key
+ * "sources" must exist.
  * @param sources The sources to fill.
  * @param machine The machine.
  * @return Whether they can be used; if not, a message was printed.
@@ -93,12 +113,12 @@ typedef struct FunctionState {
 bool readSources(Sources* sources, const MachineFile* machine);
 
 /**
- * Find what a text contains, in the place of one of the two files.
+ * Find what a text contains, in the place of one of the files.
  * @param sources The sources.
- * @param file HEADER or SOURCE.
+ * @param file The place of the file.
  * @return Whether it can be read safely; if not, a message was printed.
  */
-bool scanSource(Sources* sources, int file);
+bool scanSource(Sources* sources, size_t file);
 
 /**
  * Take the new contents as the contents, and find what they contain.
@@ -108,7 +128,7 @@ bool scanSource(Sources* sources, int file);
 bool refreshSources(Sources* sources);
 
 /**
- * Free the two files.
+ * Free the files.
  * @param sources The sources.
  */
 void freeSources(Sources* sources);
@@ -122,25 +142,33 @@ void freeSources(Sources* sources);
 bool hasInclude(const Scan* scan, const char* name);
 
 /**
- * Find which files must include the header of the library, to use its macros. The source has it by the header of the machine.
+ * Check whether a name is already used in one of the files, outside of any function, for a variable for example, or by a macro.
  * @param sources The sources.
- * @param isUsing For HEADER and SOURCE, whether macros are added to this file.
- * @param isNeeded Receives, for each, whether the #include must be added.
+ * @param name The name.
+ * @return Whether it is.
  */
-void findMissingIncludes(const Sources* sources, const bool* isUsing, bool* isNeeded);
+bool hasName(const Sources* sources, const char* name);
+
+/**
+ * Find which files must be given the #include of the library, to use its macros. A file has it when it includes another one that
+ * has it, so the headers are given it first.
+ * @param sources The sources, where m_isUsing is set for each file.
+ */
+void findMissingIncludes(Sources* sources);
 
 /**
  * Check whether a declaration gives a function the symbol that the library looks for (B13).
  * @param sources The sources.
+ * @param file The place of the file of the declaration, whose language counts.
  * @param scanned The declaration.
  * @param function The function that the machine names.
  * @return Whether it does.
  */
-bool hasSymbol(const Sources* sources, const ScannedFunction* scanned, const FunctionName* function);
+bool hasSymbol(const Sources* sources, size_t file, const ScannedFunction* scanned, const FunctionName* function);
 
 /**
- * Find what the two files have about a function, and what they miss: a declaration in the header, a definition in the
- * source. A function that is there but not found is left to the user: another one would contradict it.
+ * Find what the files have about a function, and what they miss: a declaration in the header, a definition in the
+ * source. A function that a file of the key "sources" has is there. A function that is there but not found is left to the user: another one would contradict it.
  * @param sources The sources.
  * @param function The function.
  * @return What is known.
@@ -148,7 +176,7 @@ bool hasSymbol(const Sources* sources, const ScannedFunction* scanned, const Fun
 FunctionState getState(const Sources* sources, const FunctionName* function);
 
 /**
- * Tell why csLoadJSONFile would not find a function. Only what the two files make certain is told: not what a macro, a
+ * Tell why csLoadJSONFile would not find a function. Only what the files make certain is told: not what a macro, a
  * condition or an attribute may change.
  * @param sources The sources.
  * @param state What is known of the function.
@@ -162,5 +190,13 @@ const char* getReason(const Sources* sources, const FunctionState* state);
  * @return EXIT_DONE when there is none, or EXIT_NOT_FOUND.
  */
 ExitCode reportRemaining(const Sources* sources);
+
+/**
+ * Get the path to name to the user with a reason: only when it is a file of the key "sources".
+ * @param sources The sources.
+ * @param state What is known of the function.
+ * @return The path, or NULL.
+ */
+const char* getListedPlace(const Sources* sources, const FunctionState* state);
 
 #endif /* SOURCES_H */

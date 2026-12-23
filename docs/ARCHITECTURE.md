@@ -343,12 +343,13 @@ Each module uses only those above it, and `util`.
 |---|---|
 | util | Messages, exit codes, memory. |
 | paths | What a path of the machine may be: extension, inside of the current folder, same file as another. |
-| textFile | Reading a header or a source; replacing both of them only once both new contents are written next to them. |
-| machineFile | The machine: its paths, the names of its functions once each, its variables. |
+| textFile | Reading a header or a source; replacing several of them only once all the new contents are written next to them. |
+| machineFile | The machine: its paths, those of `sources`, the names of its functions once each, its variables. |
 | tokenizer | C and C++ text → words, signs, strings, comments, newlines. |
 | scanner | Tokens → the functions declared or defined, the comments that start the sections, the lines where something can be added. |
 | completion | Where each addition goes, and the new text. A new file is a guard or nothing, completed in the same way. |
-| sources | The two files of the machine once read: the form of each function in each, and the reason why one would not be found. |
+| sources | The files of the machine once read, the two of `path` then those of `sources`: the form of each function in each, and the reason why one would not be found. |
+| variable | The type and the value of a variable, from its value in the file. |
 | generator | What is missing, and how it is written. |
 | diff | What the dry run of the conversion prints. |
 | conversion | The functions of before the macros, rewritten. |
@@ -358,18 +359,21 @@ Each module uses only those above it, and `util`.
 becomes a function: `dlsym` for the library, any name accepted for the tool. So both refuse the same files, with the same messages.
 The tool also refuses what cannot be written: a keyword, `main`.
 
-**A machine file is not trusted.** It may come from somebody else, and it names the files to write.
+**A machine file is not trusted.** It may come from somebody else, and it names the files to read and to write.
 
 - `path` must be a header (`.h`, `.hpp`, `.hh`, `.hxx`) then a source (`.c`, `.cpp`, `.cc`, `.cxx`), whatever the options.
 - Both must be in the current folder, once `..` and links are followed. Otherwise the message names the path and the option
   that allows it, `--allow-outside`.
 - They must be two files, also through links. All of this is exit code 3, with `--check` too.
+- `sources` must be a list of texts, each with one of these extensions, a header or a source in any order. The same rules about the
+  folder and the links apply, and no file may be there twice, nor be one of `path`: exit code 3. A listed file that does not exist or
+  cannot be read is exit code 4, as for the files of `path`. Only `--convert` writes in them.
 - The text of a variable is written as a literal that gives the same bytes in C and in C++: quotes, backslashes and `?` (trigraphs)
   are escaped, everything that is not printable ASCII is in octal. `test_generated_text` compiles it and compares.
 - A variable with the name of a function of the machine is left to the user, with a message.
 
-**Replacing the files.** Both new contents are written first, next to the files, then renamed. When the second rename fails, the
-first file gets its old content back, or is removed if it did not exist, so exit code 4 means that nothing changed. If even that
+**Replacing the files.** All the new contents are written first, next to the files, then renamed. When one rename fails, the
+files already replaced get their old content back, or are removed if they did not exist, so exit code 4 means that nothing changed. If even that
 fails, a message names the file that holds the old content. A link stays a link, and one that leads nowhere is refused. The
 permissions are kept, and also the owner and the group when the user may give them; otherwise the file belongs to the user, without
 its setuid and setgid bits. The other names of a file (hard links) keep the old content. Access lists (ACL) are lost.
@@ -377,38 +381,49 @@ its setuid and setgid bits. The other names of a file (hard links) keep the old 
 **Nothing is lost.** Lines are only added, between two lines that are outside of any declaration, comment, body, class,
 namespace and condition. When braces or conditions do not agree, nothing is written. A file is not touched when nothing is missing.
 
+**Several files.** A declaration of a header counts for every source. Then each source is judged alone, in its own language: a source
+`.c` of a program in C++ needs no `extern "C"`. The function is found when one source has it right. Otherwise the reason is the one of the
+first source that defines it, or else that declares it. A function that only a file of `sources` defines gets no declaration in the header
+of `path`.
+
+**The variables.** The type comes from the value alone (rule 1.8), as cJSON keeps no spelling. A `double` is written with 15
+digits, or with 16 or 17 when it could not be read back otherwise. A variable exists when any file uses its name outside of functions and
+classes, or defines a macro with this name. `test_variables_c` and `test_variables_cpp` compile the whole table and read it back.
+
 **The answer of `--check`.** It is the one of `csLoadJSONFile` on the compiled program: `tests/generateStateMachine/answers/` has
-one function for each reason, and compares both. The reasons are listed in the README. A reason is given only when the two files make it certain. These cases give none:
+one function for each reason, and compares both. The reasons are listed in the README. A reason is given only when the
+files make it certain. The variables never change the answer. These cases give no reason:
 
 - a function under its prefixed symbol in a condition, with a word that may be a macro (`EXPORT void f();`), or after such a word alone on its line
   (`BEGIN_DECLS`), as the macro may hide `extern "C"`;
-- a C++ source that includes other headers but not the one of `path`: they may include it. There is a warning only;
+- a source with a plain definition that includes some headers but not the one with the macro: they may include it;
 - an `inline` function with an attribute, or in C with a declaration that makes the compiler create it;
 - hidden visibility of a function written by hand, and a program linked without `-rdynamic`.
 
 `old form` is told even in these cases: whatever surrounds a plain `void move();`, its symbol is not `csAction_move`.
 
-Two reasons follow a rule: the two files of `path` are taken to be complete, so a function defined in a third one is "missing" or
+Two reasons follow a rule: the files of `path` and `sources` are taken to be complete, so a function defined in another one is "missing" or
 "declared but not defined"; and an `inline` function of C++ is always told, though it exists when other code happens to use it.
 
 **What the scanner does not see**, since it does not compile the file:
 
 - functions that come from another macro than `CS_ACTION` and `CS_EVALUATION`, or whose name is in parentheses: `void (f)(void);`. They would be created again;
-- any file but the two of `path`: a function defined in a third file would be defined again, and the link would fail;
+- any file but those of `path` and `sources`: a function defined there would be defined again, and the link would fail;
 - the value of conditions, except `#if 0`: a function in `#ifdef X` counts as present, whatever `X` is;
 - parameters and return types: `void f(int)` counts as `f`;
 - braces opened in one branch of `#if` and in the other too: the file is refused.
 
 **The conversion.** `--convert` replaces the declarator of each function of the machine in the old form, declaration or definition,
 with its macro. It works on the place of the tokens in the text, so every other byte stays: comments, spaces, bodies, newlines.
-Both files are replaced together, as above, and `--check` is answered again on the result.
+The files of `path` and `sources` are replaced together, as above, and `--check` is answered again on the result.
 
 - What it accepts is strict: `[extern ["C"]] void|int name([void]) [asm("name")]`, then `;` or `{`. The words before the type are kept,
-  as the macro may follow them. Anything else is refused with its line, and neither file changes, as a macro would lose what it
+  as the macro may follow them. Anything else is refused with its line, and no file changes, as a macro would lose what it
   says: `static`, `inline`, attributes, `noexcept`, parameters, another type, a comment inside, several names in one declaration,
   a label on another name.
 - Declarations in a condition or in a namespace are converted, as each has the plain name whatever is compiled.
-- It does not see what the scanner does not see: a third file that declares the same function (the compiler then refuses to
+- A `static` function with the name of one that the library already finds elsewhere is another function, and is left alone.
+- It does not see what the scanner does not see: a file listed nowhere that declares the same function (the compiler then refuses to
   mix both forms, or the function has two symbols), definitions such as `void Robot::move()`, which are other functions, functions
   that come from macros, and the branch of `#if 0`.
 - A function that was called before its declaration in the same file must be moved by hand for clang, see above.

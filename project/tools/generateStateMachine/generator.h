@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Wed Dec 23 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -41,7 +41,7 @@
 #include "util.h"
 
 /**
- * Create the functions that a machine names and that its header or its source does not have (B20). The functions that exist but
+ * Create the functions and the variables that a machine names and that no file has yet, in its header and its source (B20). The functions that exist but
  * that the library would not find are told on the error output, and never changed.
  * @param machine The machine.
  * @return EXIT_DONE; EXIT_NOT_FOUND when such functions remain; or EXIT_BAD_SOURCE after a message: then no file has changed,
@@ -51,9 +51,10 @@ ExitCode createFunctions(const MachineFile* machine);
 
 /**
  * Print the functions that the library would not find, on the standard output: one for each line, with its name, a tab and the
- * reason. Nothing is written.
+ * reason. The variables that no file has come after them, with the word variable, and never change the exit code: loading does not
+ * need them. Nothing is written.
  * @param machine The machine.
- * @return EXIT_DONE when there is none, EXIT_NOT_FOUND, or EXIT_BAD_SOURCE after a message.
+ * @return EXIT_DONE when every function is found, EXIT_NOT_FOUND, or EXIT_BAD_SOURCE after a message.
  */
 ExitCode checkMachine(const MachineFile* machine);
 
