@@ -430,6 +430,9 @@ The steps of this example are those of a real run; the times are made up.
   a check last accepted it; a machine changed since, or never accepted, has
   empty `states` and `transitions`, and no step.
 - Two steps may have the same time.
+- A trace made by simulating a drawing in the designer, without any program,
+  has `"simulated": true` right after `lost`, and its times count one second
+  for each step. The runtimes never write that key.
 - Every other line is a step: `transition` taken, state `enter`ed, `inner`
   machine finished, `end`, or `error` with the blocked state (`null` for
   none), then `code`, the name of the error (`"BLOCKED"`), and `message`.
