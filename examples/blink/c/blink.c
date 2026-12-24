@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 24 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -39,6 +39,8 @@
 #include <stdio.h>
 #include <time.h>
 
+int blinkGoal = 100;
+
 static int warm = 0;
 static int blinks = 0;
 
@@ -67,4 +69,4 @@ CS_EVALUATION(always) { return 1; }
 
 CS_EVALUATION(isWarm) { return warm >= 3; }
 
-CS_EVALUATION(blinkedEnough) { return blinks >= 100; }
+CS_EVALUATION(blinkedEnough) { return blinks >= blinkGoal; }

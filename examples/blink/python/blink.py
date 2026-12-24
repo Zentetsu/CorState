@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 24 2026
 Modified By: Zentetsu
 
 ----
@@ -39,6 +39,7 @@ Date      	By	Comments
 
 import time
 
+blinkGoal = 100
 warm = 0
 blinks = 0
 
@@ -89,4 +90,4 @@ def blinkedEnough():
         bool: whether it did
 
     """
-    return blinks >= 100
+    return blinks >= blinkGoal

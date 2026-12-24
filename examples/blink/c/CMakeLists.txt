@@ -4,7 +4,7 @@
 #
 # ----
 #
-# Last Modified: Wed Dec 23 2026
+# Last Modified: Thu Dec 24 2026
 # Modified By: Zentetsu
 #
 # ----
@@ -35,11 +35,18 @@
 # The example in C, with a CorState that is installed:
 #
 #   cmake -B build && cmake --build build && ./build/blink
+#
+# blinkLive is the same machine, whose trace is saved while it runs.
 
 cmake_minimum_required(VERSION 3.15)
 project(blink LANGUAGES C)
 
 find_package(CorState REQUIRED)
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
 
 add_executable(blink main.c blink.c)
 target_link_libraries(blink PRIVATE CorState::CorState)
+
+add_executable(blinkLive mainLive.c blink.c)
+target_link_libraries(blinkLive PRIVATE CorState::CorState Threads::Threads)

@@ -84,3 +84,34 @@ differ a little:
 4. Press Space to play, or the Right arrow to go to the next step.
 
 The active state has a thick frame. The self-loop of the state 2 shows `× 99`.
+
+## Watch it live
+
+A second program, `runLive.py` in Python and `mainLive.c` in C, runs the same machine with 500 blinks, in a little more than 10 seconds. Meanwhile, a
+thread saves the trace every 0.1 s. In Python:
+
+```console
+cd examples/blink/python
+PYTHONPATH=../../../python python3 runLive.py
+```
+
+In C, with the library built in `build/`, and not installed:
+
+```console
+cd examples/blink/c
+gcc mainLive.c blink.c -o blinkLive -I../../../project/cs/include -L../../../build/project/cs -lCorState -rdynamic -pthread
+LD_LIBRARY_PATH=../../../build/project/cs ./blinkLive
+```
+
+With CMake and the library installed, it is `./build/blinkLive`.
+
+1. Open `blink.json` with the CorState designer, version 0.6.0 or later.
+2. Start the program, click **Replay…**, and turn on **Follow**.
+
+The active state moves as the machine runs, and the counter of the state 2 grows up to `× 499`. When the machine has ended, the designer says so.
+
+- What you see is late by the time between two saves, 0.1 s here.
+- Each save writes the whole file again, so its cost grows with what is recorded, up to the room of the trace: less than 1 MB for
+  10,000 events. Here the file has six lines, as equal steps share one.
+- The machine never waits for a save. A save that fails is told once, and the machine goes on.
+- The C program uses POSIX threads, as the library is for Linux and macOS. On Windows, use WSL.
