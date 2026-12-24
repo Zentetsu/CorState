@@ -1,0 +1,21 @@
+{
+    "SM": {
+        "path": "blink.py",
+        "StateMachine": {
+            "Variable": {},
+            "State": {
+                "s1": { "id": 1, "action": "warmUp", "encapsulation": false },
+                "s2": { "id": 2, "action": "blink", "encapsulation": false },
+                "s3": { "id": 3, "action": "switchOff", "encapsulation": false }
+            },
+            "Transition": {
+                "in": { "id": 0, "id_in": "inf", "id_out": 1, "evaluation": "always" },
+                "t1": { "id": 1, "id_in": 1, "id_out": 2, "evaluation": "isWarm" },
+                "t2": { "id": 2, "id_in": 1, "id_out": 1, "evaluation": "always" },
+                "t3": { "id": 3, "id_in": 2, "id_out": 3, "evaluation": "blinkedEnough" },
+                "t4": { "id": 4, "id_in": 2, "id_out": 2, "evaluation": "always" },
+                "out": { "id": 5, "id_in": 3, "id_out": "inf", "evaluation": "always" }
+            }
+        }
+    }
+}

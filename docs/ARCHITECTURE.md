@@ -14,6 +14,7 @@ does; this document says **where** each part of it lives. The organization follo
 | `project/tools/generateStateMachine/` | The command that creates missing functions (B20), see below. |
 | `python/` | The Python version. `python/ARCHITECTURE.md` describes it. |
 | `conformance/` | The cases shared with the Python version, and `targets/cs.py`, which runs them on this library. |
+| `examples/blink/` | A small machine to run and to replay, in C and in Python. The test `example_blink` builds and runs both, without their pauses. |
 | `scripts/check_conventions.py` | Checks the conventions below. Run it on every change. |
 | `docs/`, `cmake/`, `dependencies/` | Documents; package files and the check of exported symbols; Unity, for the tests only. |
 

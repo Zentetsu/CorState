@@ -218,6 +218,35 @@ if(CMAKE_CXX_COMPILER)
 endif()
 
 # -----------------------------------------------------------------------------
+# examples/blink, in C and in Python: built with an installed copy of the library, and run
+# -----------------------------------------------------------------------------
+find_package(Python3 3.9 COMPONENTS Interpreter QUIET)
+set(CS_EXAMPLE_FLAGS "")
+set(CS_EXAMPLE_TOOL "")
+if(BUILD_TOOLS)
+    set(CS_EXAMPLE_TOOL $<TARGET_FILE:generateStateMachine>)
+endif()
+if(SANITIZE_THREAD)
+    set(CS_EXAMPLE_FLAGS "-fsanitize=thread")
+elseif(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(CS_EXAMPLE_FLAGS "-fsanitize=address,undefined")
+endif()
+if(NOT Python3_Interpreter_FOUND)
+    message(STATUS "Python 3.9 or later was not found: the Python version of examples/blink is not tested")
+endif()
+add_test(NAME example_blink COMMAND ${CMAKE_COMMAND}
+    -DSOURCE=${PROJECT_SOURCE_DIR}
+    -DBUILD=${PROJECT_BINARY_DIR}
+    -DWORK=${CMAKE_CURRENT_BINARY_DIR}/example_blink
+    -DC_COMPILER=${CMAKE_C_COMPILER}
+    -DC_FLAGS=${CS_EXAMPLE_FLAGS}
+    -DCXX_COMPILER=${CMAKE_CXX_COMPILER}
+    -DTOOL=${CS_EXAMPLE_TOOL}
+    -DPYTHON=${Python3_EXECUTABLE}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/examples/checkBlink.cmake)
+set_tests_properties(example_blink PROPERTIES TIMEOUT 60)
+
+# -----------------------------------------------------------------------------
 # generateStateMachine (B20)
 # -----------------------------------------------------------------------------
 if(BUILD_TOOLS)

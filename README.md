@@ -27,6 +27,8 @@ Add ``-DBUILD_TESTS=ON`` for the tests, and ``-DBUILD_TOOLS=OFF`` to leave out t
 The builds with sanitizers and with other compilers are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#build).
 
 ### Use case
+[examples/blink](examples/blink) is a small machine to run in a minute, in C or in Python, and to replay in the designer.
+
 #### Build a program
 ```cmake
 find_package(CorState REQUIRED)
