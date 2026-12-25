@@ -4,7 +4,7 @@
 #
 # ----
 #
-# Last Modified: Wed Dec 23 2026
+# Last Modified: Fri Dec 25 2026
 # Modified By: Zentetsu
 #
 # ----
@@ -50,6 +50,7 @@ add_library(corstate_generator STATIC
     generateStateMachine/machineFile.c
     generateStateMachine/tokenizer.c
     generateStateMachine/scanner.c
+    generateStateMachine/label.c
     generateStateMachine/completion.c
     generateStateMachine/sources.c
     generateStateMachine/variable.c

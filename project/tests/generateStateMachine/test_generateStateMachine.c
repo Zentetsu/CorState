@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -280,7 +280,8 @@ static void testDefinedInSource(void) {
  * Only the file that uses the macros first includes the library: the header, or a source whose header is complete by hand.
  */
 static void testLibraryInclude(void) {
-    const char* header = "void move(void) asm(\"csAction_move\");\nint start(void) asm(\"csEvaluation_start\");\nint stop(void) asm(\"csEvaluation_stop\");\n";
+    const char* header =
+        "void move(void) asm(\"" HOST_UNDERSCORE "csAction_move\");\nint start(void) asm(\"" HOST_UNDERSCORE "csEvaluation_start\");\nint stop(void) asm(\"" HOST_UNDERSCORE "csEvaluation_stop\");\n";
 
     putMachine("robot.h", "robot.c", "move", "start", "stop");
     TEST_ASSERT_EQUAL_INT(0, runTool("machine.json"));
@@ -373,8 +374,10 @@ static void testNoFalseAlarm(void) {
     assertCheck(true, "CS_ACTION(move);\nCS_EVALUATION(start);\nCS_EVALUATION(stop);\n", source, "");
     assertCheck(true, "extern \"C\" CS_ACTION(move);\nextern \"C\" {\nCS_EVALUATION(start);\nCS_EVALUATION(stop);\n}\n", source, "");
     assertCheck(true, "CS_ACTION(move);\nCS_EVALUATION(start);\nCS_EVALUATION(stop);\n", plain, "");
-    assertCheck(true, "void move() asm(\"csAction_move\");\nint start() asm(\"csEvaluation_start\");\nint stop() __asm__(\"csEvaluation_stop\");\n", plain, "");
-    assertCheck(true, "namespace robot {\nCS_ACTION(move);\n}\nextern \"C\" int csEvaluation_start();\nint myStop() asm(\"csEvaluation_stop\");\n",
+    assertCheck(true,
+                "void move() asm(\"" HOST_UNDERSCORE "csAction_move\");\nint start() asm(\"" HOST_UNDERSCORE "csEvaluation_start\");\nint stop() __asm__(\"" HOST_UNDERSCORE "csEvaluation_stop\");\n",
+                plain, "");
+    assertCheck(true, "namespace robot {\nCS_ACTION(move);\n}\nextern \"C\" int csEvaluation_start();\nint myStop() asm(\"" HOST_UNDERSCORE "csEvaluation_stop\");\n",
                 "#include \"robot.hpp\"\nnamespace robot {\nCS_ACTION(move) {}\n}\nint csEvaluation_start() { return 1; }\nint myStop() { return 1; }\n", "");
     assertCheck(true, "EXPORT void csAction_move();\nBEGIN_C\nint csEvaluation_start();\nint csEvaluation_stop();\nEND_C\n",
                 "#include \"robot.hpp\"\nvoid csAction_move() {}\nint csEvaluation_start() { return 1; }\nint csEvaluation_stop() { return 1; }\n", "");
@@ -386,7 +389,7 @@ static void testNoFalseAlarm(void) {
  * A plain definition has the symbol of the header only if the source includes it. A macro in the source needs nothing.
  */
 static void testHeaderNotIncluded(void) {
-    const char* header = "CS_ACTION(move);\nCS_EVALUATION(start);\nint myStop() asm(\"csEvaluation_stop\");\n";
+    const char* header = "CS_ACTION(move);\nCS_EVALUATION(start);\nint myStop() asm(\"" HOST_UNDERSCORE "csEvaluation_stop\");\n";
 
     assertCheck(true, header, "CS_ACTION(move) {}\nint start() { return 1; }\nint myStop() { return 1; }\n", "start\told form\nstop\tneeds extern \"C\" or an asm label\n");
     assertCheck(true, header, "#include \"all.hpp\"\nvoid move() {}\nint start() { return 1; }\nint myStop() { return 1; }\n", "");
@@ -554,13 +557,13 @@ static void assertRefusedPaths(const char* header, const char* source, const cha
     char arguments[256];
 
     putMachine(header, source, "move", "start", "stop");
-    TEST_ASSERT_EQUAL_INT(0, runCommand("find .. | sort > ../before"));
+    TEST_ASSERT_EQUAL_INT(0, runCommand("find .. ! -name before | sort > ../before"));
     snprintf(arguments, sizeof(arguments), "%s machine.json", options);
     TEST_ASSERT_EQUAL_INT_MESSAGE(3, runTool(arguments), header);
     assertContains("errors", mention);
     snprintf(arguments, sizeof(arguments), "--check %s machine.json", options);
     TEST_ASSERT_EQUAL_INT_MESSAGE(3, runTool(arguments), header);
-    TEST_ASSERT_EQUAL_INT(0, runCommand("find .. | sort | cmp - ../before && rm ../before"));
+    TEST_ASSERT_EQUAL_INT(0, runCommand("find .. ! -name before | sort | cmp - ../before"));
 }
 
 /**
@@ -802,6 +805,8 @@ static void testCommandLine(void) {
     assertContains("output", "\"sources\"");
     assertContains("output", "the word variable");
     assertContains("output", "  old form ");
+    assertContains("output", "--system linux or --system macos");
+    assertContains("output", "  label of another system ");
     assertContains("output", "  wrong macro ");
     assertContains("output", "  needs extern \"C\" or an asm label ");
     TEST_ASSERT_EQUAL_INT(0, runTool("--version"));

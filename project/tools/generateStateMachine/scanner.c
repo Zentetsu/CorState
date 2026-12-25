@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -39,6 +39,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "corstate/corstate.h"
 #include "tokenizer.h"
 #include "util.h"
 
@@ -78,7 +79,6 @@ typedef struct Declaration {
     GroupType m_group;
     FunctionMacro m_macro;
     Token m_function; /* the function found, of length 0 when there is none */
-    Token m_label;    /* its label, with the quotes */
 } Declaration;
 
 typedef struct Scanner {
@@ -98,6 +98,8 @@ typedef struct Scanner {
     Directive m_directive;
     size_t m_argumentStart;
     Declaration m_declaration;
+    char* m_label; /* of the function of the declaration, or NULL when there is none */
+    size_t m_labelLength;
 } Scanner;
 
 /**
@@ -161,7 +163,93 @@ static bool isInExternC(const Scanner* scanner) {
  * Forget the current declaration.
  * @param scanner The scanner.
  */
-static void resetDeclaration(Scanner* scanner) { memset(&scanner->m_declaration, 0, sizeof(Declaration)); }
+static void resetDeclaration(Scanner* scanner) {
+    memset(&scanner->m_declaration, 0, sizeof(Declaration));
+    free(scanner->m_label);
+    scanner->m_label = NULL;
+}
+
+/**
+ * Read a part of a label, or of the value of a macro. A string with a backslash is a name that nothing defines, as it is not worked out.
+ * @param token The part.
+ * @return Its text, or its name between two PART_NAME, to free, or NULL when it is neither a string nor a name.
+ */
+static char* readPart(const Token* token) {
+    if (isToken(token, "CS_ACTION_PREFIX")) {
+        return formatText("%s", CS_ACTION_PREFIX);
+    }
+    if (isToken(token, "CS_EVALUATION_PREFIX")) {
+        return formatText("%s", CS_EVALUATION_PREFIX);
+    }
+    if (token->m_type == TOKEN_STRING && memchr(token->m_start, '\\', token->m_length) != NULL) {
+        return formatText("%c%c%c", PART_NAME, PART_ESCAPED, PART_NAME);
+    }
+    if (token->m_type == TOKEN_STRING && token->m_length >= 2) {
+        char* text = copyText(token->m_start + 1, token->m_length - 2);
+        for (char* character = text; *character != '\0'; character++) {
+            *character = *character == PART_OPEN || *character == PART_CLOSE ? ' ' : *character;
+        }
+        return text;
+    }
+
+    return token->m_type == TOKEN_WORD ? formatText("%c%.*s%c", PART_NAME, (int)token->m_length, token->m_start, PART_NAME) : NULL;
+}
+
+/**
+ * Check whether the scanner is between the parentheses of a label.
+ * @param scanner The scanner.
+ * @return Whether it is.
+ */
+static bool isInLabel(const Scanner* scanner) { return scanner->m_parentheses > 0 && scanner->m_declaration.m_group == GROUP_LABEL && isReading(scanner); }
+
+/**
+ * Add a text to the label being read.
+ * @param scanner The scanner.
+ * @param text The text.
+ */
+static void extendLabel(Scanner* scanner, const char* text) {
+    size_t length = strlen(text);
+
+    scanner->m_labelLength = scanner->m_label != NULL ? scanner->m_labelLength : 0;
+
+    for (size_t i = 0; i <= length; i++) {
+        scanner->m_label = (char*)growArray(scanner->m_label, scanner->m_labelLength + i, sizeof(char));
+        scanner->m_label[scanner->m_labelLength + i] = text[i];
+    }
+
+    scanner->m_labelLength += length;
+}
+
+/**
+ * Close and open what may be there or not in the label being read.
+ * @param scanner The scanner.
+ * @param isClosing Whether to close it.
+ * @param isOpening Whether to open another one, after that.
+ */
+static void groupLabel(Scanner* scanner, bool isClosing, bool isOpening) {
+    const char close[] = {PART_CLOSE, '\0'};
+    const char open[] = {PART_OPEN, '\0'};
+
+    extendLabel(scanner, isClosing ? close : "");
+    extendLabel(scanner, isOpening ? open : "");
+}
+
+/**
+ * Read a token of a label, which is not a parenthesis. A comma separates the arguments of a call. The other signs and the numbers have no text.
+ * @param scanner The scanner.
+ * @param token The token.
+ */
+static void readLabel(Scanner* scanner, const Token* token) {
+    char* part = readPart(token);
+
+    if (part != NULL) {
+        extendLabel(scanner, part);
+    } else if (isToken(token, ",")) {
+        groupLabel(scanner, true, true);
+    }
+
+    free(part);
+}
 
 /**
  * Add to the scan the function that the current declaration contains, if there is one.
@@ -171,16 +259,17 @@ static void resetDeclaration(Scanner* scanner) { memset(&scanner->m_declaration,
 static void endFunction(Scanner* scanner, const Token* token) {
     Declaration* declaration = &scanner->m_declaration;
     Scan* scan = scanner->m_scan;
-    const Token* label = &declaration->m_label;
-    bool hasLabel = label->m_length > 2;
+    const char marks[] = {PART_OPEN, PART_CLOSE, '\0'};
+    bool isLabelled = scanner->m_label != NULL && scanner->m_label[strspn(scanner->m_label, marks)] != '\0';
+    char* label = isLabelled ? copyText(scanner->m_label, scanner->m_labelLength) : NULL;
     bool isExternC = declaration->m_isExternC || (!declaration->m_isExternCpp && isInExternC(scanner));
     bool isInNamespace = isInScope(scanner, SCOPE_NAMESPACE);
     bool isNamed = declaration->m_function.m_length > 0;
 
-    if (isNamed && (!isInNamespace || isExternC || hasLabel || declaration->m_macro != MACRO_NONE)) {
+    if (isNamed && (!isInNamespace || isExternC || label != NULL || declaration->m_macro != MACRO_NONE)) {
         ScannedFunction function = {
             .m_name = copyText(declaration->m_function.m_start, declaration->m_function.m_length),
-            .m_label = hasLabel ? copyText(label->m_start + 1, label->m_length - 2) : NULL,
+            .m_label = label,
             .m_macro = declaration->m_macro,
             .m_start = declaration->m_start,
             .m_end = (size_t)(token->m_start - scanner->m_text),
@@ -197,11 +286,19 @@ static void endFunction(Scanner* scanner, const Token* token) {
         scan->m_functions = (ScannedFunction*)growArray(scan->m_functions, scan->m_functionCount, sizeof(ScannedFunction));
         scan->m_functions[scan->m_functionCount] = function;
         scan->m_functionCount++;
+    } else {
+        free(label);
+        if (isNamed && isToken(token, "{")) {
+            scan->m_hiddenNames = (char**)growArray(scan->m_hiddenNames, scan->m_hiddenCount, sizeof(char*));
+            scan->m_hiddenNames[scan->m_hiddenCount] = copyText(declaration->m_function.m_start, declaration->m_function.m_length);
+            scan->m_hiddenCount++;
+        }
     }
 
     declaration->m_macro = MACRO_NONE;
     declaration->m_function.m_length = 0;
-    declaration->m_label.m_length = 0;
+    free(scanner->m_label);
+    scanner->m_label = NULL;
 }
 
 /**
@@ -282,6 +379,10 @@ static void readString(Scanner* scanner, const Token* token) {
 static void openParenthesis(Scanner* scanner, const Token* token) {
     Declaration* declaration = &scanner->m_declaration;
 
+    if (isInLabel(scanner)) {
+        groupLabel(scanner, false, true);
+    }
+
     scanner->m_parentheses++;
 
     if (scanner->m_parentheses > 1 || declaration->m_group != GROUP_PARAMETERS) {
@@ -314,6 +415,10 @@ static void closeParenthesis(Scanner* scanner, const Token* token) {
     }
 
     scanner->m_parentheses--;
+
+    if (isInLabel(scanner)) {
+        groupLabel(scanner, true, false);
+    }
 
     if (scanner->m_parentheses == 0) {
         scanner->m_declaration.m_group = GROUP_PARAMETERS;
@@ -486,10 +591,10 @@ static void readCode(Scanner* scanner, const Token* token) {
         openParenthesis(scanner, token);
     } else if (sign == ')') {
         closeParenthesis(scanner, token);
+    } else if (isInLabel(scanner)) {
+        readLabel(scanner, token);
     } else if (scanner->m_parentheses > 0) {
-        if (token->m_type == TOKEN_STRING && scanner->m_declaration.m_group == GROUP_LABEL) {
-            scanner->m_declaration.m_label = *token;
-        } else if (token->m_type == TOKEN_WORD && scanner->m_declaration.m_group == GROUP_MACRO) {
+        if (token->m_type == TOKEN_WORD && scanner->m_declaration.m_group == GROUP_MACRO) {
             scanner->m_declaration.m_function = *token;
         }
     } else if (token->m_type == TOKEN_WORD) {
@@ -533,7 +638,7 @@ static void readDirective(Scanner* scanner, const Token* token) {
 }
 
 /**
- * End a line of the preprocessor, and follow the conditions.
+ * End a line of the preprocessor, and follow the conditions. After the name of a function, each branch may have its own label.
  * @param scanner The scanner.
  */
 static void endDirective(Scanner* scanner) {
@@ -560,7 +665,15 @@ static void endDirective(Scanner* scanner) {
         }
     }
 
+    bool isCondition = strncmp(directive->m_keyword, "if", 2) == 0 || strncmp(directive->m_keyword, "el", 2) == 0 || strcmp(directive->m_keyword, "endif") == 0;
+    bool isAfterFunction = scanner->m_parentheses == 0 && scanner->m_declaration.m_function.m_length > 0 && isReading(scanner);
+
+    if (isCondition && (isInLabel(scanner) || isAfterFunction)) {
+        groupLabel(scanner, *directive->m_keyword == 'e', strcmp(directive->m_keyword, "endif") != 0);
+    }
+
     directive->m_depth = scanner->m_conditions;
+    directive->m_isSkipped = scanner->m_skipped > 0;
     scan->m_directives = (Directive*)growArray(scan->m_directives, scan->m_directiveCount, sizeof(Directive));
     scan->m_directives[scan->m_directiveCount] = *directive;
     scan->m_directiveCount++;
@@ -655,6 +768,30 @@ static void readAnyToken(Scanner* scanner, const Token* token) {
     scanner->m_isLineStart = false;
 }
 
+char* joinParts(const char* text) {
+    char* parts = copyText("", 0);
+    size_t position = 0;
+
+    for (Token token = readToken(text, &position); token.m_type != TOKEN_END; token = readToken(text, &position)) {
+        if (token.m_type == TOKEN_COMMENT || token.m_type == TOKEN_NEWLINE) {
+            continue;
+        }
+
+        char* part = readPart(&token);
+        char* longer = part != NULL ? formatText("%s%s", parts, part) : NULL;
+
+        free(part);
+        free(parts);
+        parts = longer;
+
+        if (parts == NULL) {
+            return NULL;
+        }
+    }
+
+    return parts;
+}
+
 Scan scanText(const char* text) {
     Scan scan;
     Scanner scanner;
@@ -687,6 +824,7 @@ Scan scanText(const char* text) {
     }
 
     free(scanner.m_scopes);
+    free(scanner.m_label);
 
     return scan;
 }
@@ -695,6 +833,9 @@ void freeScan(Scan* scan) {
     for (size_t i = 0; i < scan->m_functionCount; i++) {
         free(scan->m_functions[i].m_name);
         free(scan->m_functions[i].m_label);
+    }
+    for (size_t i = 0; i < scan->m_hiddenCount; i++) {
+        free(scan->m_hiddenNames[i]);
     }
     for (size_t i = 0; i < scan->m_nameCount; i++) {
         free(scan->m_names[i]);
@@ -705,6 +846,7 @@ void freeScan(Scan* scan) {
     }
 
     free(scan->m_functions);
+    free(scan->m_hiddenNames);
     free(scan->m_names);
     free(scan->m_itemEnds);
     free(scan->m_markers);

@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -42,16 +42,24 @@
 #include "machineFile.h"
 #include "util.h"
 
+/* The system that the tool runs on. */
+#ifdef __APPLE__
+#define HOST_SYSTEM SYSTEM_MACOS
+#else
+#define HOST_SYSTEM SYSTEM_LINUX
+#endif
+
 /**
  * Print how to use the command.
  * @param stream Where to print it.
  */
 static void printUsage(FILE* stream) {
     fputs(
-        "Usage: generateStateMachine [--allow-outside] <file.json>          create the missing functions\n"
-        "       generateStateMachine --check [--allow-outside] <file.json>  tell whether the functions will be found\n"
-        "       generateStateMachine --convert [--dry-run] [--allow-outside] <file.json>  rewrite the old functions\n"
-        "       generateStateMachine --help | --version\n",
+        "Usage: generateStateMachine [options] <file.json>                        create the missing functions\n"
+        "       generateStateMachine --check [options] <file.json>                tell whether the functions will be found\n"
+        "       generateStateMachine --convert [--dry-run] [options] <file.json>  rewrite the old functions\n"
+        "       generateStateMachine --help | --version\n"
+        "Options: --allow-outside, --system linux|macos\n",
         stream);
 }
 
@@ -80,10 +88,16 @@ static void printHelp(void) {
         "--allow-outside accepts paths that lead out of the current folder. Without it they are refused,\n"
         "since a machine that you received would choose which of your files are changed.\n"
         "\n"
+        "--system linux or --system macos tells which system the code is for. Without it, it is the one that\n"
+        "the command runs on. Only a label written by hand depends on it: asm(\"csAction_name\") is found on\n"
+        "Linux, and asm(\"_csAction_name\") on macOS. The macros are the same everywhere.\n"
+        "Any other system is a wrong command line.\n"
+        "\n"
         "--check writes no file. It prints a line for each function that the library would not find when\n"
         "the machine is loaded: its name, a tab, and one of these reasons:\n"
         "  missing                             it can be created by this command\n"
         "  old form                            it has its plain name only: --convert rewrites it\n"
+        "  label of another system             its label, written by hand, is the right one for the other system\n"
         "  wrong macro                         an action has CS_EVALUATION, or the other way round\n"
         "  declared but not defined            no file defines it\n"
         "  static                              only its own file can use it\n"
@@ -94,8 +108,10 @@ static void printHelp(void) {
         "\n"
         "--convert rewrites with the macros the functions of the machine that are written in the old form,\n"
         "void name() asm(\"name\"), extern \"C\" void name() or void name(void), in the header, in the source\n"
-        "and in the files of \"sources\". The rest of these files does not change, and nothing is written when one of the functions\n"
-        "cannot be converted. With --dry-run, the changes are printed as a diff and nothing is written.\n"
+        "and in the files of \"sources\". For macOS, asm(\"_name\") is the old form too. A function with\n"
+        "the label of another system is left as it is. The rest of these files does not change, and nothing\n"
+        "is written when one of the other functions cannot be converted. With --dry-run, the changes are\n"
+        "printed as a diff and nothing is written.\n"
         "\n"
         "Exit codes:\n"
         "  0  every function is there, or was created or converted\n"
@@ -112,6 +128,7 @@ typedef struct Options {
     bool m_isConverting;
     bool m_isDryRun;
     bool m_isOutsideAllowed;
+    System m_system;
 } Options;
 
 /**
@@ -125,14 +142,29 @@ static ExitCode run(const char* path, const Options* options) {
     ExitCode code = loadMachineFile(&machine, path, options->m_isOutsideAllowed);
 
     if (code == EXIT_DONE && options->m_isConverting) {
-        code = convertFunctions(&machine, options->m_isDryRun);
+        code = convertFunctions(&machine, options->m_system, options->m_isDryRun);
     } else if (code == EXIT_DONE) {
-        code = options->m_isChecking ? checkMachine(&machine) : createFunctions(&machine);
+        code = options->m_isChecking ? checkMachine(&machine, options->m_system) : createFunctions(&machine, options->m_system);
     }
 
     freeMachineFile(&machine);
 
     return code;
+}
+
+/**
+ * Read the name of a system.
+ * @param name The name.
+ * @param system Receives the system, unchanged when the name is not one.
+ * @return Whether it is linux or macos.
+ */
+static bool readSystem(const char* name, System* system) {
+    bool isMacos = strcmp(name, "macos") == 0;
+    bool isRight = isMacos || strcmp(name, "linux") == 0;
+
+    *system = isRight ? (isMacos ? SYSTEM_MACOS : SYSTEM_LINUX) : *system;
+
+    return isRight;
 }
 
 /**
@@ -154,7 +186,7 @@ int main(int argc, char* argv[]) {
         return EXIT_DONE;
     }
 
-    Options options = {false, false, false, false};
+    Options options = {false, false, false, false, HOST_SYSTEM};
     int index = 1;
 
     for (; index < argc - 1; index++) {
@@ -166,6 +198,8 @@ int main(int argc, char* argv[]) {
             options.m_isConverting = true;
         } else if (strcmp(argv[index], "--dry-run") == 0) {
             options.m_isDryRun = true;
+        } else if (strcmp(argv[index], "--system") == 0 && index + 1 < argc - 1 && readSystem(argv[index + 1], &options.m_system)) {
+            index++;
         } else if (strcmp(argv[index], "-f") != 0) {
             break;
         }

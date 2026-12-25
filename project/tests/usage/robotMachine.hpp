@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -38,6 +38,13 @@
 #define ROBOT_MACHINE_HPP
 
 #include <corstate/corstate.h>
+
+/* What starts the symbol of a function written by hand. A label is taken as it is, and on macOS the symbols of C start with an underscore. */
+#ifdef __APPLE__
+#define HAND_UNDERSCORE "_"
+#else
+#define HAND_UNDERSCORE ""
+#endif
 
 /* The functions named by robot.json, as a C++ program declares them. robotMachine.h is its C twin, where they are written in the same way. */
 
@@ -87,7 +94,7 @@ extern "C" void csAction_moveByHand();
  * Evaluation named by robot_hand.json, written by hand under the symbol that csLoadJSONFile looks for.
  * @return 1, always true.
  */
-int validByHand() asm("csEvaluation_validByHand");
+int validByHand() asm(HAND_UNDERSCORE "csEvaluation_validByHand");
 
 /* What only the tests call needs no macro. */
 

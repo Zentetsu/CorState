@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -46,11 +46,20 @@ typedef enum Section { SECTION_VARIABLE, SECTION_STATE, SECTION_TRANSITION, SECT
 /* The macros of corstate.h. */
 typedef enum FunctionMacro { MACRO_NONE, MACRO_ACTION, MACRO_EVALUATION } FunctionMacro;
 
+/* The parts of a label are joined in one text. A name that the preprocessor replaces is between two PART_NAME. What may be there or not, such as the
+ * argument of a call or a branch of #if, is between PART_OPEN and PART_CLOSE. */
+#define PART_NAME '\n'
+#define PART_OPEN '\x01'
+#define PART_CLOSE '\x02'
+
+/* The name of a string with a backslash, which is not worked out: no macro can have it. */
+#define PART_ESCAPED '\\'
+
 /* A function declared or defined outside of any class and of any function body. In a namespace, only those whose symbol does not
  * depend on it are noted, as the others are different functions. */
 typedef struct ScannedFunction {
     char* m_name;          /* the name that the program uses */
-    char* m_label;         /* the symbol given by asm("symbol"), or NULL */
+    char* m_label;         /* the parts of the symbol given by asm("symbol"), or NULL without any */
     FunctionMacro m_macro; /* the macro that it is written with */
     size_t m_start;        /* the first word of the declaration */
     size_t m_end;          /* the sign that ends it: a semicolon, a brace, a comma */
@@ -78,7 +87,8 @@ typedef struct Directive {
     char* m_argument;
     size_t m_start;
     size_t m_end;
-    size_t m_depth; /* the number of #if open after it */
+    size_t m_depth;   /* the number of #if open after it */
+    bool m_isSkipped; /* in #if 0 */
 } Directive;
 
 /* The start of a line where something can be added: not in a comment, a declaration, a body, a class or a namespace. */
@@ -91,6 +101,8 @@ typedef struct FreeLine {
 typedef struct Scan {
     ScannedFunction* m_functions;
     size_t m_functionCount;
+    char** m_hiddenNames; /* the functions defined in a namespace that are not noted */
+    size_t m_hiddenCount;
     char** m_names; /* every word used outside of parentheses and bodies: the variables are among them */
     size_t m_nameCount;
     size_t* m_itemEnds; /* the end of each declaration and definition */
@@ -114,6 +126,13 @@ typedef struct Scan {
  * @return What it contains, to free with freeScan.
  */
 Scan scanText(const char* text);
+
+/**
+ * Join the parts of the value of a macro, as the compiler does. The prefixes of corstate.h are known, and the other names are kept.
+ * @param text The value.
+ * @return The parts joined, to free, or NULL when the value has something else than strings and names.
+ */
+char* joinParts(const char* text);
 
 /**
  * Free a scan.

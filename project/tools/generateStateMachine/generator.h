@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -38,24 +38,27 @@
 #define GENERATOR_H
 
 #include "machineFile.h"
+#include "sources.h"
 #include "util.h"
 
 /**
  * Create the functions and the variables that a machine names and that no file has yet, in its header and its source (B20). The functions that exist but
  * that the library would not find are told on the error output, and never changed.
  * @param machine The machine.
+ * @param system The system that the code is for.
  * @return EXIT_DONE; EXIT_NOT_FOUND when such functions remain; or EXIT_BAD_SOURCE after a message: then no file has changed,
  * unless another message says so.
  */
-ExitCode createFunctions(const MachineFile* machine);
+ExitCode createFunctions(const MachineFile* machine, System system);
 
 /**
  * Print the functions that the library would not find, on the standard output: one for each line, with its name, a tab and the
  * reason. The variables that no file has come after them, with the word variable, and never change the exit code: loading does not
  * need them. Nothing is written.
  * @param machine The machine.
+ * @param system The system that the code is for.
  * @return EXIT_DONE when every function is found, EXIT_NOT_FOUND, or EXIT_BAD_SOURCE after a message.
  */
-ExitCode checkMachine(const MachineFile* machine);
+ExitCode checkMachine(const MachineFile* machine, System system);
 
 #endif /* GENERATOR_H */

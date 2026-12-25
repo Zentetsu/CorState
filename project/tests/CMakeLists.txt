@@ -4,7 +4,7 @@
 #
 # ----
 #
-# Last Modified: Thu Dec 24 2026
+# Last Modified: Fri Dec 25 2026
 # Modified By: Zentetsu
 #
 # ----
@@ -77,21 +77,28 @@ foreach(module IN LISTS CS_TEST_MODULES)
 endforeach()
 
 # Functions of the user in a library of theirs. The program calls none of them, so the
-# linker is told to keep the library.
+# linker is told to keep the library: each system has its own option for that.
 add_library(user_library SHARED lookup/userLibrary.c)
 target_include_directories(user_library PRIVATE ${CMAKE_SOURCE_DIR}/project/cs/include)
-target_link_options(test_lookup PRIVATE -Wl,--no-as-needed)
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    target_link_options(test_lookup PRIVATE -Wl,-needed_library,$<TARGET_FILE:user_library>)
+else()
+    target_link_options(test_lookup PRIVATE -Wl,--no-as-needed)
+endif()
 target_link_libraries(test_lookup PRIVATE user_library)
 
-# The same tests in a program that is not position independent
-add_executable(test_lookup_fixed lookup/test_lookup.c support/support.c)
-target_include_directories(test_lookup_fixed PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(test_lookup_fixed PRIVATE CS_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}")
-target_compile_options(test_lookup_fixed PRIVATE -fno-pie)
-target_link_options(test_lookup_fixed PRIVATE -no-pie -Wl,--no-as-needed)
-target_link_libraries(test_lookup_fixed PRIVATE corstate_static unity user_library)
-add_test(NAME test_lookup_fixed COMMAND test_lookup_fixed)
-set_tests_properties(test_lookup_fixed PROPERTIES TIMEOUT 30)
+# The same tests in a program that is not position independent. Not on macOS: there is no such program on arm64, where
+# the linker makes every program position independent.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    add_executable(test_lookup_fixed lookup/test_lookup.c support/support.c)
+    target_include_directories(test_lookup_fixed PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_definitions(test_lookup_fixed PRIVATE CS_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+    target_compile_options(test_lookup_fixed PRIVATE -fno-pie)
+    target_link_options(test_lookup_fixed PRIVATE -no-pie -Wl,--no-as-needed)
+    target_link_libraries(test_lookup_fixed PRIVATE corstate_static unity user_library)
+    add_test(NAME test_lookup_fixed COMMAND test_lookup_fixed)
+    set_tests_properties(test_lookup_fixed PROPERTIES TIMEOUT 30)
+endif()
 
 # The functions named by test_1.json and test_2.json
 target_sources(test_api PRIVATE data/test_1.c data/test_2.c)
@@ -405,6 +412,21 @@ if(BUILD_TOOLS)
     add_test(NAME test_sources COMMAND test_sources)
     set_tests_properties(test_sources PROPERTIES TIMEOUT 60)
 
+    add_executable(test_systems
+        generateStateMachine/test_systems.c
+        generateStateMachine/toolRunner.c
+    )
+    add_dependencies(test_systems generateStateMachine)
+    target_include_directories(test_systems PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(test_systems PRIVATE unity)
+    target_compile_definitions(test_systems PRIVATE
+        CS_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+        CS_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        CS_TOOL_PATH="$<TARGET_FILE:generateStateMachine>"
+    )
+    add_test(NAME test_systems COMMAND test_systems)
+    set_tests_properties(test_systems PROPERTIES TIMEOUT 60)
+
     # The files are written with rename, which this program makes fail when it wants
     add_executable(test_textFile
         generateStateMachine/test_textFile.c
@@ -418,9 +440,10 @@ if(BUILD_TOOLS)
     set_tests_properties(test_textFile PROPERTIES TIMEOUT 30)
 
     # The answer of --check is the one of csLoadJSONFile: each file of answers/ holds
-    # one function written in a way, compiled then loaded.
-    set(CS_ANSWERS_c right missing static inline undefined system other old)
-    set(CS_ANSWERS_cpp right extern_c missing static inline undefined mangled system other old)
+    # one function written in a way, compiled then loaded. Those of linux.* and macos.* have the
+    # labels of one system: the other one refuses them.
+    set(CS_ANSWERS_c right missing static inline undefined system other old linux macos)
+    set(CS_ANSWERS_cpp right extern_c missing static inline undefined mangled system other old linux macos)
 
     foreach(language IN LISTS CS_GENERATED_LANGUAGES)
         foreach(answer IN LISTS CS_ANSWERS_${language})

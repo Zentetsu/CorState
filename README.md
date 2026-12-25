@@ -26,6 +26,8 @@ Version 2 of the C library is a rewrite, with a new API. See [docs/BEHAVIOR.md](
 Add ``-DBUILD_TESTS=ON`` for the tests, and ``-DBUILD_TOOLS=OFF`` to leave out the command `generateStateMachine`.
 The builds with sanitizers and with other compilers are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#build).
 
+In the terminal of macOS (zsh), leave out the `#` and what follows it when you copy a command, or run `setopt interactivecomments` first.
+
 ### Use case
 [examples/blink](examples/blink) is a small machine to run in a minute, in C or in Python, and to replay in the designer.
 
@@ -40,6 +42,7 @@ C and C++ use the same library, the same header and the same functions. Without 
 > gcc robot.c -o robot -lCorState -rdynamic
 > g++ robot.cpp -o robot -lCorState -rdynamic
 ```
+On macOS, add `-Wl,-rpath,/usr/local/lib`, with the folder where the library is installed: without it, the program does not start.
 
 #### Load a machine from a file, in C
 ```c
@@ -97,8 +100,10 @@ message lists them all. To move code written before the macros, see [below](#con
 
 The macros give the function the symbol `csAction_move` or `csEvaluation_always`. So nothing can be mistaken for it, not even a
 function of the C library with the same name, and a function written by hand under this symbol is found too
-(`void csAction_move(void)`, in `extern "C"` for C++). Two sources of a program cannot both define the action `move`: the linker
-refuses it.
+(`void csAction_move(void)`, in `extern "C"` for C++). A label gives it too, but not the same one on each system:
+`void move() asm("csAction_move");` on Linux, `void move() asm("_csAction_move");` on macOS. Each is missing on the other system, and
+[`--check`](#create-the-missing-functions) tells it. The macros are the portable way. Two sources of a program cannot both
+define the action `move`: the linker refuses it.
 
 `csStart(sm)` makes all the steps in one call. `csStop(sm)` ends the machine from another thread, from a signal handler or
 from an action: the function that is running finishes, and nothing more is called. A request is never lost: made while the
@@ -231,6 +236,24 @@ The first must end with `.h`, `.hpp`, `.hh` or `.hxx`, the second with `.c`, `.c
 folder, also through a link, is refused: a machine that you received could name any file. If you trust it, add `--allow-outside`.
 They are in C++ when one of them ends with `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh` or `.hxx`, and in C otherwise.
 
+**The system.** A label written by hand, such as `asm("csAction_move")`, is right for one system only. The command judges it for the
+system that it runs on. If the code is for the other one, add `--system linux` or `--system macos`, with any of the three uses; any other value is
+an error of the command line. So if you write on a Mac the code of a robot that runs Linux:
+```console
+> generateStateMachine --check --system linux robot.json
+```
+Nothing else depends on it: the command writes the macros, which are the same on every system. To write one label for both by hand, put the
+underscore in a macro, or better use `CS_ACTION` and `CS_EVALUATION`, which do it for you:
+```c
+#ifdef __APPLE__
+#define UNDERSCORE "_"
+#else
+#define UNDERSCORE ""
+#endif
+
+void move(void) asm(UNDERSCORE "csAction_move");
+```
+
 | | C and C++ |
 |---|---|
 | Header | `CS_ACTION(readConfig);` |
@@ -277,7 +300,8 @@ speed	variable
 | Reason | Meaning |
 |---|---|
 | `missing` | the command can create it |
-| `old form` | the function has only its plain name, as before the macros: `void f(void);`, `extern "C" void f();` or `void f() asm("f");` |
+| `old form` | the function has only its plain name, as before the macros: `void f(void);`, `extern "C" void f();` or `void f() asm("f");`, and for macOS also `void f() asm("_f");` |
+| `label of another system` | its label, written by hand, is the right one for the other system only: `asm("csAction_f")` when the code is for macOS, or `asm("_csAction_f")` when it is for Linux. The command leaves it to you |
 | `wrong macro` | an action written with `CS_EVALUATION`, or an evaluation with `CS_ACTION` |
 | `declared but not defined` | a source declares it, and no file defines it |
 | `static` | only its own file can use it |
@@ -318,7 +342,8 @@ as `my speed`, `int` or the one of a function of the machine, is only told on th
 ```
 Nothing else changes, except `#include <corstate/corstate.h>`, added when it is missing. Converting again does nothing, and a
 function that does not exist is not created. When a macro cannot say what a line says (`static`, an attribute, another type than
-`void` or `int`, a comment inside the declaration...), the message gives the file and the line, and no file is changed.
+`void` or `int`, a comment inside the declaration...), the message gives the file and the line, and no file is changed. A function that has
+the label of another system is left as it is, and does not prevent the others from being converted.
 
 ### Python
 The package is in [python/](python), for Python 3.9 and later, without any dependency. It runs the same machines as the C library, and passes

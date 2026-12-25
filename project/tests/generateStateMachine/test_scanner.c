@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -252,6 +252,54 @@ static void testOtherLabel(void) {
 }
 
 /**
+ * The texts of a label are joined, each name keeps its place, and a label belongs to its own function only. What a call or a condition holds may be there
+ * or not, except in #if 0.
+ */
+static void testSplitLabel(void) {
+    read("void f() asm(UNDERSCORE \"a\"); void g() asm(\"_\" /* two */\n\"b\"); void h() asm(\"c\"); void i() asm(\"d\" END), j() asm(CS_ACTION_PREFIX \"e\");");
+    TEST_ASSERT_EQUAL_STRING("\nUNDERSCORE\na", find("f")->m_label);
+    TEST_ASSERT_EQUAL_STRING("_b", find("g")->m_label);
+    TEST_ASSERT_EQUAL_STRING("c", find("h")->m_label);
+    TEST_ASSERT_EQUAL_STRING("d\nEND\n", find("i")->m_label);
+    TEST_ASSERT_EQUAL_STRING("csAction_e", find("j")->m_label);
+
+    read("void f() asm(\"\" TEXT(\"x\", y) \"a\"); void g() asm(LABEL); void h() asm(\"\" \"\"); void i(); void j() asm(\"a\" TEXT()); void k() asm(TEXT(a));");
+    TEST_ASSERT_EQUAL_STRING(
+        "\nTEXT\n\x01x\x02\x01\ny\n\x02"
+        "a",
+        find("f")->m_label);
+    TEST_ASSERT_EQUAL_STRING("\nLABEL\n", find("g")->m_label);
+    TEST_ASSERT_NULL(find("h")->m_label);
+    TEST_ASSERT_NULL(find("i")->m_label);
+    TEST_ASSERT_EQUAL_STRING("a\nTEXT\n\x01\x02", find("j")->m_label);
+    TEST_ASSERT_EQUAL_STRING("\nTEXT\n\x01\na\n\x02", find("k")->m_label);
+
+    read("void f() asm(\n#ifdef A\n\"a\"\n#else\n\"b\"\n#endif\n\"c\");\nvoid g() asm(\n#if 0\n\"a\"\n#else\n\"b\"\n#endif\n#pragma x\n\"c\" + 0);\nvoid h();\n");
+    TEST_ASSERT_EQUAL_STRING(
+        "\x01"
+        "a\x02\x01"
+        "b\x02"
+        "c",
+        find("f")->m_label);
+    TEST_ASSERT_EQUAL_STRING(
+        "\x01\x02\x01"
+        "b\x02"
+        "c",
+        find("g")->m_label);
+    TEST_ASSERT_NULL(find("h")->m_label);
+
+    read("void f()\n#ifdef A\nasm(\"a\")\n#else\nasm(\"b\")\n#endif\n;\nvoid g()\n#ifdef A\n__attribute__((cold))\n#endif\n;\nvoid h() asm(\"a\x01z\\x02\");\nvoid i() asm(\"a\x01\");\n");
+    TEST_ASSERT_EQUAL_STRING(
+        "\x01"
+        "a\x02\x01"
+        "b\x02",
+        find("f")->m_label);
+    TEST_ASSERT_NULL(find("g")->m_label);
+    TEST_ASSERT_EQUAL_STRING("\n\\\n", find("h")->m_label);
+    TEST_ASSERT_EQUAL_STRING("a ", find("i")->m_label);
+}
+
+/**
  * The macros of the library declare and define a function, with what surrounds them.
  */
 static void testMacros(void) {
@@ -369,6 +417,7 @@ int main(void) {
     RUN_TEST(testPlainNames);
     RUN_TEST(testUnsure);
     RUN_TEST(testOtherLabel);
+    RUN_TEST(testSplitLabel);
     RUN_TEST(testMacros);
     RUN_TEST(testPlaces);
     RUN_TEST(testNamespaces);

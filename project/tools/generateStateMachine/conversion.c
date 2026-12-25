@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -108,6 +108,7 @@ static void refuse(const TextFile* file, const Token* token, const FunctionName*
 
 /**
  * Read the declarator of an old function: its type, its name, no parameter, and its label if there is one.
+ * @param sources The sources.
  * @param text The text of the file.
  * @param scanned The function.
  * @param function The name that the machine gives.
@@ -115,9 +116,10 @@ static void refuse(const TextFile* file, const Token* token, const FunctionName*
  * @param wrong Receives the first token that is not expected, when there is one.
  * @return The position of the end of the declarator, or 0 when a macro cannot stand for it.
  */
-static size_t readDeclarator(const char* text, const ScannedFunction* scanned, const FunctionName* function, size_t* start, Token* wrong) {
+static size_t readDeclarator(const Sources* sources, const char* text, const ScannedFunction* scanned, const FunctionName* function, size_t* start, Token* wrong) {
     Cursor cursor = {text, scanned->m_start, 0, {TOKEN_END, text, 0, NULL}};
     char* label = formatText("\"%s\"", function->m_name);
+    char* underscored = formatText("\"_%s\"", function->m_name);
 
     advance(&cursor);
     while (cursor.m_token.m_type == TOKEN_COMMENT || isTokenIn(&cursor.m_token, " extern \"C\" ")) {
@@ -130,7 +132,7 @@ static size_t readDeclarator(const char* text, const ScannedFunction* scanned, c
     size_t end = cursor.m_previousEnd;
 
     if (isRight && (take(&cursor, "asm") || take(&cursor, "__asm__") || take(&cursor, "__asm"))) {
-        isRight = take(&cursor, "(") && take(&cursor, label) && take(&cursor, ")");
+        isRight = take(&cursor, "(") && (take(&cursor, label) || (sources->m_system == SYSTEM_MACOS && take(&cursor, underscored))) && take(&cursor, ")");
         end = cursor.m_previousEnd;
     }
     while (isRight && cursor.m_token.m_type == TOKEN_COMMENT) {
@@ -138,6 +140,7 @@ static size_t readDeclarator(const char* text, const ScannedFunction* scanned, c
     }
 
     free(label);
+    free(underscored);
     *wrong = cursor.m_token;
 
     isRight = isRight && isTokenIn(&cursor.m_token, " ; { ") && (size_t)(cursor.m_token.m_start - text) == scanned->m_end;
@@ -147,16 +150,17 @@ static size_t readDeclarator(const char* text, const ScannedFunction* scanned, c
 
 /**
  * Convert one declaration or definition.
+ * @param sources The sources.
  * @param file The file.
  * @param conversion The new text, completed.
  * @param scanned The declaration.
  * @param function The function.
  * @return Whether it was converted; if not, a message was printed.
  */
-static bool convertOne(const TextFile* file, Conversion* conversion, const ScannedFunction* scanned, const FunctionName* function) {
+static bool convertOne(const Sources* sources, const TextFile* file, Conversion* conversion, const ScannedFunction* scanned, const FunctionName* function) {
     size_t start = 0;
     Token wrong;
-    size_t end = readDeclarator(file->m_text, scanned, function, &start, &wrong);
+    size_t end = readDeclarator(sources, file->m_text, scanned, function, &start, &wrong);
 
     if (end == 0) {
         refuse(file, &wrong, function);
@@ -178,7 +182,7 @@ static bool convertOne(const TextFile* file, Conversion* conversion, const Scann
 
 /**
  * Find the function of the machine that a declaration writes in the old way: under its plain name, without another symbol. A
- * static function of a file is another one when the machine already finds its own.
+ * static function of a file is another one when the machine already finds its own. A function that has the label of the other system is left alone.
  * @param sources The sources.
  * @param file The place of the file.
  * @param scanned The declaration.
@@ -189,11 +193,16 @@ static const FunctionName* findOldFunction(const Sources* sources, size_t file, 
 
     for (size_t i = 0; i < machine->m_functionCount; i++) {
         const FunctionName* function = &machine->m_functions[i];
-        bool isNamed = strcmp(scanned->m_name, function->m_name) == 0 || (scanned->m_label != NULL && strcmp(scanned->m_label, function->m_name) == 0);
+        bool isNamed = strcmp(scanned->m_name, function->m_name) == 0 || hasOldLabel(sources, scanned, function);
+
+        if (!isNamed || scanned->m_macro != MACRO_NONE || hasSymbol(sources, file, scanned, function)) {
+            continue;
+        }
+
         FunctionState state = getState(sources, function);
         bool isOther = scanned->m_isStatic && getReason(sources, &state) == NULL;
 
-        if (isNamed && scanned->m_macro == MACRO_NONE && !hasSymbol(sources, file, scanned, function) && !isOther) {
+        if (!isOther && !isForOtherSystem(sources, function)) {
             return function;
         }
     }
@@ -215,7 +224,7 @@ static bool convertFile(const Sources* sources, size_t file, Conversion* convers
 
     for (size_t i = 0; i < scan->m_functionCount; i++) {
         const FunctionName* function = findOldFunction(sources, file, &scan->m_functions[i]);
-        isRight = (function == NULL || convertOne(text, conversion, &scan->m_functions[i], function)) && isRight;
+        isRight = (function == NULL || convertOne(sources, text, conversion, &scan->m_functions[i], function)) && isRight;
     }
 
     if (conversion->m_text != NULL) {
@@ -237,7 +246,7 @@ static bool convertFile(const Sources* sources, size_t file, Conversion* convers
 static bool planResult(const Sources* sources, const Conversion* conversions, Sources* result) {
     bool isRight = true;
 
-    openSources(result, sources->m_machine);
+    openSources(result, sources->m_machine, sources->m_system);
 
     for (size_t file = 0; file < result->m_fileCount; file++) {
         const char* text = conversions[file].m_text != NULL ? conversions[file].m_text : sources->m_files[file].m_text;
@@ -296,14 +305,14 @@ static bool finish(Sources* sources, const Conversion* conversions, const Source
     return true;
 }
 
-ExitCode convertFunctions(const MachineFile* machine, bool isDryRun) {
+ExitCode convertFunctions(const MachineFile* machine, System system, bool isDryRun) {
     Sources sources;
     Sources result;
     Conversion* conversions = NULL;
     ExitCode code = EXIT_BAD_SOURCE;
 
     memset(&result, 0, sizeof(result));
-    bool isReadable = readSources(&sources, machine);
+    bool isReadable = readSources(&sources, machine, system);
     bool isRight = isReadable;
 
     for (size_t file = 0; file < sources.m_fileCount; file++) {

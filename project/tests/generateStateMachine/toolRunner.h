@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -38,6 +38,17 @@
 #define TOOL_RUNNER_H
 
 #include <stdbool.h>
+
+/* What starts the symbols of C on the system of the tests, and so a label written by hand, and the names of both systems. */
+#ifdef __APPLE__
+#define HOST_UNDERSCORE "_"
+#define HOST_SYSTEM "macos"
+#define FOREIGN_SYSTEM "linux"
+#else
+#define HOST_UNDERSCORE ""
+#define HOST_SYSTEM "linux"
+#define FOREIGN_SYSTEM "macos"
+#endif
 
 /**
  * Create an empty folder for a test, alone in another one, so that a test can also look at what is outside. The program stops when it cannot be created.

@@ -276,12 +276,13 @@ void move(void)
 - The program calls `move()` as usual. Only the symbol changes, and it is the same in C and in C++, so a function can be written in
   one language and declared in the other.
 - The attribute makes the function visible in a program compiled with `-fvisibility=hidden`.
-- On macOS the compiler does not add the `_` of C symbols to a label, so the macro does. **This branch was never tested.**
+- On macOS the compiler does not add the `_` of C symbols to a label, so the macro does. Tested with Apple clang on arm64.
 - With `-Wredundant-decls`, which is neither in `-Wall` nor in `-Wextra`, GCC warns at each `CS_ACTION(move);` and at each
   definition: the function is declared twice. A label is not allowed on a definition, so this cannot be avoided. clang says nothing.
 
 **By hand.** Only the symbol counts: `void csAction_move(void)` in C, the same in `extern "C"` or `void move() asm("csAction_move")`
-in C++, are found.
+in C++, are found on Linux. On macOS the label must hold the `_` itself, `asm("_csAction_move")`, as `dlsym` adds it to the name that it looks for;
+the function without a label, in C or in `extern "C"`, needs nothing and is found on both. `CS_ACTION` and `CS_EVALUATION` are the portable way.
 
 **The limits:**
 
@@ -404,6 +405,7 @@ Each module uses only those above it, and `util`.
 | machineFile | The machine: its paths, those of `sources`, the names of its functions once each, its variables. |
 | tokenizer | C and C++ text → words, signs, strings, comments, newlines. |
 | scanner | Tokens → the functions declared or defined, the comments that start the sections, the lines where something can be added. |
+| label | The symbol that a label can be, with the macros that the files define. |
 | completion | Where each addition goes, and the new text. A new file is a guard or nothing, completed in the same way. |
 | sources | The files of the machine once read, the two of `path` then those of `sources`: the form of each function in each, and the reason why one would not be found. |
 | variable | The type and the value of a variable, from its value in the file. |
@@ -462,24 +464,61 @@ files make it certain. The variables never change the answer. These cases give n
 Two reasons follow a rule: the files of `path` and `sources` are taken to be complete, so a function defined in another one is "missing" or
 "declared but not defined"; and an `inline` function of C++ is always told, though it exists when other code happens to use it.
 
+**The system.** A label is compared as the compiler takes it, for one system: `csAction_move` for Linux, `_csAction_move` for macOS (B13).
+The system is the one that the command runs on, or the one of `--system`: `--system linux` on a Mac, for the code of a robot that runs Linux.
+`sources` holds it, and nothing else depends on it.
+
+- A label that is right for the other system gives the reason `label of another system`, even when the function has no definition: the
+  command creates nothing, as a macro would contradict the label. It wins over `old form`, as the definition of such a function
+  is written with the plain name.
+- A program may have both labels, one in each branch of an `#ifdef __APPLE__`: the right one wins, and nothing is told.
+- The parts of a label are joined, as the compiler does: `asm("_" "csAction_move")` is a label for macOS. The scanner keeps the names, and
+  `label` gives them their values: `CS_ACTION_PREFIX`, `CS_EVALUATION_PREFIX`, and what the files that were read define as one text, `#define NAME "text"`,
+  also from other such names. Each definition counts, except in `#if 0`, and one that makes the label right is enough. So a label written by hand
+  for both systems is `asm(UNDERSCORE "csAction_move")`, with the macro defined under `#ifdef __APPLE__`; `CS_ACTION` does it already.
+- Any other name, or a definition that is not a text, stands for nothing or for the underscore: `asm(UNKNOWN "csAction_move")` is found, and
+  `asm(UNKNOWN "Action_move")` is not. A label of such names only, or of empty ones, counts as no label. A text with a backslash is not worked out:
+  beside others it stands for the same as an unknown name, and alone it is never the right one.
+- A call, such as `TEXT(__USER_LABEL_PREFIX__)`, stands for what an unknown name does, and may give its arguments too, as the scanner does not work out
+  what it becomes: `asm(TEXT("csAction_move"))` is found for both systems. What is in an `#ifdef` between the parts may be there or not, and what is in `#if 0` is not.
+- A program may call the function by two names that give the same symbol, such as `CS_ACTION(move);` in the header and
+  `void csAction_move(void) {}` in a C source: when one is right and defined, it is found, and nothing is created.
+  A label on another declaration of `csAction_move`, in the same file or in one that includes it, directly or by another file that was read, takes its
+  symbol away, when the other name is read before every `csAction_move` without a label (the header first, each file from the top); in another order
+  the function counts as found, as before 1.10. When it is the one of the other system, or when `move` is missing and another name is defined with this label, the reason is `label of another system`, and nothing is created.
+- With `--system linux`, the answers are those from before 1.10 of BEHAVIOR, except for three points: a label of the other system, a label in several parts
+  or made of a name, a function under two names.
+- For macOS, `asm("_move")` is the old form of `move`, unless the program itself calls the function `_move`.
+- `answers/linux.*` and `answers/macos.*` have the labels of one system. On each system, the first loads and the second is refused, or the other way round.
+
 **What the scanner does not see**, since it does not compile the file:
 
 - functions that come from another macro than `CS_ACTION` and `CS_EVALUATION`, or whose name is in parentheses: `void (f)(void);`. They would be created again;
 - any file but those of `path` and `sources`: a function defined there would be defined again, and the link would fail;
 - the value of conditions, except `#if 0`: a function in `#ifdef X` counts as present, whatever `X` is;
 - parameters and return types: `void f(int)` counts as `f`;
+- a label whose `asm` comes from a macro: `void f(void) LABEL("csAction_f");`. The function then counts as one without a label;
+- whether a whole `asm(...)` under a condition is compiled: it counts as written. `void csAction_move(void)`, then `asm("csAction_move")` in an
+  `#ifdef __linux__`, is told `label of another system` for macOS, though it loads there;
+- in C, a label that gives another symbol to `csAction_move` when the program has no other name for `move`: `void csAction_move(void) asm("other");`
+  is found, as before 1.10. Only the label of the other system is told;
+- the namespace of a second name: with `CS_ACTION(move);` and `namespace n { void go() asm("csAction_move"); }`, a `go` defined in any namespace, or outside of any,
+  counts as the definition of `n::go`;
+- the order of a label and of the definition: a label written after the definition counts, though the compiler ignores it;
 - braces opened in one branch of `#if` and in the other too: the file is refused.
 
 **The conversion.** `--convert` replaces the declarator of each function of the machine in the old form, declaration or definition,
 with its macro. It works on the place of the tokens in the text, so every other byte stays: comments, spaces, bodies, newlines.
 The files of `path` and `sources` are replaced together, as above, and `--check` is answered again on the result.
+It is the conversion from before 1.10, on the labels as they are joined: it only leaves alone what has the label of another system.
 
-- What it accepts is strict: `[extern ["C"]] void|int name([void]) [asm("name")]`, then `;` or `{`. The words before the type are kept,
-  as the macro may follow them. Anything else is refused with its line, and no file changes, as a macro would lose what it
-  says: `static`, `inline`, attributes, `noexcept`, parameters, another type, a comment inside, several names in one declaration,
-  a label on another name.
+- What it accepts is strict: `[extern ["C"]] void|int name([void]) [asm("name")]`, with `asm("_name")` too for macOS, then `;` or `{`.
+  The words before the type are kept, as the macro may follow them. Anything else is refused with its line, and no file changes, as a
+  macro would lose what it says: `static`, `inline`, attributes, `noexcept`, parameters, another type, a comment inside, several names in one declaration,
+  a label on another name or in several parts.
 - Declarations in a condition or in a namespace are converted, as each has the plain name whatever is compiled.
 - A `static` function with the name of one that the library already finds elsewhere is another function, and is left alone.
+- A function that has the label of the other system, in any file, is left alone, all its declarations and its definitions, and the others are converted.
 - It does not see what the scanner does not see: a file listed nowhere that declares the same function (the compiler then refuses to
   mix both forms, or the function has two symbols), definitions such as `void Robot::move()`, which are other functions, functions
   that come from macros, and the branch of `#if 0`.

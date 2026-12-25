@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -45,6 +45,9 @@
 /* The place of the two files of the key "path". Those of the key "sources" come after them. */
 enum { HEADER, SOURCE, FILE_COUNT };
 
+/* The system that the code is for. Only a label written by hand depends on it (B13). */
+typedef enum System { SYSTEM_LINUX, SYSTEM_MACOS } System;
+
 /* What a file has to do with the header of the library. */
 typedef struct LibraryUse {
     bool m_isUsing;        /* macros are added to the file */
@@ -55,6 +58,7 @@ typedef struct LibraryUse {
 /* The files of a machine, and what they contain. */
 typedef struct Sources {
     const MachineFile* m_machine;
+    System m_system;
     size_t m_fileCount;
     TextFile* m_files;
     Scan* m_scans;
@@ -64,17 +68,19 @@ typedef struct Sources {
 
 /* How the files write a function that the machine names. */
 typedef enum FunctionForm {
-    FORM_NONE,      /* they do not */
-    FORM_RIGHT,     /* with its macro, or by hand with the same symbol */
-    FORM_OLD,       /* under its plain name only, as before the macros */
-    FORM_OTHER_KIND /* with the macro of the other kind */
+    FORM_NONE,         /* they do not */
+    FORM_RIGHT,        /* with its macro, or by hand with the same symbol */
+    FORM_OLD,          /* under its plain name only, as before the macros */
+    FORM_OTHER_SYSTEM, /* with the label that gives this symbol on the other system */
+    FORM_OTHER_KIND    /* with the macro of the other kind */
 } FunctionForm;
 
 /* What a file has about one function: all its declarations and definitions together. */
 typedef struct Presence {
     bool m_isPresent;
     bool m_isDefined;
-    bool m_hasSymbol; /* what this file has is enough to give the right symbol */
+    bool m_hasSymbol;     /* what this file has is enough to give the right symbol */
+    bool m_hasOtherLabel; /* it has the label of the other system */
     bool m_isStatic;
     bool m_isInline;
     bool m_isExternal; /* declared once at least without inline, or with extern: C then creates it */
@@ -100,17 +106,19 @@ typedef struct FunctionState {
  * Make room for the files of a machine, which are not read yet.
  * @param sources The sources to fill.
  * @param machine The machine.
+ * @param system The system that the code is for.
  */
-void openSources(Sources* sources, const MachineFile* machine);
+void openSources(Sources* sources, const MachineFile* machine, System system);
 
 /**
  * Read the files of a machine. A header to complete that does not exist, or that is empty, is given a guard. A file of the key
  * "sources" must exist.
  * @param sources The sources to fill.
  * @param machine The machine.
+ * @param system The system that the code is for.
  * @return Whether they can be used; if not, a message was printed.
  */
-bool readSources(Sources* sources, const MachineFile* machine);
+bool readSources(Sources* sources, const MachineFile* machine, System system);
 
 /**
  * Find what a text contains, in the place of one of the files.
@@ -157,7 +165,8 @@ bool hasName(const Sources* sources, const char* name);
 void findMissingIncludes(Sources* sources);
 
 /**
- * Check whether a declaration gives a function the symbol that the library looks for (B13).
+ * Check whether a declaration gives a function the symbol that the library looks for (B13), on the system that the code is for. A label
+ * in several parts is judged once joined, and one value of its macros that makes it right is enough.
  * @param sources The sources.
  * @param file The place of the file of the declaration, whose language counts.
  * @param scanned The declaration.
@@ -167,8 +176,19 @@ void findMissingIncludes(Sources* sources);
 bool hasSymbol(const Sources* sources, size_t file, const ScannedFunction* scanned, const FunctionName* function);
 
 /**
+ * Check whether a declaration has the label of a function of before the macros: its plain name, or on macOS also its plain name after an
+ * underscore. The function _move with the label "_move" is the old form of _move, and not of move.
+ * @param sources The sources.
+ * @param scanned The declaration.
+ * @param function The function that the machine names.
+ * @return Whether it does.
+ */
+bool hasOldLabel(const Sources* sources, const ScannedFunction* scanned, const FunctionName* function);
+
+/**
  * Find what the files have about a function, and what they miss: a declaration in the header, a definition in the
  * source. A function that a file of the key "sources" has is there. A function that is there but not found is left to the user: another one would contradict it.
+ * When the program has several names for the same symbol, one that is right is enough.
  * @param sources The sources.
  * @param function The function.
  * @return What is known.
@@ -183,6 +203,14 @@ FunctionState getState(const Sources* sources, const FunctionName* function);
  * @return The reason, one of those of the help, or NULL.
  */
 const char* getReason(const Sources* sources, const FunctionState* state);
+
+/**
+ * Check whether a declaration of a function, in any file, has the label of the other system: the conversion leaves such a function alone.
+ * @param sources The sources.
+ * @param function The function that the machine names.
+ * @return Whether one does.
+ */
+bool isForOtherSystem(const Sources* sources, const FunctionName* function);
 
 /**
  * Tell on the error output which functions csLoadJSONFile would still not find.

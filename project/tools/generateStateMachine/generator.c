@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -300,13 +300,13 @@ static void freeGeneration(Generation* generation) {
     }
 }
 
-ExitCode createFunctions(const MachineFile* machine) {
+ExitCode createFunctions(const MachineFile* machine, System system) {
     Generation generation;
     const cJSON* variable = NULL;
     ExitCode code = EXIT_BAD_SOURCE;
 
     memset(&generation, 0, sizeof(generation));
-    bool isRight = readSources(&generation.m_sources, machine);
+    bool isRight = readSources(&generation.m_sources, machine, system);
 
     if (isRight) {
         for (size_t i = 0; i < machine->m_functionCount; i++) {
@@ -330,10 +330,10 @@ ExitCode createFunctions(const MachineFile* machine) {
     return code;
 }
 
-ExitCode checkMachine(const MachineFile* machine) {
+ExitCode checkMachine(const MachineFile* machine, System system) {
     Sources sources;
     const cJSON* variable = NULL;
-    ExitCode code = readSources(&sources, machine) ? EXIT_DONE : EXIT_BAD_SOURCE;
+    ExitCode code = readSources(&sources, machine, system) ? EXIT_DONE : EXIT_BAD_SOURCE;
 
     for (size_t i = 0; i < machine->m_functionCount && code != EXIT_BAD_SOURCE; i++) {
         FunctionState state = getState(&sources, &machine->m_functions[i]);

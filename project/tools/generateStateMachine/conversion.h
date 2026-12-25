@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -38,18 +38,20 @@
 #define CONVERSION_H
 
 #include "machineFile.h"
+#include "sources.h"
 #include "util.h"
 
 /**
  * Rewrite with CS_ACTION and CS_EVALUATION the functions that a machine names and that are still written under their plain names:
  * void name(void), with or without extern "C" or a label. Only the declarator of each declaration and definition changes, from
- * its type to its label, and the #include of the library is added when it is missing. Nothing is changed when one of them cannot
- * be written so, nor when there is nothing to do.
+ * its type to its label, and the #include of the library is added when it is missing. A function that has the label of the other system is
+ * left as it is. Nothing is changed when one of the others cannot be written so, nor when there is nothing to do.
  * @param machine The machine.
+ * @param system The system that the code is for.
  * @param isDryRun Whether to print the changes as a diff instead of writing them.
  * @return EXIT_DONE; EXIT_NOT_FOUND after messages when the library would still not find some functions; or EXIT_BAD_SOURCE
  * after a message: then no file has changed, unless another message says so.
  */
-ExitCode convertFunctions(const MachineFile* machine, bool isDryRun);
+ExitCode convertFunctions(const MachineFile* machine, System system, bool isDryRun);
 
 #endif /* CONVERSION_H */

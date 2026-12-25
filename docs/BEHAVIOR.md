@@ -1,6 +1,6 @@
 # CorState behaviour rules
 
-Status: version 1.9 (2026-12-23). Decisions D1 to D3 and rules B1 to B21 are
+Status: version 1.10 (2026-12-25). Decisions D1 to D3 and rules B1 to B21 are
 agreed. Version 1.1 settles the unclear points found while writing the shared
 tests (marked *1.1*), 1.2 four more (marked *1.2*), 1.3 the stop request
 and how functions are found (marked *1.3*), 1.4 adds B21, and 1.5 settles how
@@ -10,7 +10,9 @@ makes the file strict JSON and says what the Python version does with
 exceptions (marked *1.7*). 1.8 adds the `sources` key and says what the
 commands that create functions do with variables (marked *1.8*).
  1.9 adds the
-trace of a run, rules T1 to T12 (marked *1.9*).
+trace of a run, rules T1 to T12 (marked *1.9*). 1.10 says what a label written
+by hand must hold on macOS, and lets the commands that create functions be
+told which system the code is for (marked *1.10*).
 
 These rules say what a CorState machine does when it runs. The C and the Python
 version must both follow them, and the shared tests check them. C is the main
@@ -147,7 +149,13 @@ states, which can hold several or be empty. UML state machines allow the same.
   by hand and the function is still called `name` in the program. A function
   with the plain symbol only is missing. So a name can never resolve to a
   function of the C library or of another library, nor to a function of the
-  other kind; this replaces the rule of 1.5 about system libraries. Python
+  other kind; this replaces the rule of 1.5 about system libraries. *1.10* On
+  macOS every symbol of C starts with an underscore, which the lookup adds by
+  itself. The macros and `extern "C"` give it too, so code written with them
+  is the same on every system. Only a label written by hand differs, as a
+  label is taken as it is: `asm("csAction_<name>")` on Linux,
+  `asm("_csAction_<name>")` on macOS. Each is missing on the other system.
+  Python
   needs no prefix: it looks the names up in the user's module. *Today the Python loader never fails here, because it first
   writes an empty function for every missing name into the Python file (see
   B20); C loads the file, skips the action, or treats the evaluation as false.*
@@ -344,6 +352,53 @@ code does not have yet. Both only add, and never change what exists.
   A missing variable is never a reason for the check to fail, since loading
   does not need it: the check lists it apart, as `name<TAB>variable`, and its
   exit code depends on the functions only.
+- **The system the code is for.** *1.10* `generateStateMachine` judges a
+  label written by hand (B13) for one system: the one it runs on, or the one
+  named by `--system linux` or `--system macos`, for code that is written on
+  one system and built on the other. Any other value is an error of the
+  command line. The option changes nothing else: what the command writes is
+  the macros, the same for every system.
+  - For the system chosen, the check says what loading does there: a
+    function with the label of that system is present, as today.
+  - A function whose label is the right one for the other system is not
+    found on this one. The check gives it the reason `label of another
+    system`, and the command leaves it alone like every function that is not
+    missing: it is not created again, and neither its declaration nor its
+    definition is converted.
+  - The old form (the plain name as symbol) is `asm("<name>")`, and for
+    macOS also `asm("_<name>")`. The conversion takes both when the label is
+    one text. It refuses an old form written in several parts, as it did
+    before.
+  - A label in several parts, `asm("_" "csAction_move")` or
+    `asm(UNDERSCORE "csAction_move")`, is judged as the compiler joins it.
+    The command knows the prefixes `CS_ACTION_PREFIX` and
+    `CS_EVALUATION_PREFIX`, and a name that the files it reads define as
+    texts and known names. When they define it more than once, as under
+    `#ifdef __APPLE__`, one definition that makes the label right is enough.
+  - The command does not compile the label, so the doubt goes to the
+    program. What it cannot know stands for nothing or for the underscore,
+    and for nothing else: a name without such a definition, a text with a
+    backslash beside other parts, or a call as
+    `TEXT(__USER_LABEL_PREFIX__)`, which may also give the texts between its
+    parentheses. A part of the label under `#if` may be there or not; under
+    `#if 0` it is not there. A label that can be the right one counts as
+    right.
+  - The doubt has limits. A text with a backslash that is the whole label
+    is never the right one. A whole `asm(...)` under `#if` counts as
+    written; when each branch has its own, one that is right is enough. So
+    a function whose only label, under a condition, is the one of the other
+    system gets `label of another system`, even where it loads.
+  - A function that the program has under two names, as `CS_ACTION(move);`
+    in the header and `void csAction_move(void) {}` in a C source, is found
+    when one of them gives the symbol and is defined. Of the two, a name
+    whose own label is the one of the other system does not give it, and
+    the reason is `label of another system`. Any other label on that name
+    may go unseen: the function then counts as found, as before 1.10.
+  - With `--system linux` the command answers as it did before 1.10, except
+    for these three points: a label of the other system, a label in several
+    parts or made of a name, a function under two names. The conversion is
+    the one of before, on the labels as they are joined: it only leaves
+    alone what has the label of another system.
 
 ## The trace of a run
 

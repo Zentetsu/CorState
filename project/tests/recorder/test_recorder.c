@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -389,13 +389,24 @@ static uint64_t countCalls(void) {
  */
 static int getKind(uint64_t number) { return (int)(number / 16 * 8 + (number % 16 < 9 ? 0 : number % 16 - 8)); }
 
+/* What the thread that makes steps shares with the one that copies them. */
+typedef struct Stepping {
+    atomic_int m_copyCount;
+    atomic_int m_isOver;
+    uint64_t m_stepCount; /* to read once the thread is over */
+} Stepping;
+
 /**
- * Make steps as fast as possible. The number of the step gives its events, and its time as the clock moves once for each step.
- * @param argument An atomic_int set to 1 at the end.
+ * Make steps as fast as possible, and go on until a copy was made meanwhile. The number of the step gives its events, and its time as the
+ * clock moves once for each step.
+ * @param argument A Stepping, completed at the end.
  * @return NULL.
  */
 static void* makeSteps(void* argument) {
-    for (uint64_t i = 0; i < THREAD_STEPS; i++) {
+    Stepping* stepping = (Stepping*)argument;
+    uint64_t i = 0;
+
+    for (; i < THREAD_STEPS || atomic_load(&stepping->m_copyCount) == 0; i++) {
         int kind = getKind(i);
         beginRecordedStep(recorder, false);
 
@@ -406,7 +417,8 @@ static void* makeSteps(void* argument) {
         endRecordedStep(recorder);
     }
 
-    atomic_store((atomic_int*)argument, 1);
+    stepping->m_stepCount = i;
+    atomic_store(&stepping->m_isOver, 1);
 
     return NULL;
 }
@@ -450,27 +462,26 @@ static void testCopyFromAnotherThread(void) {
 
     for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
         pthread_t thread;
-        atomic_int isOver = 0;
+        Stepping stepping = {0, 0, 0};
         int64_t before = 0;
-        int copyCount = 0;
         now = 0;
         recorder = createRecorder(sizes[i], true, countCalls);
-        TEST_ASSERT_EQUAL_INT(0, pthread_create(&thread, NULL, makeSteps, &isOver));
+        TEST_ASSERT_EQUAL_INT(0, pthread_create(&thread, NULL, makeSteps, &stepping));
 
-        while (atomic_load(&isOver) == 0 && before >= 0) {
+        while (atomic_load(&stepping.m_isOver) == 0 && before >= 0) {
             Recording* recording = copyRecorder(recorder);
             int64_t number = checkCopy(recording, sizes[i]);
             before = number >= before ? number : -1;
-            copyCount++;
+            atomic_fetch_add(&stepping.m_copyCount, 1);
             freeRecording(&recording);
         }
 
         pthread_join(thread, NULL);
         TEST_ASSERT_TRUE_MESSAGE(before >= 0, "a copy is torn, or older than the one before it");
-        TEST_ASSERT_TRUE(copyCount > 0);
+        TEST_ASSERT_TRUE(atomic_load(&stepping.m_copyCount) > 0);
 
         Recording* recording = copyRecorder(recorder);
-        TEST_ASSERT_EQUAL_INT64(THREAD_STEPS, checkCopy(recording, sizes[i]));
+        TEST_ASSERT_EQUAL_INT64(stepping.m_stepCount, checkCopy(recording, sizes[i]));
         freeRecording(&recording);
         freeRecorder(&recorder);
     }

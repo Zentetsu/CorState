@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Fri Dec 25 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -41,6 +41,20 @@
 
 #include "corstate/corstate.h"
 
+/* How the name of the machine starts when its labels are the ones of this system. */
+#ifdef __APPLE__
+#define HOST_MACHINE "macos_"
+#else
+#define HOST_MACHINE "linux_"
+#endif
+
+/**
+ * Check how the name of the machine starts. The folders do not count.
+ * @param start The start.
+ * @return Whether it starts so.
+ */
+static bool isMachine(const char* start) { return strncmp(strrchr(CS_TEST_MACHINE, '/') + 1, start, strlen(start)) == 0; }
+
 /**
  * Compare what generateStateMachine --check says of a machine, from the source of its functions, with what csLoadJSONFile
  * does when these functions are compiled in this program. The name of the machine tells the answer expected of both.
@@ -51,7 +65,7 @@
 int main(int argc, char* argv[]) {
     int status = system("\"" CS_TOOL_PATH "\" --check \"" CS_TEST_MACHINE "\"");
     int code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-    bool isRight = strstr(CS_TEST_MACHINE, "/right_") != NULL || strstr(CS_TEST_MACHINE, "/extern_c_") != NULL;
+    bool isRight = isMachine("right_") || isMachine("extern_c_") || isMachine(HOST_MACHINE);
     StateMachine* sm = csCreateStateMachine("answer");
     CsError error = csLoadJSONFile(sm, CS_TEST_MACHINE, false);
 

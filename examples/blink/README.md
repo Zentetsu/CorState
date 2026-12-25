@@ -38,7 +38,10 @@ gcc main.c blink.c -o blink -I../../../project/cs/include -L../../../build/proje
 LD_LIBRARY_PATH=../../../build/project/cs ./blink
 ```
 
-With the library installed, `gcc main.c blink.c -o blink -lCorState -rdynamic` is enough, or CMake:
+On macOS, the last line is `DYLD_LIBRARY_PATH=../../../build/project/cs ./blink`.
+
+With the library installed, `gcc main.c blink.c -o blink -lCorState -rdynamic` is enough (on macOS, add `-Wl,-rpath,/usr/local/lib`, with
+the folder where it is installed), or CMake:
 
 ```console
 cd examples/blink/c
@@ -102,6 +105,8 @@ cd examples/blink/c
 gcc mainLive.c blink.c -o blinkLive -I../../../project/cs/include -L../../../build/project/cs -lCorState -rdynamic -pthread
 LD_LIBRARY_PATH=../../../build/project/cs ./blinkLive
 ```
+
+On macOS, the last line is `DYLD_LIBRARY_PATH=../../../build/project/cs ./blinkLive`.
 
 With CMake and the library installed, it is `./build/blinkLive`.
 
