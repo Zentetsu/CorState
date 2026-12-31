@@ -1,11 +1,11 @@
 """
-File: UserFile.py
+File: user_file.py
 Created Date: Tuesday, December 22nd 2026, 9:04:11 pm
 Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -49,7 +49,7 @@ import shutil
 from enum import Enum
 from typing import Iterator, List, Optional
 
-from .CorStateError import ErrorCode, SMFileError, SMModuleError
+from .corstate_error import ErrorCode, SMFileError, SMModuleError
 
 
 class Binding(Enum):
@@ -76,29 +76,29 @@ class UserFile:
             SMModuleError: when it is not valid Python
 
         """
-        self.__path = path
-        self.__isNew = not os.path.lexists(path)
-        self.__content = b"" if self.__isNew else self.__read()
-        self.__tree = self.__parse(self.__content)
-        self.__bindings = {}
-        self.__hasStarImport = False
+        self._path = path
+        self._is_new = not os.path.lexists(path)
+        self._content = b"" if self._is_new else self._read()
+        self._tree = self._parse(self._content)
+        self._bindings = {}
+        self._has_star_import = False
 
-        for statement in self.__tree.body:
-            self.__noteStatement(statement)
-        for node in ast.walk(self.__tree):
+        for statement in self._tree.body:
+            self._note_statement(statement)
+        for node in ast.walk(self._tree):
             if isinstance(node, ast.Global):
-                self.__noteUncertain(node.names)
+                self._note_uncertain(node.names)
 
-    def isNew(self) -> bool:
+    def is_new(self) -> bool:
         """Check whether the file has still to be created.
 
         Returns:
             bool: whether it did not exist when it was read
 
         """
-        return self.__isNew
+        return self._is_new
 
-    def getBinding(self, name: str) -> Binding:
+    def get_binding(self, name: str) -> Binding:
         """Tell what a name is.
 
         Args:
@@ -108,8 +108,8 @@ class UserFile:
             Binding: UNCERTAIN also when `from ... import *` may bring this name
 
         """
-        binding = self.__bindings.get(name, Binding.MISSING)
-        return Binding.UNCERTAIN if self.__hasStarImport and binding not in (Binding.FUNCTION, Binding.IMPORTED) else binding
+        binding = self._bindings.get(name, Binding.MISSING)
+        return Binding.UNCERTAIN if self._has_star_import and binding not in (Binding.FUNCTION, Binding.IMPORTED) else binding
 
     def add(self, code: str) -> None:
         """Add statements to the file, and write it.
@@ -123,27 +123,27 @@ class UserFile:
             SMFileError: when the file cannot be completed or written; it is then unchanged
 
         """
-        lines = self.__content.splitlines(keepends=True)
+        lines = self._content.splitlines(keepends=True)
         newline = b"\r\n" if lines and lines[0].endswith(b"\r\n") else b"\n"
-        index = self.__findMainBlock()
-        place = len(lines) if index is None else self.__tree.body[index].lineno - 1
+        index = self._find_main_block()
+        place = len(lines) if index is None else self._tree.body[index].lineno - 1
         while index is not None and place > 0 and lines[place - 1].startswith(b"#"):
             place -= 1
 
         before, after = b"".join(lines[:place]), b"".join(lines[place:])
         if before and not before.endswith((b"\n", b"\r")):
             before += newline
-        blankCount = 0
-        while blankCount < min(2, place) and not lines[place - 1 - blankCount].strip():
-            blankCount += 1
-        added = (newline * (2 - blankCount) if before else b"") + code.encode("ascii").replace(b"\n", newline)
+        blank_count = 0
+        while blank_count < min(2, place) and not lines[place - 1 - blank_count].strip():
+            blank_count += 1
+        added = (newline * (2 - blank_count) if before else b"") + code.encode("ascii").replace(b"\n", newline)
         added += newline * 2 if after else b""
 
         content = before + added + after
-        self.__checkAddition(content, code, index)
-        self.__write(content)
+        self._check_addition(content, code, index)
+        self._write(content)
 
-    def __read(self) -> bytes:
+    def _read(self) -> bytes:
         """Read the file.
 
         Returns:
@@ -154,12 +154,12 @@ class UserFile:
 
         """
         try:
-            with open(self.__path, "rb") as file:
+            with open(self._path, "rb") as file:
                 return file.read()
         except OSError as error:
-            raise SMFileError(ErrorCode.FILE_NOT_READ, f"{self.__path} cannot be read: {error}") from error
+            raise SMFileError(ErrorCode.FILE_NOT_READ, f"{self._path} cannot be read: {error}") from error
 
-    def __parse(self, content: bytes) -> ast.Module:
+    def _parse(self, content: bytes) -> ast.Module:
         """Parse Python code, without running it.
 
         Args:
@@ -175,9 +175,9 @@ class UserFile:
         try:
             return ast.parse(content)
         except (SyntaxError, ValueError, RecursionError) as error:
-            raise SMModuleError(ErrorCode.MODULE_NOT_IMPORTED, f"{self.__path} is not valid Python: {error}") from error
+            raise SMModuleError(ErrorCode.MODULE_NOT_IMPORTED, f"{self._path} is not valid Python: {error}") from error
 
-    def __noteStatement(self, statement: ast.stmt) -> None:
+    def _note_statement(self, statement: ast.stmt) -> None:
         """Note what a statement of the file gives to the names, after those before it.
 
         Args:
@@ -185,23 +185,23 @@ class UserFile:
 
         """
         if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            self.__bindings[statement.name] = Binding.FUNCTION
+            self._bindings[statement.name] = Binding.FUNCTION
         elif isinstance(statement, ast.ImportFrom) and statement.names[0].name != "*":
             for alias in statement.names:
-                self.__bindings[alias.asname or alias.name] = Binding.IMPORTED
+                self._bindings[alias.asname or alias.name] = Binding.IMPORTED
         elif isinstance(statement, ast.Assign) and all(isinstance(target, ast.Name) for target in statement.targets):
             for target in statement.targets:
-                self.__bindings[target.id] = classifyValue(statement.value)
+                self._bindings[target.id] = classify_value(statement.value)
         elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
             if statement.value is not None:
-                self.__bindings[statement.target.id] = classifyValue(statement.value)
+                self._bindings[statement.target.id] = classify_value(statement.value)
         elif isinstance(statement, ast.Delete) and all(isinstance(target, ast.Name) for target in statement.targets):
             for target in statement.targets:
-                self.__bindings.pop(target.id, None)
+                self._bindings.pop(target.id, None)
         else:
-            self.__noteUncertain(listNames(statement))
+            self._note_uncertain(list_names(statement))
 
-    def __noteUncertain(self, names: Iterator[str]) -> None:
+    def _note_uncertain(self, names: Iterator[str]) -> None:
         """Note that names may be given something, but that this is not sure.
 
         Args:
@@ -210,23 +210,23 @@ class UserFile:
         """
         for name in names:
             if name == "*":
-                self.__hasStarImport = True
+                self._has_star_import = True
             else:
-                self.__bindings[name] = Binding.UNCERTAIN
+                self._bindings[name] = Binding.UNCERTAIN
 
-    def __findMainBlock(self) -> Optional[int]:
+    def _find_main_block(self) -> Optional[int]:
         """Look for the first `if` about `__name__`, that runs the file as a program.
 
         Returns:
             Optional[int]: index of the statement, or None
 
         """
-        for index, statement in enumerate(self.__tree.body):
+        for index, statement in enumerate(self._tree.body):
             if isinstance(statement, ast.If) and any(isinstance(node, ast.Name) and node.id == "__name__" for node in ast.walk(statement.test)):
                 return index
         return None
 
-    def __checkAddition(self, content: bytes, code: str, index: Optional[int]) -> None:
+    def _check_addition(self, content: bytes, code: str, index: Optional[int]) -> None:
         """Check that the new content is the statements of the file and those that were added, and nothing else.
 
         Args:
@@ -238,17 +238,17 @@ class UserFile:
             SMFileError: when it is not
 
         """
-        wanted = [ast.dump(statement) for statement in self.__tree.body]
+        wanted = [ast.dump(statement) for statement in self._tree.body]
         index = len(wanted) if index is None else index
         wanted[index:index] = [ast.dump(statement) for statement in ast.parse(code).body]
         try:
-            found = [ast.dump(statement) for statement in self.__parse(content).body]
+            found = [ast.dump(statement) for statement in self._parse(content).body]
         except SMModuleError:
             found = None
         if found != wanted:
-            raise SMFileError(ErrorCode.FILE_NOT_READ, f"{self.__path} cannot be completed: nothing can be added to it safely")
+            raise SMFileError(ErrorCode.FILE_NOT_READ, f"{self._path} cannot be completed: nothing can be added to it safely")
 
-    def __write(self, content: bytes) -> None:
+    def _write(self, content: bytes) -> None:
         """Replace the file, at once: the new content is written beside it first. A link stays a link.
 
         Args:
@@ -258,21 +258,21 @@ class UserFile:
             SMFileError: when it cannot be written; the file is then unchanged
 
         """
-        path = os.path.realpath(self.__path)
+        path = os.path.realpath(self._path)
         temporary = f"{path}.{os.getpid()}.new"
         try:
             with open(temporary, "xb") as file:
                 file.write(content)
-            if not self.__isNew:
+            if not self._is_new:
                 shutil.copymode(path, temporary)
             os.replace(temporary, path)
         except OSError as error:
             if os.path.exists(temporary):
                 os.remove(temporary)
-            raise SMFileError(ErrorCode.FILE_NOT_READ, f"{self.__path} cannot be written: {error}") from error
+            raise SMFileError(ErrorCode.FILE_NOT_READ, f"{self._path} cannot be written: {error}") from error
 
 
-def classifyValue(value: ast.expr) -> Binding:
+def classify_value(value: ast.expr) -> Binding:
     """Tell whether the value given to a name can be called.
 
     Args:
@@ -286,11 +286,11 @@ def classifyValue(value: ast.expr) -> Binding:
         return Binding.FUNCTION
     if isinstance(value, ast.UnaryOp):
         value = value.operand
-    isLiteral = isinstance(value, (ast.Constant, ast.JoinedStr, ast.List, ast.Tuple, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp))
-    return Binding.NOT_CALLABLE if isLiteral else Binding.UNCERTAIN
+    is_literal = isinstance(value, (ast.Constant, ast.JoinedStr, ast.List, ast.Tuple, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp))
+    return Binding.NOT_CALLABLE if is_literal else Binding.UNCERTAIN
 
 
-def listNames(statement: ast.stmt) -> List[str]:
+def list_names(statement: ast.stmt) -> List[str]:
     """List the names that a statement may give something to, or delete, without those that belong to its functions and classes.
 
     Args:

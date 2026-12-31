@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 24 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -39,7 +39,7 @@
 
 #include <corstate/corstate.h>
 
-extern int blinkGoal; /* the number of blinks before the light is switched off */
+extern int blink_goal; /* the number of blinks before the light is switched off */
 
 /**
  * Warm up for a tenth of a second.

@@ -1,11 +1,11 @@
 """
-File: Lookup.py
+File: lookup.py
 Created Date: Tuesday, December 22nd 2026, 9:04:11 pm
 Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -50,13 +50,13 @@ import threading
 from types import ModuleType
 from typing import Callable, Dict, List, Optional
 
-from .CorStateError import ErrorCode, SMExtensionName, SMFileError, SMMissingFunctionError, SMModuleError
+from .corstate_error import ErrorCode, SMExtensionName, SMFileError, SMMissingFunctionError, SMModuleError
 
 FUNCTION_NAME = re.compile("[A-Za-z_][A-Za-z0-9_]*")
 IMPORT_LOCK = threading.RLock()
 
 
-def isFunctionName(value: object) -> bool:
+def is_function_name(value: object) -> bool:
     """Check whether a value is a plain function name (File format).
 
     Args:
@@ -69,7 +69,7 @@ def isFunctionName(value: object) -> bool:
     return isinstance(value, str) and FUNCTION_NAME.fullmatch(value) is not None
 
 
-def checkPath(path: object) -> None:
+def check_path(path: object) -> None:
     """Check that the `path` of a machine is a Python file, that may not exist yet.
 
     Args:
@@ -83,7 +83,7 @@ def checkPath(path: object) -> None:
         raise SMExtensionName(ErrorCode.INVALID_FORMAT, f"the `path` of the machine must be a Python file, whose name ends with .py, and not {path!r}")
 
 
-def findFunctions(path: str, names: List[str]) -> Dict[str, Callable]:
+def find_functions(path: str, names: List[str]) -> Dict[str, Callable]:
     """Find functions in the Python file of the user, which is imported if it was not yet.
 
     A name is found when it is one of the file itself, defined or imported there, and can be called. On a refusal, a file that was
@@ -103,27 +103,27 @@ def findFunctions(path: str, names: List[str]) -> Dict[str, Callable]:
         SMMissingFunctionError: when names are missing or cannot be called, with all of them
 
     """
-    checkPath(path)
+    check_path(path)
 
     with IMPORT_LOCK:
-        modulesBefore = set(sys.modules)
-        foldersBefore = list(sys.path)
-        moduleName = findImported(path)
+        modules_before = set(sys.modules)
+        folders_before = list(sys.path)
+        module_name = find_imported(path)
         try:
-            module = importFile(path) if moduleName is None else importlib.import_module(moduleName)
+            module = import_file(path) if module_name is None else importlib.import_module(module_name)
             functions = {name: vars(module).get(name) for name in names}
             missing = [name for name, function in functions.items() if not callable(function)]
             if missing:
                 raise SMMissingFunctionError(ErrorCode.MISSING_FUNCTION, f"functions not found in {path}: {', '.join(missing)}")
         except BaseException:
-            if moduleName is None:
-                forgetFile(path, modulesBefore, foldersBefore)
+            if module_name is None:
+                forget_file(path, modules_before, folders_before)
             raise
 
     return functions
 
 
-def findImported(path: str) -> Optional[str]:
+def find_imported(path: str) -> Optional[str]:
     """Find the module that the program already made of a file. It can be the main program itself.
 
     Args:
@@ -134,17 +134,17 @@ def findImported(path: str) -> Optional[str]:
 
     """
     wanted = os.path.realpath(path)
-    baseNames = (os.path.basename(path), os.path.basename(wanted))
+    base_names = (os.path.basename(path), os.path.basename(wanted))
 
     for name, module in list(sys.modules.items()):
         file = vars(module).get("__file__") if isinstance(module, ModuleType) else None
-        if isinstance(file, str) and os.path.basename(file) in baseNames and os.path.realpath(file) == wanted:
+        if isinstance(file, str) and os.path.basename(file) in base_names and os.path.realpath(file) == wanted:
             return name
 
     return None
 
 
-def importFile(path: str) -> ModuleType:
+def import_file(path: str) -> ModuleType:
     """Import a Python file. Its folder is added at the end of sys.path, so that it can import its neighbours.
 
     The compiled form is not kept beside the file, as loading writes nothing (B20).
@@ -170,7 +170,7 @@ def importFile(path: str) -> ModuleType:
     if os.path.dirname(file) not in sys.path:
         sys.path.append(os.path.dirname(file))
 
-    name = chooseModuleName(file)
+    name = choose_module_name(file)
     module = importlib.util.module_from_spec(importlib.util.spec_from_file_location(name, file))
     sys.modules[name] = module
     try:
@@ -181,7 +181,7 @@ def importFile(path: str) -> ModuleType:
     return module
 
 
-def chooseModuleName(file: str) -> str:
+def choose_module_name(file: str) -> str:
     """Choose the name under which a file is imported.
 
     Args:
@@ -198,23 +198,23 @@ def chooseModuleName(file: str) -> str:
 
     importlib.invalidate_caches()
     spec = importlib.util.find_spec(name)
-    isSame = spec is not None and spec.origin is not None and os.path.realpath(spec.origin) == os.path.realpath(file)
-    return name if isSame else file
+    is_same = spec is not None and spec.origin is not None and os.path.realpath(spec.origin) == os.path.realpath(file)
+    return name if is_same else file
 
 
-def forgetFile(path: str, modulesBefore: set, foldersBefore: List[str]) -> None:
+def forget_file(path: str, modules_before: set, folders_before: List[str]) -> None:
     """Undo the import of a file after a refusal.
 
     Args:
         path (str): path to the Python file
-        modulesBefore (set): names of the modules before the import
-        foldersBefore (List[str]): content of sys.path before the import
+        modules_before (set): names of the modules before the import
+        folders_before (List[str]): content of sys.path before the import
 
     """
     folder = os.path.dirname(os.path.abspath(path))
-    if folder not in foldersBefore and folder in sys.path:
+    if folder not in folders_before and folder in sys.path:
         sys.path.remove(folder)
 
-    name = findImported(path)
-    if name is not None and name not in modulesBefore:
+    name = find_imported(path)
+    if name is not None and name not in modules_before:
         del sys.modules[name]

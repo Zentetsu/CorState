@@ -1,11 +1,11 @@
 /*
- * File: textFile.c
+ * File: text_file.c
  * Created Date: Tuesday, December 22nd 2026, 4:40:36 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -37,7 +37,7 @@
 /* For realpath. */
 #define _XOPEN_SOURCE 700
 
-#include "textFile.h"
+#include "text_file.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -55,10 +55,10 @@
  * @param stream The open file.
  * @return Whether it could be read.
  */
-static bool readStream(TextFile* file, FILE* stream) {
+static bool read_stream(cs_text_file_t* file, FILE* stream) {
     char block[4096];
     size_t length = 0;
-    FILE* memory = open_memstream(&file->m_text, &file->m_size);
+    FILE* memory = open_memstream(&file->text, &file->size);
 
     if (memory == NULL) {
         return false;
@@ -71,44 +71,44 @@ static bool readStream(TextFile* file, FILE* stream) {
     return fclose(memory) == 0 && !ferror(stream);
 }
 
-bool readTextFile(TextFile* file) {
+bool csg_text_file_read(cs_text_file_t* file) {
     struct stat status;
 
-    if (stat(file->m_path, &status) != 0) {
+    if (stat(file->path, &status) != 0) {
         if (errno != ENOENT) {
-            printMessage("%s cannot be read: %s", file->m_path, strerror(errno));
+            csg_util_print_message("%s cannot be read: %s", file->path, strerror(errno));
             return false;
         }
 
-        if (lstat(file->m_path, &status) == 0) {
-            printMessage("%s is a link to a file that does not exist", file->m_path);
+        if (lstat(file->path, &status) == 0) {
+            csg_util_print_message("%s is a link to a file that does not exist", file->path);
             return false;
         }
 
-        file->m_text = copyText("", 0);
+        file->text = csg_util_copy_text("", 0);
         return true;
     }
 
-    file->m_exists = true;
-    FILE* stream = S_ISREG(status.st_mode) ? fopen(file->m_path, "r") : NULL;
+    file->exists = true;
+    FILE* stream = S_ISREG(status.st_mode) ? fopen(file->path, "r") : NULL;
 
     if (stream == NULL) {
-        printMessage("%s cannot be read: %s", file->m_path, S_ISREG(status.st_mode) ? strerror(errno) : "it is not a file");
+        csg_util_print_message("%s cannot be read: %s", file->path, S_ISREG(status.st_mode) ? strerror(errno) : "it is not a file");
         return false;
     }
 
-    bool isRead = readStream(file, stream);
+    bool is_read = read_stream(file, stream);
     fclose(stream);
-    file->m_oldSize = file->m_size;
+    file->old_size = file->size;
 
-    if (!isRead) {
-        printMessage("%s cannot be read", file->m_path);
-    } else if (memchr(file->m_text, '\0', file->m_size) != NULL) {
-        printMessage("%s is not a text in ASCII or UTF-8", file->m_path);
-        isRead = false;
+    if (!is_read) {
+        csg_util_print_message("%s cannot be read", file->path);
+    } else if (memchr(file->text, '\0', file->size) != NULL) {
+        csg_util_print_message("%s is not a text in ASCII or UTF-8", file->path);
+        is_read = false;
     }
 
-    return isRead;
+    return is_read;
 }
 
 /**
@@ -118,12 +118,12 @@ bool readTextFile(TextFile* file) {
  * @param path The path to the file it replaces.
  * @return Whether it was done.
  */
-static bool setPermissions(int descriptor, const char* path) {
+static bool set_permissions(int descriptor, const char* path) {
     struct stat status;
 
     if (stat(path, &status) == 0) {
-        bool isOwnerKept = fchown(descriptor, status.st_uid, status.st_gid) == 0;
-        return fchmod(descriptor, status.st_mode & (isOwnerKept ? 07777 : 0777)) == 0;
+        bool is_owner_kept = fchown(descriptor, status.st_uid, status.st_gid) == 0;
+        return fchmod(descriptor, status.st_mode & (is_owner_kept ? 07777 : 0777)) == 0;
     }
 
     mode_t mask = umask(0);
@@ -137,7 +137,7 @@ static bool setPermissions(int descriptor, const char* path) {
  * @param file The file.
  * @return The path, to free, or NULL.
  */
-static char* getTarget(const TextFile* file) { return file->m_exists ? realpath(file->m_path, NULL) : copyText(file->m_path, strlen(file->m_path)); }
+static char* get_target(const cs_text_file_t* file) { return file->exists ? realpath(file->path, NULL) : csg_util_copy_text(file->path, strlen(file->path)); }
 
 /**
  * Write a content in a temporary file, in the folder of a file and with its permissions.
@@ -146,33 +146,33 @@ static char* getTarget(const TextFile* file) { return file->m_exists ? realpath(
  * @param size The size of the content.
  * @return The path to the temporary file, to free, or NULL after a message.
  */
-static char* writeTemporaryFile(const TextFile* file, const char* text, size_t size) {
-    char* target = getTarget(file);
+static char* write_temporary_file(const cs_text_file_t* file, const char* text, size_t size) {
+    char* target = get_target(file);
 
-    if (target == NULL || (file->m_exists && access(target, W_OK) != 0)) {
-        printMessage("%s cannot be written: %s", file->m_path, strerror(errno));
+    if (target == NULL || (file->exists && access(target, W_OK) != 0)) {
+        csg_util_print_message("%s cannot be written: %s", file->path, strerror(errno));
         free(target);
         return NULL;
     }
 
-    char* path = formatText("%.*s.%s.XXXXXX", (int)(getFileName(target) - target), target, getFileName(target));
+    char* path = csg_util_format_text("%.*s.%s.XXXXXX", (int)(csg_util_get_file_name(target) - target), target, csg_util_get_file_name(target));
     int descriptor = mkstemp(path);
     FILE* stream = descriptor >= 0 ? fdopen(descriptor, "w") : NULL;
-    bool isWritten = stream != NULL;
+    bool is_written = stream != NULL;
 
     free(target);
 
-    if (isWritten) {
-        isWritten = setPermissions(descriptor, file->m_path) && fwrite(text, 1, size, stream) == size;
-        isWritten = fflush(stream) == 0 && fsync(descriptor) == 0 && isWritten;
-        isWritten = fclose(stream) == 0 && isWritten;
+    if (is_written) {
+        is_written = set_permissions(descriptor, file->path) && fwrite(text, 1, size, stream) == size;
+        is_written = fflush(stream) == 0 && fsync(descriptor) == 0 && is_written;
+        is_written = fclose(stream) == 0 && is_written;
     }
 
-    if (isWritten) {
+    if (is_written) {
         return path;
     }
 
-    printMessage("%s cannot be written: %s", file->m_path, strerror(errno));
+    csg_util_print_message("%s cannot be written: %s", file->path, strerror(errno));
 
     if (descriptor >= 0) {
         unlink(path);
@@ -186,18 +186,18 @@ static char* writeTemporaryFile(const TextFile* file, const char* text, size_t s
 /**
  * Write the new content of a file in a temporary one, and its old content in another one if it has to be put back later.
  * @param file The file, which receives the paths.
- * @param isBackupNeeded Whether another file is replaced after this one.
+ * @param is_backup_needed Whether another file is replaced after this one.
  * @return Whether they were written; if not, a message was printed.
  */
-static bool prepareFile(TextFile* file, bool isBackupNeeded) {
-    file->m_temporaryPath = writeTemporaryFile(file, file->m_newText, file->m_newSize);
+static bool prepare_file(cs_text_file_t* file, bool is_backup_needed) {
+    file->temporary_path = write_temporary_file(file, file->new_text, file->new_size);
 
-    if (file->m_temporaryPath != NULL && file->m_exists && isBackupNeeded) {
-        file->m_backupPath = writeTemporaryFile(file, file->m_text, file->m_oldSize);
-        return file->m_backupPath != NULL;
+    if (file->temporary_path != NULL && file->exists && is_backup_needed) {
+        file->backup_path = write_temporary_file(file, file->text, file->old_size);
+        return file->backup_path != NULL;
     }
 
-    return file->m_temporaryPath != NULL;
+    return file->temporary_path != NULL;
 }
 
 /**
@@ -205,74 +205,74 @@ static bool prepareFile(TextFile* file, bool isBackupNeeded) {
  * @param file The file.
  * @return Whether it was done; if not, a message was printed.
  */
-static bool replaceFile(TextFile* file) {
-    char* target = getTarget(file);
-    file->m_isReplaced = target != NULL && rename(file->m_temporaryPath, target) == 0;
+static bool replace_file(cs_text_file_t* file) {
+    char* target = get_target(file);
+    file->is_replaced = target != NULL && rename(file->temporary_path, target) == 0;
 
-    if (file->m_isReplaced) {
-        free(file->m_temporaryPath);
-        file->m_temporaryPath = NULL;
+    if (file->is_replaced) {
+        free(file->temporary_path);
+        file->temporary_path = NULL;
     } else {
-        printMessage("%s cannot be written: %s", file->m_path, strerror(errno));
+        csg_util_print_message("%s cannot be written: %s", file->path, strerror(errno));
     }
 
     free(target);
 
-    return file->m_isReplaced;
+    return file->is_replaced;
 }
 
 /**
  * Put back the old content of a file that was replaced, or remove it when it did not exist.
  * @param file The file.
  */
-static void restoreFile(TextFile* file) {
-    char* target = getTarget(file);
-    bool isRestored = target != NULL && (file->m_exists ? rename(file->m_backupPath, target) : unlink(target)) == 0;
+static void restore_file(cs_text_file_t* file) {
+    char* target = get_target(file);
+    bool is_restored = target != NULL && (file->exists ? rename(file->backup_path, target) : unlink(target)) == 0;
 
-    if (!isRestored && file->m_exists) {
-        printMessage("%s has already changed, and cannot be put back: %s. Its old content is in %s", file->m_path, strerror(errno), file->m_backupPath);
-    } else if (!isRestored) {
-        printMessage("%s was already created, and cannot be removed: %s", file->m_path, strerror(errno));
+    if (!is_restored && file->exists) {
+        csg_util_print_message("%s has already changed, and cannot be put back: %s. Its old content is in %s", file->path, strerror(errno), file->backup_path);
+    } else if (!is_restored) {
+        csg_util_print_message("%s was already created, and cannot be removed: %s", file->path, strerror(errno));
     }
 
-    free(file->m_backupPath);
-    file->m_backupPath = NULL;
+    free(file->backup_path);
+    file->backup_path = NULL;
     free(target);
 }
 
-bool writeTextFiles(TextFile* files, size_t count) {
-    bool isWritten = true;
+bool csg_text_file_write_files(cs_text_file_t* files, size_t count) {
+    bool is_written = true;
 
-    for (size_t i = 0; i < count && isWritten; i++) {
-        isWritten = files[i].m_newText == NULL || prepareFile(&files[i], i + 1 < count);
+    for (size_t i = 0; i < count && is_written; i++) {
+        is_written = files[i].new_text == NULL || prepare_file(&files[i], i + 1 < count);
     }
 
-    for (size_t i = 0; i < count && isWritten; i++) {
-        isWritten = files[i].m_newText == NULL || replaceFile(&files[i]);
+    for (size_t i = 0; i < count && is_written; i++) {
+        is_written = files[i].new_text == NULL || replace_file(&files[i]);
     }
 
     for (size_t i = 0; i < count; i++) {
-        if (files[i].m_isReplaced && !isWritten) {
-            restoreFile(&files[i]);
+        if (files[i].is_replaced && !is_written) {
+            restore_file(&files[i]);
         }
-        if (files[i].m_temporaryPath != NULL) {
-            unlink(files[i].m_temporaryPath);
+        if (files[i].temporary_path != NULL) {
+            unlink(files[i].temporary_path);
         }
-        if (files[i].m_backupPath != NULL) {
-            unlink(files[i].m_backupPath);
+        if (files[i].backup_path != NULL) {
+            unlink(files[i].backup_path);
         }
     }
 
-    return isWritten;
+    return is_written;
 }
 
-void freeTextFile(TextFile* file) {
-    free(file->m_text);
-    free(file->m_newText);
-    free(file->m_temporaryPath);
-    free(file->m_backupPath);
-    file->m_text = NULL;
-    file->m_newText = NULL;
-    file->m_temporaryPath = NULL;
-    file->m_backupPath = NULL;
+void csg_text_file_free(cs_text_file_t* file) {
+    free(file->text);
+    free(file->new_text);
+    free(file->temporary_path);
+    free(file->backup_path);
+    file->text = NULL;
+    file->new_text = NULL;
+    file->temporary_path = NULL;
+    file->backup_path = NULL;
 }

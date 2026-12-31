@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,25 +34,25 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef TRANSITION_H
-#define TRANSITION_H
+#ifndef CS_TRANSITION_H
+#define CS_TRANSITION_H
 
 #include "corstate/corstate.h"
 
-typedef struct Transition {
-    int m_id;
-    int m_idIn;
-    int m_idOut;
-    int (*m_evaluation)(void);
-    bool m_interrupt;
-    bool m_owned; /* added to a machine, which frees it */
-} Transition;
+typedef struct cs_transition {
+    int id;
+    int id_in;
+    int id_out;
+    int (*evaluation)(void);
+    bool interrupt;
+    bool owned; /* added to a machine, which frees it */
+} cs_transition_t;
 
 /**
  * Call the evaluation of a transition.
  * @param transition The transition.
  * @return The result of the evaluation, any value other than 0 being true (B6), or 0 without evaluation.
  */
-int evaluate(const Transition* transition);
+int cs_transition_evaluate(const cs_transition_t* transition);
 
-#endif /* TRANSITION_H */
+#endif /* CS_TRANSITION_H */

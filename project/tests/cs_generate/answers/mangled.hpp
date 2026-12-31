@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -42,7 +42,7 @@
 /**
  * An action that is known by its C++ name only.
  */
-void csAction_answerAction();
+void cs_action_answerAction();
 
 /**
  * The evaluation of every transition.

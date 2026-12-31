@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -46,9 +46,9 @@ import sys
 import tempfile
 import unittest
 
-import CorState
-from CorState import SMError, StateMachine, Status
-from CorState.generate import main
+import corstate
+from corstate import SMError, StateMachine, Status
+from corstate.generate import main
 
 from .support import FolderTest
 
@@ -59,7 +59,7 @@ MOVE = "def move():\n    pass\n"
 class GenerateTest(FolderTest):
     """The command, called as a function."""
 
-    def runCommand(self, *arguments):
+    def run_command(self, *arguments):
         """Run the command.
 
         Args:
@@ -77,7 +77,7 @@ class GenerateTest(FolderTest):
                 code = error.code
         return code, output.getvalue(), errors.getvalue()
 
-    def checkUntouched(self, code, *arguments):
+    def check_untouched(self, code, *arguments):
         """Check that the command refuses, says why and writes nothing.
 
         Args:
@@ -89,26 +89,26 @@ class GenerateTest(FolderTest):
 
         """
         before = {name: self.read(name) for name in os.listdir() if os.path.isfile(name)}
-        found, _, errors = self.runCommand(*arguments)
+        found, _, errors = self.run_command(*arguments)
         self.assertEqual(found, code, errors)
         self.assertNotEqual(errors, "")
         self.assertEqual({name: self.read(name) for name in os.listdir() if os.path.isfile(name)}, before)
         return errors
 
-    def testNewFile(self):
+    def test_new_file(self):
         """A file that does not exist is created, once. Its evaluations are false, so the machine is blocked and says where."""
-        self.writeMachine()
-        self.assertEqual(self.runCommand("robot.json"), (0, "created robot.py: move, always\n", ""))
+        self.write_machine()
+        self.assertEqual(self.run_command("robot.json"), (0, "created robot.py: move, always\n", ""))
         self.assertEqual(self.read("robot.py"), "def move():\n    pass\n\n\ndef always():\n    return False\n")
-        self.assertEqual(self.runCommand("robot.json"), (0, "nothing to create\n", ""))
-        self.assertEqual(self.runCommand("--check", "robot.json"), (0, "", ""))
+        self.assertEqual(self.run_command("robot.json"), (0, "nothing to create\n", ""))
+        self.assertEqual(self.run_command("--check", "robot.json"), (0, "", ""))
         machine = StateMachine("robot")
-        machine.loadJSON("robot.json")
+        machine.load_json("robot.json")
         self.assertIs(machine.step(), Status.ERROR)
 
-    def testCompletedFile(self):
+    def test_completed_file(self):
         """What the file holds does not change, whatever its newlines and its encoding, and what is missing is at its end."""
-        self.writeMachine()
+        self.write_machine()
         added = "\n\ndef move():\n    pass\n"
         contents = [
             (ALWAYS.encode(), added),
@@ -125,35 +125,35 @@ class GenerateTest(FolderTest):
         for content, wanted in contents:
             with self.subTest(content=content):
                 self.write("robot.py", content)
-                self.assertEqual(self.runCommand("robot.json"), (0, "completed robot.py: move\n", ""))
+                self.assertEqual(self.run_command("robot.json"), (0, "completed robot.py: move\n", ""))
                 with open("robot.py", "rb") as file:
                     self.assertEqual(file.read(), content + wanted.encode())
-                self.assertEqual(self.runCommand("robot.json"), (0, "nothing to create\n", ""))
+                self.assertEqual(self.run_command("robot.json"), (0, "nothing to create\n", ""))
 
-    def testBeforeMainBlock(self):
+    def test_before_main_block(self):
         """The functions come before the block that runs the file as a program, and before its comment."""
-        self.writeMachine()
+        self.write_machine()
         block = '# Run it\n# now\nif __name__ == "__main__":\n    move()\n'
         for before, blanks in ((ALWAYS + "\n\n", ""), (ALWAYS, "\n\n"), ("", "")):
             self.write("robot.py", before + block)
-            self.assertEqual(self.runCommand("robot.json")[0], 0)
+            self.assertEqual(self.run_command("robot.json")[0], 0)
             always = "" if before else "\n\ndef always():\n    return False\n"
             self.assertEqual(self.read("robot.py"), before + blanks + MOVE + always + "\n\n" + block)
 
-    def testFileThatCannotBeCompleted(self):
+    def test_file_that_cannot_be_completed(self):
         """When an addition would become part of something else, nothing is written."""
-        self.writeMachine()
+        self.write_machine()
         for content in ("x = 1\n\\\n", "def move(:\n", "x = '''\n", "\x00"):
             with self.subTest(content=content):
                 self.write("robot.py", content)
-                self.checkUntouched(4, "robot.json")
+                self.check_untouched(4, "robot.json")
 
-    def testVariables(self):
+    def test_variables(self):
         """A variable is created with the value of the file, unless its name or its value is not possible."""
         variables = {"speed": 1.5, "count": 0, "on": True, "label": "a'é\n", "none": None, "list": [1, {"a": [False]}], "always": 1, "class": 2, "my name": 3, "big": 10**30}
-        self.writeMachine(variables=variables)
+        self.write_machine(variables=variables)
         self.write("robot.py", "count = 7\n")
-        code, output, errors = self.runCommand("robot.json")
+        code, output, errors = self.run_command("robot.json")
         self.assertEqual((code, output), (0, "completed robot.py: speed, on, label, none, list, big, move, always\n"))
         for name in ("always", '"class"', '"my name"'):
             self.assertIn(f"the variable {name} is left to you", errors)
@@ -162,9 +162,9 @@ class GenerateTest(FolderTest):
         for name in ("speed", "on", "label", "none", "list", "big"):
             self.assertEqual((type(values[name]), values[name]), (type(variables[name]), variables[name]))
         self.assertEqual(values["count"], 7)
-        self.assertEqual(self.runCommand("robot.json")[1], "nothing to create\n")
+        self.assertEqual(self.run_command("robot.json")[1], "nothing to create\n")
 
-    def testVariablesOfEachKind(self):
+    def test_variables_of_each_kind(self):
         """The type of a variable comes from its value, and a number that Python cannot hold is left to the user."""
         values = {"true": "True", "false": "False", "0": "0", "-12": "-12", "1.5": "1.5", "-2.5e-3": "-0.0025", '"a\\"b"': "'a\"b'", '""': "''"}
         values.update({"null": "None", "[]": "[]", '[1, {"a": null}]': "[1, {'a': None}]", '{"a": [true, 1.5]}': "{'a': [True, 1.5]}", "3000000000": "3000000000"})
@@ -173,48 +173,48 @@ class GenerateTest(FolderTest):
         for value, expected in values.items():
             with self.subTest(value=value[:20]):
                 self.write("robot.py", MOVE + ALWAYS)
-                self.write("robot.json", self.read(self.writeMachine(variables={"speed": "HERE"})).replace('"HERE"', value))
-                self.assertEqual(self.runCommand("--check", "robot.json"), (0, "speed\tvariable\n", ""))
-                code, _, errors = self.runCommand("robot.json")
+                self.write("robot.json", self.read(self.write_machine(variables={"speed": "HERE"})).replace('"HERE"', value))
+                self.assertEqual(self.run_command("--check", "robot.json"), (0, "speed\tvariable\n", ""))
+                code, _, errors = self.run_command("robot.json")
                 self.assertEqual((code, "speed is left to you" in errors), (0, expected is None))
                 self.assertEqual(self.read("robot.py"), MOVE + ALWAYS + (f"\n\nspeed = {expected}\n" if expected else ""))
-                self.assertIs(StateMachine("robot").loadJSON("robot.json"), None)
-                self.restoreModules(set(sys.modules) - {"robot"}, list(sys.path))
+                self.assertIs(StateMachine("robot").load_json("robot.json"), None)
+                self.restore_modules(set(sys.modules) - {"robot"}, list(sys.path))
 
-    def testVariablesThatExist(self):
+    def test_variables_that_exist(self):
         """A variable that the file has in any way is neither listed nor changed, whatever its value in the machine."""
         self.write("other.py", "speed = 3\n")
-        self.writeMachine(variables={"speed": 1.5})
+        self.write_machine(variables={"speed": 1.5})
         for code in ("speed = 'fast'\n", "speed: int = 2\n", "speed = max(1, 2)\n", "def speed():\n    pass\n", "from other import speed\n", "import other as speed\n", "if True:\n    speed = 1\n"):
             with self.subTest(code=code):
                 self.write("robot.py", code + MOVE + ALWAYS)
-                self.assertEqual(self.runCommand("--check", "robot.json"), (0, "", ""))
-                self.assertEqual(self.runCommand("robot.json"), (0, "nothing to create\n", ""))
+                self.assertEqual(self.run_command("--check", "robot.json"), (0, "", ""))
+                self.assertEqual(self.run_command("robot.json"), (0, "nothing to create\n", ""))
                 self.assertEqual(self.read("robot.py"), code + MOVE + ALWAYS)
 
-    def testCheckListsVariablesApart(self):
+    def test_check_lists_variables_apart(self):
         """Missing variables come after the functions, and the exit code does not depend on them."""
-        self.writeMachine(variables={"speed": 1.5, "label": "a", "big": 1, "always": 2, "class": 3})
+        self.write_machine(variables={"speed": 1.5, "label": "a", "big": 1, "always": 2, "class": 3})
         self.write("robot.py", "big = 7\nmove = 3\n")
-        code, output, errors = self.runCommand("--check", "robot.json")
+        code, output, errors = self.run_command("--check", "robot.json")
         self.assertEqual((code, output), (1, "move\tnot callable\nalways\tmissing\nspeed\tvariable\nlabel\tvariable\n"))
         self.assertEqual(errors.count("is left to you"), 2)
         self.write("robot.py", MOVE + ALWAYS)
-        self.assertEqual(self.runCommand("--check", "robot.json")[:2], (0, "speed\tvariable\nlabel\tvariable\nbig\tvariable\n"))
-        self.assertTrue(self.canLoad())
+        self.assertEqual(self.run_command("--check", "robot.json")[:2], (0, "speed\tvariable\nlabel\tvariable\nbig\tvariable\n"))
+        self.assertTrue(self.can_load())
 
-    def testSourcesAreIgnored(self):
+    def test_sources_are_ignored(self):
         """The key `sources`, for C and C++, changes nothing, whatever its value."""
-        text = self.read(self.writeMachine())
+        text = self.read(self.write_machine())
         for value in ("null", "3", '"../a.c"', '["src/camera.cpp", 1]', '{"a": []}'):
             with self.subTest(value=value):
                 self.write("robot.json", text.replace('"path"', f'"sources": {value}, "path"'))
                 self.write("robot.py", ALWAYS)
-                self.assertEqual(self.runCommand("--check", "robot.json"), (1, "move\tmissing\n", ""))
-                self.assertEqual(self.runCommand("robot.json"), (0, "completed robot.py: move\n", ""))
+                self.assertEqual(self.run_command("--check", "robot.json"), (1, "move\tmissing\n", ""))
+                self.assertEqual(self.run_command("robot.json"), (0, "completed robot.py: move\n", ""))
 
-    def testCheckAgreesWithLoader(self):
-        """--check lists a function exactly when loadJSON does not find it, and writes nothing."""
+    def test_check_agrees_with_loader(self):
+        """--check lists a function exactly when load_json does not find it, and writes nothing."""
         self.write("other.py", MOVE + ALWAYS)
         answers = [
             (None, "move\tmissing\nalways\tmissing\n"),
@@ -244,30 +244,30 @@ class GenerateTest(FolderTest):
         ]
         for code, expected in answers:
             with self.subTest(code=code):
-                self.writeMachine()
+                self.write_machine()
                 if code is not None:
                     self.write("robot.py", code)
                 files = sorted(os.listdir())
-                found, output, _ = self.runCommand("--check", "robot.json")
+                found, output, _ = self.run_command("--check", "robot.json")
                 self.assertEqual((output, found), (expected, 1 if expected else 0))
                 self.assertEqual(sorted(os.listdir()), files)
-                self.assertEqual(self.canLoad(), not expected)
+                self.assertEqual(self.can_load(), not expected)
 
-    def testCheckAgreesOnRefusals(self):
-        """A machine that loadJSON refuses is refused with the same message, and so is a file that is not Python."""
+    def test_check_agrees_on_refusals(self):
+        """A machine that load_json refuses is refused with the same message, and so is a file that is not Python."""
         self.write("robot.py", MOVE + ALWAYS)
         for changes in ({"id": 2}, {"id": -1}, {"action": "go-home"}, {"action": "always"}, {"encapsulation": True}, {"parent": None}):
-            self.writeMachine(changes=changes)
-            errors = self.checkUntouched(3, "--check", "robot.json")
+            self.write_machine(changes=changes)
+            errors = self.check_untouched(3, "--check", "robot.json")
             with self.assertRaises(SMError) as caught:
-                StateMachine("robot").loadJSON("robot.json")
+                StateMachine("robot").load_json("robot.json")
             self.assertEqual(errors, caught.exception.message + "\n")
-        self.writeMachine()
+        self.write_machine()
         self.write("robot.py", "def move(:\n")
-        self.checkUntouched(4, "--check", "robot.json")
-        self.assertFalse(self.canLoad())
+        self.check_untouched(4, "--check", "robot.json")
+        self.assertFalse(self.can_load())
 
-    def canLoad(self):
+    def can_load(self):
         """Load the machine of the folder, then forget its Python file.
 
         Returns:
@@ -275,35 +275,35 @@ class GenerateTest(FolderTest):
 
         """
         try:
-            StateMachine("robot").loadJSON("robot.json")
+            StateMachine("robot").load_json("robot.json")
             return True
         except SMError:
             return False
         finally:
             sys.modules.pop("robot", None)
 
-    def testLeftToTheUser(self):
+    def test_left_to_the_user(self):
         """A name that is not callable is told and left, while the others are created."""
-        self.writeMachine()
+        self.write_machine()
         self.write("robot.py", "move = 3\n")
-        code, output, errors = self.runCommand("robot.json")
+        code, output, errors = self.run_command("robot.json")
         self.assertEqual((code, output), (1, "completed robot.py: always\n"))
         self.assertIn("move is not callable", errors)
-        self.assertEqual(self.runCommand("--check", "robot.json")[:2], (1, "move\tnot callable\n"))
+        self.assertEqual(self.run_command("--check", "robot.json")[:2], (1, "move\tnot callable\n"))
 
-    def testUncertain(self):
+    def test_uncertain(self):
         """What depends on another module is not created over it, and is told as a warning."""
-        self.writeMachine()
+        self.write_machine()
         self.write("robot.py", "from other import *\n")
         for arguments in (("robot.json",), ("--check", "robot.json")):
-            code, _, errors = self.runCommand(*arguments)
+            code, _, errors = self.run_command(*arguments)
             self.assertEqual((code, errors.count("warning: ")), (0, 2))
         self.assertEqual(self.read("robot.py"), "from other import *\n")
 
-    def testImportedNames(self):
+    def test_imported_names(self):
         """A name imported from a module is there, without a warning. A name that depends on more than that gives one."""
         self.write("other.py", MOVE + ALWAYS)
-        self.writeMachine()
+        self.write_machine()
         answers = [
             ("from other import move, always\n", 0),
             ("from other import move as always, always as move\n", 0),
@@ -314,77 +314,77 @@ class GenerateTest(FolderTest):
         for code, count in answers:
             with self.subTest(code=code):
                 self.write("robot.py", code)
-                found, output, errors = self.runCommand("--check", "robot.json")
+                found, output, errors = self.run_command("--check", "robot.json")
                 self.assertEqual((found, output, errors.count("warning: ")), (0, "", count))
-                self.assertEqual(self.runCommand("robot.json")[1], "nothing to create\n")
-                self.assertTrue(self.canLoad())
+                self.assertEqual(self.run_command("robot.json")[1], "nothing to create\n")
+                self.assertTrue(self.can_load())
 
-    def testCommandLine(self):
+    def test_command_line(self):
         """A wrong command line is exit code 2, and an option is never guessed."""
-        self.writeMachine()
+        self.write_machine()
         for arguments in ((), ("--chec", "robot.json"), ("robot.json", "other.json"), ("--convert", "robot.json")):
-            self.checkUntouched(2, *arguments)
-        self.assertEqual(self.runCommand("--version"), (0, f"CorState {CorState.__version__}\n", ""))
-        self.assertIn("Exit codes:", self.runCommand("--help")[1])
+            self.check_untouched(2, *arguments)
+        self.assertEqual(self.run_command("--version"), (0, f"CorState {corstate.__version__}\n", ""))
+        self.assertIn("Exit codes:", self.run_command("--help")[1])
 
-    def testMachineRefused(self):
+    def test_machine_refused(self):
         """A machine that cannot be read, or that names something else than a function or a .py, is exit code 3."""
-        self.checkUntouched(3, "other.json")
+        self.check_untouched(3, "other.json")
         for path in ("robot.txt", "robot", ["robot.h", "robot.c"], None):
-            self.writeMachine(path=path)
-            self.checkUntouched(3, "robot.json")
+            self.write_machine(path=path)
+            self.check_untouched(3, "robot.json")
         for name in ("if", "None"):
-            self.writeMachine(changes={"action": name})
-            self.assertIn(name, self.checkUntouched(3, "robot.json"))
+            self.write_machine(changes={"action": name})
+            self.assertIn(name, self.check_untouched(3, "robot.json"))
 
-    def testOutside(self):
+    def test_outside(self):
         """A path that leaves the current folder, also through a link, needs the option."""
         with tempfile.TemporaryDirectory() as outside:
             os.symlink(outside, "link")
             for path in (os.path.join(outside, "robot.py"), "link/robot.py", os.path.join("..", os.path.basename(outside), "robot.py"), self.folder + "2/robot.py"):
-                self.writeMachine(path=path)
+                self.write_machine(path=path)
                 for option in ([], ["--check"]):
                     with self.subTest(path=path, option=option):
-                        self.assertIn("--allow-outside", self.checkUntouched(3, *option, "robot.json"))
+                        self.assertIn("--allow-outside", self.check_untouched(3, *option, "robot.json"))
             self.assertEqual(os.listdir(outside), [])
-            self.writeMachine(path="link/robot.py")
-            self.assertEqual(self.runCommand("--allow-outside", "robot.json")[0], 0)
+            self.write_machine(path="link/robot.py")
+            self.assertEqual(self.run_command("--allow-outside", "robot.json")[0], 0)
             self.assertEqual(os.listdir(outside), ["robot.py"])
-        self.writeMachine(path=os.path.join(self.folder, "robot.py"))
-        self.assertEqual(self.runCommand("robot.json")[0], 0)
+        self.write_machine(path=os.path.join(self.folder, "robot.py"))
+        self.assertEqual(self.run_command("robot.json")[0], 0)
 
-    def testLinksAndPermissions(self):
+    def test_links_and_permissions(self):
         """A link stays a link, the permissions stay, and a link that leads nowhere is refused."""
-        self.writeMachine()
+        self.write_machine()
         self.write("real.py", ALWAYS)
         os.chmod("real.py", 0o750)
         os.symlink("real.py", "robot.py")
-        self.assertEqual(self.runCommand("robot.json")[0], 0)
+        self.assertEqual(self.run_command("robot.json")[0], 0)
         self.assertTrue(os.path.islink("robot.py"))
         self.assertIn(MOVE, self.read("real.py"))
         self.assertEqual(stat.S_IMODE(os.stat("real.py").st_mode), 0o750)
         os.remove("real.py")
-        self.checkUntouched(4, "robot.json")
+        self.check_untouched(4, "robot.json")
 
     @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can write everywhere")
-    def testCannotWrite(self):
+    def test_cannot_write(self):
         """When the folder refuses, the file does not change. A folder that does not exist is not created."""
         os.mkdir("closed")
         self.write("closed/robot.py", ALWAYS)
         os.chmod("closed", 0o500)
         self.addCleanup(os.chmod, "closed", 0o700)
-        self.writeMachine(path="closed/robot.py")
-        self.checkUntouched(4, "robot.json")
+        self.write_machine(path="closed/robot.py")
+        self.check_untouched(4, "robot.json")
         self.assertEqual((os.listdir("closed"), self.read("closed/robot.py")), (["robot.py"], ALWAYS))
-        self.writeMachine(path="nowhere/robot.py")
-        self.checkUntouched(4, "robot.json")
+        self.write_machine(path="nowhere/robot.py")
+        self.check_untouched(4, "robot.json")
 
-    def testAsProgram(self):
+    def test_as_program(self):
         """The command runs with python3 -m, and the Python file is not run by it."""
-        self.writeMachine()
+        self.write_machine()
         self.write("robot.py", ALWAYS + "raise SystemExit(9)\n")
-        environment = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(CorState.__file__))), PYTHONDONTWRITEBYTECODE="1")
-        command = [sys.executable, "-m", "CorState.generate", "--check", "robot.json"]
+        environment = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(corstate.__file__))), PYTHONDONTWRITEBYTECODE="1")
+        command = [sys.executable, "-m", "corstate.generate", "--check", "robot.json"]
         result = subprocess.run(command, capture_output=True, text=True, env=environment)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (1, "move\tmissing\n", ""))
 

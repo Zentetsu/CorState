@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,10 +34,10 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef INTEGRITY_H
-#define INTEGRITY_H
+#ifndef CS_INTEGRITY_H
+#define CS_INTEGRITY_H
 
-#include "machine/stateMachine.h"
+#include "machine/state_machine.h"
 
 /**
  * Check that the IDs are valid and used once, that an encapsulating state is not 0, and that the transitions join
@@ -45,7 +45,7 @@
  * @param sm The state machine.
  * @return The error code.
  */
-CsError checkIDs(StateMachine* sm);
+cs_err_t cs_integrity_check_ids(cs_state_machine_t* sm);
 
 /**
  * Check the number of initial transitions (B14), and of final ones with strict (D3).
@@ -53,35 +53,35 @@ CsError checkIDs(StateMachine* sm);
  * @param strict Whether there must be exactly one final transition.
  * @return The error code.
  */
-CsError checkEnds(StateMachine* sm, bool strict);
+cs_err_t cs_integrity_check_ends(cs_state_machine_t* sm, bool strict);
 
 /**
  * Check that every interrupt starts at an encapsulating state (B14).
  * @param sm The state machine.
  * @return The error code.
  */
-CsError checkInterrupts(StateMachine* sm);
+cs_err_t cs_integrity_check_interrupts(cs_state_machine_t* sm);
 
 /**
  * Check that every state has an action and every transition an evaluation (B13).
  * @param sm The state machine.
  * @return The error code: CS_ERR_MISSING_FUNCTION, with every state and transition concerned in the message.
  */
-CsError checkFunctions(StateMachine* sm);
+cs_err_t cs_integrity_check_functions(cs_state_machine_t* sm);
 
 /**
  * Check that the parents exist, agree with the encapsulating states and form no loop (B14).
  * @param sm The state machine, with its parents given or inferred.
  * @return The error code; the message suggests parent keys when the parents were inferred.
  */
-CsError checkParents(StateMachine* sm);
+cs_err_t cs_integrity_check_parents(cs_state_machine_t* sm);
 
 /**
  * Check that -X is used with an encapsulating X only, and reached from X, from inside it or from its entry (B14).
  * @param sm The state machine, with its parents given or inferred.
  * @return The error code; the message suggests parent keys when the parents were inferred.
  */
-CsError checkExits(StateMachine* sm);
+cs_err_t cs_integrity_check_exits(cs_state_machine_t* sm);
 
 /**
  * Reserve all the memory the steps need: one stack node per level of the deepest state, and the longest message of a
@@ -89,6 +89,6 @@ CsError checkExits(StateMachine* sm);
  * @param sm The state machine, already checked.
  * @return The error code: CS_ERR_NO_MEMORY when it is missing.
  */
-CsError reserveMemory(StateMachine* sm);
+cs_err_t cs_integrity_reserve_memory(cs_state_machine_t* sm);
 
-#endif /* INTEGRITY_H */
+#endif /* CS_INTEGRITY_H */

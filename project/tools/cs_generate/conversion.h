@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Fri Dec 25 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,10 +34,10 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef CONVERSION_H
-#define CONVERSION_H
+#ifndef CS_CONVERSION_H
+#define CS_CONVERSION_H
 
-#include "machineFile.h"
+#include "machine_file.h"
 #include "sources.h"
 #include "util.h"
 
@@ -48,10 +48,10 @@
  * left as it is. Nothing is changed when one of the others cannot be written so, nor when there is nothing to do.
  * @param machine The machine.
  * @param system The system that the code is for.
- * @param isDryRun Whether to print the changes as a diff instead of writing them.
+ * @param is_dry_run Whether to print the changes as a diff instead of writing them.
  * @return EXIT_DONE; EXIT_NOT_FOUND after messages when the library would still not find some functions; or EXIT_BAD_SOURCE
  * after a message: then no file has changed, unless another message says so.
  */
-ExitCode convertFunctions(const MachineFile* machine, System system, bool isDryRun);
+cs_exit_code_t csg_conversion_convert_functions(const cs_machine_file_t* machine, cs_system_t system, bool is_dry_run);
 
-#endif /* CONVERSION_H */
+#endif /* CS_CONVERSION_H */

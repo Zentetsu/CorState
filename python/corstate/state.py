@@ -1,11 +1,11 @@
 """
-File: State.py
+File: state.py
 Created Date: Tuesday, December 22nd 2026, 9:04:11 pm
 Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -40,46 +40,46 @@ Date      	By	Comments
 import itertools
 from typing import Callable, Optional
 
-from .CorStateError import ErrorCode, SMArgumentError, SMIntegrityError, SMJSONIntegrityError
-from .Lookup import findFunctions, isFunctionName
-from .Types import MAX_ID, isID, isWhole, readNumber
+from .corstate_error import ErrorCode, SMArgumentError, SMIntegrityError, SMJSONIntegrityError
+from .lookup import find_functions, is_function_name
+from .types import MAX_ID, is_id, is_whole, read_number
 
 
 class State:
     """State class."""
 
-    __ids = itertools.count()
+    _ids = itertools.count()
 
-    def __init__(self, stateId: Optional[int] = None) -> None:
+    def __init__(self, state_id: Optional[int] = None) -> None:
         """Class constructor. The state has no action, is at the top level and does not encapsulate.
 
         Args:
-            stateId (int, optional): ID of the state, from 0 to MAX_ID. Defaults to None: the next number, from 0, for the whole program.
+            state_id (int, optional): ID of the state, from 0 to MAX_ID. Defaults to None: the next number, from 0, for the whole program.
 
         Raises:
             SMArgumentError: when the ID is not a whole number
 
         """
-        if stateId is not None and not isWhole(stateId):
-            raise SMArgumentError(ErrorCode.INVALID_ARGUMENT, f"the ID of a state is a whole number, and not {stateId!r}")
+        if state_id is not None and not is_whole(state_id):
+            raise SMArgumentError(ErrorCode.INVALID_ARGUMENT, f"the ID of a state is a whole number, and not {state_id!r}")
 
-        self.__id = next(State.__ids) if stateId is None else stateId
-        self.__name = None
-        self.__action = None
-        self.__actionName = None
-        self.__encapsulation = False
-        self.__parentId = None
+        self._id = next(State._ids) if state_id is None else state_id
+        self._name = None
+        self._action = None
+        self._action_name = None
+        self._encapsulation = False
+        self._parent_id = None
 
-    def getID(self) -> int:
+    def get_id(self) -> int:
         """Return the State ID.
 
         Returns:
             int: State ID
 
         """
-        return self.__id
+        return self._id
 
-    def initBySFF(self, sff: dict, module: str) -> None:
+    def init_by_sff(self, sff: dict, module: str) -> None:
         """Initialize a State from a JSON file.
 
         Args:
@@ -90,10 +90,10 @@ class State:
             SMError: when a value is not accepted, or when the action is not found
 
         """
-        self.readFields(sff)
-        self.addAction(findFunctions(module, [self.__actionName])[self.__actionName])
+        self.read_fields(sff)
+        self.add_action(find_functions(module, [self._action_name])[self._action_name])
 
-    def readFields(self, sff: dict, name: Optional[str] = None) -> None:
+    def read_fields(self, sff: dict, name: Optional[str] = None) -> None:
         """Read the values that a file gives for a state, but not its action, of which only the name is kept.
 
         Args:
@@ -109,58 +109,58 @@ class State:
         if not isinstance(sff, dict):
             raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f"state {label} is not an object")
 
-        stateId = readNumber(sff.get("id"))
-        if not isID(stateId):
+        state_id = read_number(sff.get("id"))
+        if not is_id(state_id):
             raise SMIntegrityError(ErrorCode.INVALID_ID, f"the ID of state {label} is not a whole number from 0 to {MAX_ID}")
 
-        parentId = readNumber(sff.get("parent"))
-        if "parent" in sff and not isID(parentId):
-            raise SMIntegrityError(ErrorCode.INVALID_PARENT, f"the parent of state {stateId} ({label}) is not the ID of a state", stateId)
+        parent_id = read_number(sff.get("parent"))
+        if "parent" in sff and not is_id(parent_id):
+            raise SMIntegrityError(ErrorCode.INVALID_PARENT, f"the parent of state {state_id} ({label}) is not the ID of a state", state_id)
 
         encapsulation = sff.get("encapsulation", False)
         if not isinstance(encapsulation, bool):
-            raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f"the encapsulation of state {stateId} ({label}) is neither true nor false", stateId)
+            raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f"the encapsulation of state {state_id} ({label}) is neither true nor false", state_id)
 
         action = sff.get("action")
         if not isinstance(action, str):
-            raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f"state {stateId} ({label}) has no action name", stateId)
-        if not isFunctionName(action):
-            raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f'"{action}" is not a function name: use ASCII letters, digits and _, and do not start with a digit', stateId)
+            raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f"state {state_id} ({label}) has no action name", state_id)
+        if not is_function_name(action):
+            raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f'"{action}" is not a function name: use ASCII letters, digits and _, and do not start with a digit', state_id)
 
-        self.__id = stateId
-        self.__name = name
-        self.__actionName = action
-        self.__encapsulation = encapsulation
-        self.__parentId = parentId
+        self._id = state_id
+        self._name = name
+        self._action_name = action
+        self._encapsulation = encapsulation
+        self._parent_id = parent_id
 
-    def setName(self, name: Optional[str]) -> None:
+    def set_name(self, name: Optional[str]) -> None:
         """Set the name of the state, used by the error messages (D1).
 
         Args:
             name (str): name, or None for none
 
         """
-        self.__name = name
+        self._name = name
 
-    def getName(self) -> Optional[str]:
+    def get_name(self) -> Optional[str]:
         """Return the name of the state.
 
         Returns:
             str: name, or None
 
         """
-        return self.__name
+        return self._name
 
-    def getLabel(self) -> str:
+    def get_label(self) -> str:
         """Return what the messages call the state.
 
         Returns:
             str: ID, and name in parentheses
 
         """
-        return f"{self.__id} ({'unnamed' if self.__name is None else self.__name})"
+        return f"{self._id} ({'unnamed' if self._name is None else self._name})"
 
-    def addAction(self, action: Optional[Callable[[], object]]) -> None:
+    def add_action(self, action: Optional[Callable[[], object]]) -> None:
         """Set the action of the state, run each time the state is entered (B3).
 
         Args:
@@ -173,31 +173,31 @@ class State:
         if action is not None and not callable(action):
             raise SMArgumentError(ErrorCode.INVALID_ARGUMENT, f"an action must be a function, and not {action!r}")
 
-        self.__action = action
+        self._action = action
 
-    def hasAction(self) -> bool:
+    def has_action(self) -> bool:
         """Check whether the state has an action.
 
         Returns:
             bool: whether there is one
 
         """
-        return self.__action is not None
+        return self._action is not None
 
-    def getActionName(self) -> Optional[str]:
+    def get_action_name(self) -> Optional[str]:
         """Return the name of the action in the file.
 
         Returns:
             str: name, or None for a state built by hand
 
         """
-        return self.__actionName
+        return self._action_name
 
     def run(self) -> None:
         """Run the action defined for this state."""
-        self.__action()
+        self._action()
 
-    def setEncapsulation(self, value: bool) -> None:
+    def set_encapsulation(self, value: bool) -> None:
         """Set whether the state contains an inner machine.
 
         Args:
@@ -210,42 +210,42 @@ class State:
         if not isinstance(value, bool):
             raise SMArgumentError(ErrorCode.INVALID_ARGUMENT, f"the encapsulation of a state is True or False, and not {value!r}")
 
-        self.__encapsulation = value
+        self._encapsulation = value
 
-    def getEncapsulation(self) -> bool:
+    def get_encapsulation(self) -> bool:
         """Return whether the state contains an inner machine.
 
         Returns:
             bool: True for an encapsulating state
 
         """
-        return self.__encapsulation
+        return self._encapsulation
 
-    def setParent(self, parentId: Optional[int]) -> None:
+    def set_parent(self, parent_id: Optional[int]) -> None:
         """Set the state that directly contains this one (B11).
 
         When no state of a machine has a parent, the parents are worked out from the transitions, as for a file without parent keys.
 
         Args:
-            parentId (int): ID of the containing state, or None at the top level
+            parent_id (int): ID of the containing state, or None at the top level
 
         Raises:
             SMArgumentError: when the ID is not a whole number
 
         """
-        if parentId is not None and not isWhole(parentId):
-            raise SMArgumentError(ErrorCode.INVALID_ARGUMENT, f"the parent of a state is the ID of a state, and not {parentId!r}")
+        if parent_id is not None and not is_whole(parent_id):
+            raise SMArgumentError(ErrorCode.INVALID_ARGUMENT, f"the parent of a state is the ID of a state, and not {parent_id!r}")
 
-        self.__parentId = parentId
+        self._parent_id = parent_id
 
-    def getParent(self) -> Optional[int]:
+    def get_parent(self) -> Optional[int]:
         """Return the parent that was given to this state. One that is worked out from the transitions is not told here.
 
         Returns:
             int: ID of the containing state, or None
 
         """
-        return self.__parentId
+        return self._parent_id
 
     def __repr__(self) -> str:
         """Redefined method to print value of the State class instance.
@@ -254,4 +254,4 @@ class State:
             str: printable value of State class instance
 
         """
-        return f"State id: {self.__id}"
+        return f"State id: {self._id}"

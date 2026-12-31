@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -40,124 +40,124 @@
 #include "support/support.h"
 #include "unity.h"
 
-static StateMachine* sm = NULL;
-static CsEvent lastEvent;
-static int eventCount = 0;
+static cs_state_machine_t* sm = NULL;
+static cs_event_t last_event;
+static int event_count = 0;
 
 /**
  * Create a machine before each test.
  */
-void setUp(void) { sm = csCreateStateMachine("report"); }
+void setUp(void) { sm = cs_create_state_machine("report"); }
 
 /**
  * Free the machine after each test.
  */
-void tearDown(void) { csFreeStateMachine(&sm); }
+void tearDown(void) { cs_free_state_machine(&sm); }
 
 /**
  * Keep the event received, and count it in the user data.
  * @param machine The machine that reports.
  * @param event The event.
- * @param userData The address of the counter.
+ * @param user_data The address of the counter.
  */
-static void keepEvent(const StateMachine* machine, const CsEvent* event, void* userData) {
+static void keep_event(const cs_state_machine_t* machine, const cs_event_t* event, void* user_data) {
     TEST_ASSERT_EQUAL_PTR(sm, machine);
-    lastEvent = *event;
-    (*(int*)userData)++;
+    last_event = *event;
+    (*(int*)user_data)++;
 }
 
 /**
  * An error keeps its code, its state and its text, and is given back.
  */
-static void testSetError(void) {
-    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ID, setError(sm, CS_ERR_INVALID_ID, 7, "state %d is %s", 7, "wrong"));
+static void test_set_error(void) {
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ID, cs_report_set_error(sm, CS_ERR_INVALID_ID, 7, "state %d is %s", 7, "wrong"));
 
-    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ID, csGetError(sm)->m_code);
-    TEST_ASSERT_EQUAL_INT(7, csGetError(sm)->m_stateId);
-    TEST_ASSERT_EQUAL_STRING("state 7 is wrong", csGetError(sm)->m_message);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ID, cs_get_error(sm)->code);
+    TEST_ASSERT_EQUAL_INT(7, cs_get_error(sm)->state_id);
+    TEST_ASSERT_EQUAL_STRING("state 7 is wrong", cs_get_error(sm)->message);
 }
 
 /**
  * A long message is not cut, and a short one can follow it.
  */
-static void testLongMessage(void) {
+static void test_long_message(void) {
     char text[5001];
 
     memset(text, 'x', sizeof(text) - 1);
     text[sizeof(text) - 1] = '\0';
 
-    setError(sm, CS_ERR_MISSING_FUNCTION, CS_NO_ID, "%s", text);
-    TEST_ASSERT_EQUAL_STRING(text, csGetError(sm)->m_message);
+    cs_report_set_error(sm, CS_ERR_MISSING_FUNCTION, CS_NO_ID, "%s", text);
+    TEST_ASSERT_EQUAL_STRING(text, cs_get_error(sm)->message);
 
-    setError(sm, CS_ERR_MISSING_FUNCTION, CS_NO_ID, "%s", "short");
-    TEST_ASSERT_EQUAL_STRING("short", csGetError(sm)->m_message);
+    cs_report_set_error(sm, CS_ERR_MISSING_FUNCTION, CS_NO_ID, "%s", "short");
+    TEST_ASSERT_EQUAL_STRING("short", cs_get_error(sm)->message);
 }
 
 /**
- * After clearError, nothing is left of the error.
+ * After cs_report_clear_error, nothing is left of the error.
  */
-static void testClearError(void) {
-    setError(sm, CS_ERR_INVALID_ID, 7, "wrong");
-    clearError(sm);
+static void test_clear_error(void) {
+    cs_report_set_error(sm, CS_ERR_INVALID_ID, 7, "wrong");
+    cs_report_clear_error(sm);
 
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csGetError(sm)->m_code);
-    TEST_ASSERT_EQUAL_INT(CS_NO_ID, csGetError(sm)->m_stateId);
-    TEST_ASSERT_EQUAL_STRING("", csGetError(sm)->m_message);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_get_error(sm)->code);
+    TEST_ASSERT_EQUAL_INT(CS_NO_ID, cs_get_error(sm)->state_id);
+    TEST_ASSERT_EQUAL_STRING("", cs_get_error(sm)->message);
 }
 
 /**
  * The error of a blocked state gives its ID and its name, in the memory reserved (D1, B18).
  */
-static void testBlockedError(void) {
-    State* idle = addState(sm, 1, CS_NO_ID, false, NULL);
-    State* work = addState(sm, 2147483646, CS_NO_ID, false, NULL);
+static void test_blocked_error(void) {
+    cs_state_t* idle = cs_support_add_state(sm, 1, CS_NO_ID, false, NULL);
+    cs_state_t* work = cs_support_add_state(sm, 2147483646, CS_NO_ID, false, NULL);
 
-    csSetStName(idle, "a_name_that_is_longer_than_the_other");
-    TEST_ASSERT_TRUE(reserveMessage(sm));
-    const char* message = sm->m_message;
-    size_t size = sm->m_messageSize;
+    cs_set_st_name(idle, "a_name_that_is_longer_than_the_other");
+    TEST_ASSERT_TRUE(cs_report_reserve_message(sm));
+    const char* message = sm->message;
+    size_t size = sm->message_size;
 
-    setBlockedError(sm, idle);
-    TEST_ASSERT_EQUAL_INT(CS_ERR_BLOCKED, csGetError(sm)->m_code);
-    TEST_ASSERT_EQUAL_INT(1, csGetError(sm)->m_stateId);
-    TEST_ASSERT_NOT_NULL(strstr(csGetError(sm)->m_message, "a_name_that_is_longer_than_the_other"));
+    cs_report_set_blocked_error(sm, idle);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_BLOCKED, cs_get_error(sm)->code);
+    TEST_ASSERT_EQUAL_INT(1, cs_get_error(sm)->state_id);
+    TEST_ASSERT_NOT_NULL(strstr(cs_get_error(sm)->message, "a_name_that_is_longer_than_the_other"));
 
-    setBlockedError(sm, work);
-    TEST_ASSERT_EQUAL_INT(2147483646, csGetError(sm)->m_stateId);
-    TEST_ASSERT_NOT_NULL(strstr(csGetError(sm)->m_message, "unnamed"));
+    cs_report_set_blocked_error(sm, work);
+    TEST_ASSERT_EQUAL_INT(2147483646, cs_get_error(sm)->state_id);
+    TEST_ASSERT_NOT_NULL(strstr(cs_get_error(sm)->message, "unnamed"));
 
-    TEST_ASSERT_EQUAL_PTR(message, sm->m_message);
-    TEST_ASSERT_EQUAL_size_t(size, sm->m_messageSize);
+    TEST_ASSERT_EQUAL_PTR(message, sm->message);
+    TEST_ASSERT_EQUAL_size_t(size, sm->message_size);
 }
 
 /**
  * The error of a false initial transition names no state (D1).
  */
-static void testBlockedBeforeFirstState(void) {
-    setBlockedError(sm, NULL);
+static void test_blocked_before_first_state(void) {
+    cs_report_set_blocked_error(sm, NULL);
 
-    TEST_ASSERT_EQUAL_INT(CS_ERR_BLOCKED, csGetError(sm)->m_code);
-    TEST_ASSERT_EQUAL_INT(CS_NO_ID, csGetError(sm)->m_stateId);
-    TEST_ASSERT_NOT_NULL(strstr(csGetError(sm)->m_message, "initial transition"));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_BLOCKED, cs_get_error(sm)->code);
+    TEST_ASSERT_EQUAL_INT(CS_NO_ID, cs_get_error(sm)->state_id);
+    TEST_ASSERT_NOT_NULL(strstr(cs_get_error(sm)->message, "initial transition"));
 }
 
 /**
  * An event reaches the handler with the user data, and nothing happens without handler (B17).
  */
-static void testReportEvent(void) {
-    eventCount = 0;
-    reportEvent(sm, CS_EVENT_END, CS_NO_ID, CS_NO_ID);
+static void test_report_event(void) {
+    event_count = 0;
+    cs_report_event(sm, CS_EVENT_END, CS_NO_ID, CS_NO_ID);
 
-    csSetReportHandler(sm, keepEvent, &eventCount);
-    reportEvent(sm, CS_EVENT_TRANSITION, 3, 4);
-    TEST_ASSERT_EQUAL_INT(1, eventCount);
-    TEST_ASSERT_EQUAL_INT(CS_EVENT_TRANSITION, lastEvent.m_type);
-    TEST_ASSERT_EQUAL_INT(3, lastEvent.m_transitionId);
-    TEST_ASSERT_EQUAL_INT(4, lastEvent.m_stateId);
+    cs_set_report_handler(sm, keep_event, &event_count);
+    cs_report_event(sm, CS_EVENT_TRANSITION, 3, 4);
+    TEST_ASSERT_EQUAL_INT(1, event_count);
+    TEST_ASSERT_EQUAL_INT(CS_EVENT_TRANSITION, last_event.type);
+    TEST_ASSERT_EQUAL_INT(3, last_event.transition_id);
+    TEST_ASSERT_EQUAL_INT(4, last_event.state_id);
 
-    csSetReportHandler(sm, NULL, NULL);
-    reportEvent(sm, CS_EVENT_END, CS_NO_ID, CS_NO_ID);
-    TEST_ASSERT_EQUAL_INT(1, eventCount);
+    cs_set_report_handler(sm, NULL, NULL);
+    cs_report_event(sm, CS_EVENT_END, CS_NO_ID, CS_NO_ID);
+    TEST_ASSERT_EQUAL_INT(1, event_count);
 }
 
 /**
@@ -167,12 +167,12 @@ static void testReportEvent(void) {
 int main(void) {
     UNITY_BEGIN();
 
-    RUN_TEST(testSetError);
-    RUN_TEST(testLongMessage);
-    RUN_TEST(testClearError);
-    RUN_TEST(testBlockedError);
-    RUN_TEST(testBlockedBeforeFirstState);
-    RUN_TEST(testReportEvent);
+    RUN_TEST(test_set_error);
+    RUN_TEST(test_long_message);
+    RUN_TEST(test_clear_error);
+    RUN_TEST(test_blocked_error);
+    RUN_TEST(test_blocked_before_first_state);
+    RUN_TEST(test_report_event);
 
     return UNITY_END();
 }

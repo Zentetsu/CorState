@@ -1,11 +1,11 @@
 """
-File: Definition.py
+File: definition.py
 Created Date: Tuesday, December 22nd 2026, 9:04:11 pm
 Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -39,9 +39,9 @@ Date      	By	Comments
 
 from typing import Iterable, List
 
-from .CorStateError import ErrorCode, SMAddingStateError, SMAddingTransitionError
-from .State import State
-from .Transition import Transition
+from .corstate_error import ErrorCode, SMAddingStateError, SMAddingTransitionError
+from .state import State
+from .transition import Transition
 
 
 class Definition:
@@ -55,37 +55,37 @@ class Definition:
             transitions (Iterable[Transition], optional): transitions, all different. Defaults to ().
 
         """
-        self.__states = list(states)
-        self.__transitions = list(transitions)
+        self._states = list(states)
+        self._transitions = list(transitions)
 
-    def isEmpty(self) -> bool:
+    def is_empty(self) -> bool:
         """Check whether nothing was added.
 
         Returns:
             bool: whether there is neither a state nor a transition
 
         """
-        return not self.__states and not self.__transitions
+        return not self._states and not self._transitions
 
-    def getStates(self) -> List[State]:
+    def get_states(self) -> List[State]:
         """Return the states. Two of them can still have the same ID.
 
         Returns:
             List[State]: states, in the order they were added
 
         """
-        return self.__states
+        return self._states
 
-    def getTransitions(self) -> List[Transition]:
+    def get_transitions(self) -> List[Transition]:
         """Return the transitions. Two of them can still have the same ID.
 
         Returns:
             List[Transition]: transitions, in the order they were added
 
         """
-        return self.__transitions
+        return self._transitions
 
-    def addState(self, state: State) -> None:
+    def add_state(self, state: State) -> None:
         """Add a state at the end.
 
         Args:
@@ -95,12 +95,12 @@ class Definition:
             SMAddingStateError: when this same state is already there
 
         """
-        if any(known is state for known in self.__states):
-            raise SMAddingStateError(ErrorCode.ALREADY_ADDED, f"state {state.getLabel()} is already in the machine", state.getID())
+        if any(known is state for known in self._states):
+            raise SMAddingStateError(ErrorCode.ALREADY_ADDED, f"state {state.get_label()} is already in the machine", state.get_id())
 
-        self.__states.append(state)
+        self._states.append(state)
 
-    def addTransition(self, transition: Transition) -> None:
+    def add_transition(self, transition: Transition) -> None:
         """Add a transition at the end.
 
         Args:
@@ -110,49 +110,49 @@ class Definition:
             SMAddingTransitionError: when this same transition is already there
 
         """
-        if any(known is transition for known in self.__transitions):
-            raise SMAddingTransitionError(ErrorCode.ALREADY_ADDED, f"transition {transition.getID()} is already in the machine")
+        if any(known is transition for known in self._transitions):
+            raise SMAddingTransitionError(ErrorCode.ALREADY_ADDED, f"transition {transition.get_id()} is already in the machine")
 
-        self.__transitions.append(transition)
+        self._transitions.append(transition)
 
-    def removeState(self, stateId: int) -> None:
+    def remove_state(self, state_id: int) -> None:
         """Remove the first state that has an ID.
 
         Args:
-            stateId (int): ID of the state
+            state_id (int): ID of the state
 
         Raises:
             KeyError: when there is none
 
         """
-        self.__remove(self.__states, stateId)
+        self._remove(self._states, state_id)
 
-    def removeTransition(self, transitionId: int) -> None:
+    def remove_transition(self, transition_id: int) -> None:
         """Remove the first transition that has an ID.
 
         Args:
-            transitionId (int): ID of the transition
+            transition_id (int): ID of the transition
 
         Raises:
             KeyError: when there is none
 
         """
-        self.__remove(self.__transitions, transitionId)
+        self._remove(self._transitions, transition_id)
 
-    def __remove(self, items: list, itemId: int) -> None:
+    def _remove(self, items: list, item_id: int) -> None:
         """Remove the first item that has an ID.
 
         Args:
             items (list): states or transitions
-            itemId (int): ID
+            item_id (int): ID
 
         Raises:
             KeyError: when there is none
 
         """
         for index, item in enumerate(items):
-            if item.getID() == itemId:
+            if item.get_id() == item_id:
                 del items[index]
                 return
 
-        raise KeyError(itemId)
+        raise KeyError(item_id)

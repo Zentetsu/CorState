@@ -1,11 +1,11 @@
 /*
- * File: test_genericList.c
+ * File: test_generic_list.c
  * Created Date: Sunday, December 22nd 2024, 2:11:25 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,7 +34,7 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "container/genericList.h"
+#include "container/generic_list.h"
 #include "unity.h"
 
 /**
@@ -50,15 +50,15 @@ void tearDown(void) {}
 /**
  * A new list is empty.
  */
-static void testCreateList(void) {
-    List* list = createList(T_STRING);
+static void test_create_list(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
     TEST_ASSERT_NOT_NULL(list);
-    TEST_ASSERT_NULL(list->m_head);
-    TEST_ASSERT_NULL(list->m_tail);
-    TEST_ASSERT_EQUAL(0, list->m_size);
+    TEST_ASSERT_NULL(list->head);
+    TEST_ASSERT_NULL(list->tail);
+    TEST_ASSERT_EQUAL(0, list->size);
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -66,18 +66,18 @@ static void testCreateList(void) {
 /**
  * The size follows the data added.
  */
-static void testGetListSize(void) {
-    List* list = createList(T_STRING);
+static void test_get_list_size(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    TEST_ASSERT_EQUAL(0, getListSize(list));
+    TEST_ASSERT_EQUAL(0, cs_generic_list_get_size(list));
 
-    addToList(list, "Hello");
-    TEST_ASSERT_EQUAL(1, getListSize(list));
+    cs_generic_list_add(list, "Hello");
+    TEST_ASSERT_EQUAL(1, cs_generic_list_get_size(list));
 
-    addToList(list, "World");
-    TEST_ASSERT_EQUAL(2, getListSize(list));
+    cs_generic_list_add(list, "World");
+    TEST_ASSERT_EQUAL(2, cs_generic_list_get_size(list));
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -85,16 +85,16 @@ static void testGetListSize(void) {
 /**
  * Data is added at the end.
  */
-static void testAddToList(void) {
-    List* list = createList(T_STRING);
+static void test_add_to_list(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    addToList(list, "Hello");
-    TEST_ASSERT_EQUAL_STRING("Hello", list->m_head->m_data);
+    cs_generic_list_add(list, "Hello");
+    TEST_ASSERT_EQUAL_STRING("Hello", list->head->data);
 
-    addToList(list, "World");
-    TEST_ASSERT_EQUAL_STRING("World", list->m_head->m_next->m_data);
+    cs_generic_list_add(list, "World");
+    TEST_ASSERT_EQUAL_STRING("World", list->head->next->data);
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -102,22 +102,22 @@ static void testAddToList(void) {
 /**
  * Data is inserted at the index, also at the start.
  */
-static void testInsertToList(void) {
-    List* list = createList(T_STRING);
+static void test_insert_to_list(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    addToList(list, "Hello");
-    addToList(list, "World");
+    cs_generic_list_add(list, "Hello");
+    cs_generic_list_add(list, "World");
 
-    insertToList(list, "Zentetsu", 1);
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->m_head->m_next->m_data);
+    cs_generic_list_insert(list, "Zentetsu", 1);
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->head->next->data);
 
-    insertToList(list, "Toto", 0);
-    TEST_ASSERT_EQUAL_STRING("Toto", list->m_head->m_data);
+    cs_generic_list_insert(list, "Toto", 0);
+    TEST_ASSERT_EQUAL_STRING("Toto", list->head->data);
 
-    insertToList(list, "Tata", 0);
-    TEST_ASSERT_EQUAL_STRING("Tata", list->m_head->m_data);
+    cs_generic_list_insert(list, "Tata", 0);
+    TEST_ASSERT_EQUAL_STRING("Tata", list->head->data);
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -125,20 +125,20 @@ static void testInsertToList(void) {
 /**
  * The data at the index is removed, also the first.
  */
-static void testRemoveFromListIndex(void) {
-    List* list = createList(T_STRING);
+static void test_remove_from_list_index(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    addToList(list, "Hello");
-    addToList(list, "World");
-    addToList(list, "Zentetsu");
+    cs_generic_list_add(list, "Hello");
+    cs_generic_list_add(list, "World");
+    cs_generic_list_add(list, "Zentetsu");
 
-    removeFromListIndex(list, 1);
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->m_head->m_next->m_data);
+    cs_generic_list_remove_by_index(list, 1);
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->head->next->data);
 
-    removeFromListIndex(list, 0);
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->m_head->m_data);
+    cs_generic_list_remove_by_index(list, 0);
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->head->data);
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -146,20 +146,20 @@ static void testRemoveFromListIndex(void) {
 /**
  * The data equal to the value is removed, also the first.
  */
-static void testRemoveFromListData(void) {
-    List* list = createList(T_STRING);
+static void test_remove_from_list_data(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    addToList(list, "Hello");
-    addToList(list, "World");
-    addToList(list, "Zentetsu");
+    cs_generic_list_add(list, "Hello");
+    cs_generic_list_add(list, "World");
+    cs_generic_list_add(list, "Zentetsu");
 
-    removeFromListData(list, "World", T_STRING);
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->m_head->m_next->m_data);
+    cs_generic_list_remove_by_data(list, "World", CS_DATA_TYPE_T_STRING);
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->head->next->data);
 
-    removeFromListData(list, "Hello", T_STRING);
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->m_head->m_data);
+    cs_generic_list_remove_by_data(list, "Hello", CS_DATA_TYPE_T_STRING);
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", list->head->data);
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -167,18 +167,18 @@ static void testRemoveFromListData(void) {
 /**
  * Data is found by its index.
  */
-static void testGetFromList(void) {
-    List* list = createList(T_STRING);
+static void test_get_from_list(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    addToList(list, "Hello");
-    addToList(list, "World");
-    addToList(list, "Zentetsu");
+    cs_generic_list_add(list, "Hello");
+    cs_generic_list_add(list, "World");
+    cs_generic_list_add(list, "Zentetsu");
 
-    TEST_ASSERT_EQUAL_STRING("Hello", getFromList(list, 0));
-    TEST_ASSERT_EQUAL_STRING("World", getFromList(list, 1));
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", getFromList(list, 2));
+    TEST_ASSERT_EQUAL_STRING("Hello", cs_generic_list_get(list, 0));
+    TEST_ASSERT_EQUAL_STRING("World", cs_generic_list_get(list, 1));
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", cs_generic_list_get(list, 2));
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -186,19 +186,19 @@ static void testGetFromList(void) {
 /**
  * A value is found only when the list contains it.
  */
-static void testInList(void) {
-    List* list = createList(T_STRING);
+static void test_in_list(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    addToList(list, "Hello");
-    addToList(list, "World");
-    addToList(list, "Zentetsu");
+    cs_generic_list_add(list, "Hello");
+    cs_generic_list_add(list, "World");
+    cs_generic_list_add(list, "Zentetsu");
 
-    TEST_ASSERT_EQUAL(1, inList(list, "Hello"));
-    TEST_ASSERT_EQUAL(1, inList(list, "World"));
-    TEST_ASSERT_EQUAL(1, inList(list, "Zentetsu"));
-    TEST_ASSERT_EQUAL(0, inList(list, "Toto"));
+    TEST_ASSERT_EQUAL(1, cs_generic_list_contains(list, "Hello"));
+    TEST_ASSERT_EQUAL(1, cs_generic_list_contains(list, "World"));
+    TEST_ASSERT_EQUAL(1, cs_generic_list_contains(list, "Zentetsu"));
+    TEST_ASSERT_EQUAL(0, cs_generic_list_contains(list, "Toto"));
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -206,14 +206,14 @@ static void testInList(void) {
 /**
  * Freeing a list clears its pointer.
  */
-static void testFreeList(void) {
-    List* list = createList(T_STRING);
+static void test_free_list(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    addToList(list, "Hello");
-    addToList(list, "World");
-    addToList(list, "Zentetsu");
+    cs_generic_list_add(list, "Hello");
+    cs_generic_list_add(list, "World");
+    cs_generic_list_add(list, "Zentetsu");
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -221,19 +221,19 @@ static void testFreeList(void) {
 /**
  * A list of integers is printed.
  */
-static void testPrintListInt(void) {
-    List* list = createList(T_INT);
+static void test_print_list_int(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_INT);
 
     int i1 = 10;
     int i2 = 20;
     int i3 = 30;
-    addToList(list, &i1);
-    addToList(list, &i2);
-    addToList(list, &i3);
+    cs_generic_list_add(list, &i1);
+    cs_generic_list_add(list, &i2);
+    cs_generic_list_add(list, &i3);
 
-    printList(list, '\n');
+    cs_generic_list_print(list, '\n');
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -241,19 +241,19 @@ static void testPrintListInt(void) {
 /**
  * A list of floats is printed.
  */
-static void testPrintListFloat(void) {
-    List* list = createList(T_FLOAT);
+static void test_print_list_float(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_FLOAT);
 
     float f1 = 10.5;
     float f2 = 20.5;
     float f3 = 30.5;
-    addToList(list, &f1);
-    addToList(list, &f2);
-    addToList(list, &f3);
+    cs_generic_list_add(list, &f1);
+    cs_generic_list_add(list, &f2);
+    cs_generic_list_add(list, &f3);
 
-    printList(list, '\n');
+    cs_generic_list_print(list, '\n');
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -261,19 +261,19 @@ static void testPrintListFloat(void) {
 /**
  * A list of doubles is printed.
  */
-static void testPrintListDouble(void) {
-    List* list = createList(T_DOUBLE);
+static void test_print_list_double(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_DOUBLE);
 
     double d1 = 10.5;
     double d2 = 20.5;
     double d3 = 30.5;
-    addToList(list, &d1);
-    addToList(list, &d2);
-    addToList(list, &d3);
+    cs_generic_list_add(list, &d1);
+    cs_generic_list_add(list, &d2);
+    cs_generic_list_add(list, &d3);
 
-    printList(list, '\n');
+    cs_generic_list_print(list, '\n');
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -281,16 +281,16 @@ static void testPrintListDouble(void) {
 /**
  * A list of strings is printed.
  */
-static void testPrintListString(void) {
-    List* list = createList(T_STRING);
+static void test_print_list_string(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    addToList(list, "Hello");
-    addToList(list, "World");
-    addToList(list, "Zentetsu");
+    cs_generic_list_add(list, "Hello");
+    cs_generic_list_add(list, "World");
+    cs_generic_list_add(list, "Zentetsu");
 
-    printList(list, '\n');
+    cs_generic_list_print(list, '\n');
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -298,19 +298,19 @@ static void testPrintListString(void) {
 /**
  * A list of characters is printed.
  */
-static void testPrintListChar(void) {
-    List* list = createList(T_CHAR);
+static void test_print_list_char(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_CHAR);
 
     char c1 = 'a';
     char c2 = 'b';
     char c3 = 'c';
-    addToList(list, &c1);
-    addToList(list, &c2);
-    addToList(list, &c3);
+    cs_generic_list_add(list, &c1);
+    cs_generic_list_add(list, &c2);
+    cs_generic_list_add(list, &c3);
 
-    printList(list, '\n');
+    cs_generic_list_print(list, '\n');
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 
     TEST_ASSERT_NULL(list);
 }
@@ -318,29 +318,29 @@ static void testPrintListChar(void) {
 /**
  * A list of lists is freed with what it contains.
  */
-static void testPrintListList(void) {
-    List* list = createList(T_LIST);
-    List* list1 = createList(T_STRING);
-    List* list2 = createList(T_STRING);
-    List* list3 = createList(T_STRING);
+static void test_print_list_list(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_LIST);
+    cs_list_t* list1 = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
+    cs_list_t* list2 = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
+    cs_list_t* list3 = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    addToList(list1, "Hello");
-    addToList(list1, "World");
-    addToList(list1, "Zentetsu");
+    cs_generic_list_add(list1, "Hello");
+    cs_generic_list_add(list1, "World");
+    cs_generic_list_add(list1, "Zentetsu");
 
-    addToList(list2, "Hello");
-    addToList(list2, "World");
-    addToList(list2, "Toto");
+    cs_generic_list_add(list2, "Hello");
+    cs_generic_list_add(list2, "World");
+    cs_generic_list_add(list2, "Toto");
 
-    addToList(list3, "Hello");
-    addToList(list3, "World");
-    addToList(list3, "Tata");
+    cs_generic_list_add(list3, "Hello");
+    cs_generic_list_add(list3, "World");
+    cs_generic_list_add(list3, "Tata");
 
-    addToList(list, list1);
-    addToList(list, list2);
-    addToList(list, list3);
+    cs_generic_list_add(list, list1);
+    cs_generic_list_add(list, list2);
+    cs_generic_list_add(list, list3);
 
-    freeList(&list);
+    cs_generic_list_free(&list);
     list1 = NULL;
     list2 = NULL;
     list3 = NULL;
@@ -354,140 +354,140 @@ static void testPrintListList(void) {
 /**
  * The last data is removed too, and a value that is not there changes nothing.
  */
-static void testRemoveLastData(void) {
-    List* list = createList(T_STRING);
+static void test_remove_last_data(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    addToList(list, "Hello");
-    addToList(list, "World");
+    cs_generic_list_add(list, "Hello");
+    cs_generic_list_add(list, "World");
 
-    removeFromListData(list, "Toto", T_STRING);
-    TEST_ASSERT_EQUAL_INT(2, getListSize(list));
+    cs_generic_list_remove_by_data(list, "Toto", CS_DATA_TYPE_T_STRING);
+    TEST_ASSERT_EQUAL_INT(2, cs_generic_list_get_size(list));
 
-    removeFromListData(list, "World", T_STRING);
-    TEST_ASSERT_EQUAL_INT(1, getListSize(list));
-    TEST_ASSERT_EQUAL_STRING("Hello", getFromList(list, 0));
+    cs_generic_list_remove_by_data(list, "World", CS_DATA_TYPE_T_STRING);
+    TEST_ASSERT_EQUAL_INT(1, cs_generic_list_get_size(list));
+    TEST_ASSERT_EQUAL_STRING("Hello", cs_generic_list_get(list, 0));
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 }
 
 /**
  * Removing a value from an empty list, or with a type that has no comparison, changes nothing.
  */
-static void testRemoveDataFromNothing(void) {
-    List* list = createList(T_STRING);
+static void test_remove_data_from_nothing(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    removeFromListData(list, "Hello", T_STRING);
-    TEST_ASSERT_EQUAL_INT(0, getListSize(list));
+    cs_generic_list_remove_by_data(list, "Hello", CS_DATA_TYPE_T_STRING);
+    TEST_ASSERT_EQUAL_INT(0, cs_generic_list_get_size(list));
 
-    addToList(list, "Hello");
-    removeFromListData(list, "Hello", NO_TYPE);
-    TEST_ASSERT_EQUAL_INT(1, getListSize(list));
+    cs_generic_list_add(list, "Hello");
+    cs_generic_list_remove_by_data(list, "Hello", CS_DATA_TYPE_NO_TYPE);
+    TEST_ASSERT_EQUAL_INT(1, cs_generic_list_get_size(list));
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 }
 
 /**
  * Data added after the last one was removed by its index comes right after the others.
  */
-static void testAddAfterRemovingLastIndex(void) {
-    List* list = createList(T_STRING);
+static void test_add_after_removing_last_index(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    addToList(list, "Hello");
-    addToList(list, "World");
-    removeFromListIndex(list, 1);
-    TEST_ASSERT_EQUAL_PTR(list->m_head, list->m_tail);
+    cs_generic_list_add(list, "Hello");
+    cs_generic_list_add(list, "World");
+    cs_generic_list_remove_by_index(list, 1);
+    TEST_ASSERT_EQUAL_PTR(list->head, list->tail);
 
-    addToList(list, "Zentetsu");
-    TEST_ASSERT_EQUAL_INT(2, getListSize(list));
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", getFromList(list, 1));
+    cs_generic_list_add(list, "Zentetsu");
+    TEST_ASSERT_EQUAL_INT(2, cs_generic_list_get_size(list));
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", cs_generic_list_get(list, 1));
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 }
 
 /**
  * Data added after an insertion at the end, or into an empty list, comes after the data inserted.
  */
-static void testAddAfterInsertingLast(void) {
-    List* list = createList(T_STRING);
+static void test_add_after_inserting_last(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    TEST_ASSERT_TRUE(insertToList(list, "Hello", 0));
-    TEST_ASSERT_EQUAL_PTR(list->m_head, list->m_tail);
+    TEST_ASSERT_TRUE(cs_generic_list_insert(list, "Hello", 0));
+    TEST_ASSERT_EQUAL_PTR(list->head, list->tail);
 
-    TEST_ASSERT_TRUE(insertToList(list, "World", 1));
-    addToList(list, "Zentetsu");
-    TEST_ASSERT_EQUAL_INT(3, getListSize(list));
-    TEST_ASSERT_EQUAL_STRING("World", getFromList(list, 1));
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", getFromList(list, 2));
+    TEST_ASSERT_TRUE(cs_generic_list_insert(list, "World", 1));
+    cs_generic_list_add(list, "Zentetsu");
+    TEST_ASSERT_EQUAL_INT(3, cs_generic_list_get_size(list));
+    TEST_ASSERT_EQUAL_STRING("World", cs_generic_list_get(list, 1));
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", cs_generic_list_get(list, 2));
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 }
 
 /**
  * An index outside the list changes nothing and gives nothing.
  */
-static void testIndexOutsideList(void) {
-    List* list = createList(T_STRING);
+static void test_index_outside_list(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    addToList(list, "Hello");
+    cs_generic_list_add(list, "Hello");
 
-    TEST_ASSERT_FALSE(insertToList(list, "World", 2));
-    TEST_ASSERT_FALSE(insertToList(list, "World", -1));
-    removeFromListIndex(list, 1);
-    removeFromListIndex(list, -1);
-    TEST_ASSERT_NULL(getFromList(list, 1));
-    TEST_ASSERT_NULL(getFromList(list, -1));
-    TEST_ASSERT_EQUAL_INT(1, getListSize(list));
+    TEST_ASSERT_FALSE(cs_generic_list_insert(list, "World", 2));
+    TEST_ASSERT_FALSE(cs_generic_list_insert(list, "World", -1));
+    cs_generic_list_remove_by_index(list, 1);
+    cs_generic_list_remove_by_index(list, -1);
+    TEST_ASSERT_NULL(cs_generic_list_get(list, 1));
+    TEST_ASSERT_NULL(cs_generic_list_get(list, -1));
+    TEST_ASSERT_EQUAL_INT(1, cs_generic_list_get_size(list));
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 }
 
 /**
  * The last data comes out first, until the list is empty, and the list can be used again.
  */
-static void testPopLastFromList(void) {
-    List* list = createList(T_STRING);
+static void test_pop_last_from_list(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    addToList(list, "Hello");
-    addToList(list, "World");
+    cs_generic_list_add(list, "Hello");
+    cs_generic_list_add(list, "World");
 
-    TEST_ASSERT_EQUAL_STRING("World", popLastFromList(list));
-    TEST_ASSERT_EQUAL_STRING("Hello", popLastFromList(list));
-    TEST_ASSERT_NULL(popLastFromList(list));
+    TEST_ASSERT_EQUAL_STRING("World", cs_generic_list_pop_last(list));
+    TEST_ASSERT_EQUAL_STRING("Hello", cs_generic_list_pop_last(list));
+    TEST_ASSERT_NULL(cs_generic_list_pop_last(list));
 
-    addToList(list, "Zentetsu");
-    TEST_ASSERT_EQUAL_STRING("Zentetsu", getFromList(list, 0));
+    cs_generic_list_add(list, "Zentetsu");
+    TEST_ASSERT_EQUAL_STRING("Zentetsu", cs_generic_list_get(list, 0));
 
-    freeList(&list);
+    cs_generic_list_free(&list);
 }
 
 /**
  * Nodes go from one list to the other and back, the same ones, and a push without spare node is refused.
  */
-static void testSpareNodes(void) {
-    List* list = createList(T_STRING);
-    List* spare = createList(T_STRING);
+static void test_spare_nodes(void) {
+    cs_list_t* list = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
+    cs_list_t* spare = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    TEST_ASSERT_FALSE(pushFromSpare(list, spare, "Hello"));
+    TEST_ASSERT_FALSE(cs_generic_list_push_from_spare(list, spare, "Hello"));
 
-    addToList(spare, NULL);
-    addToList(spare, NULL);
-    NodeList* node = spare->m_head;
+    cs_generic_list_add(spare, NULL);
+    cs_generic_list_add(spare, NULL);
+    cs_node_list_t* node = spare->head;
 
-    TEST_ASSERT_TRUE(pushFromSpare(list, spare, "Hello"));
-    TEST_ASSERT_TRUE(pushFromSpare(list, spare, "World"));
-    TEST_ASSERT_FALSE(pushFromSpare(list, spare, "Toto"));
-    TEST_ASSERT_EQUAL_PTR(node, list->m_head);
-    TEST_ASSERT_EQUAL_STRING("World", list->m_tail->m_data);
+    TEST_ASSERT_TRUE(cs_generic_list_push_from_spare(list, spare, "Hello"));
+    TEST_ASSERT_TRUE(cs_generic_list_push_from_spare(list, spare, "World"));
+    TEST_ASSERT_FALSE(cs_generic_list_push_from_spare(list, spare, "Toto"));
+    TEST_ASSERT_EQUAL_PTR(node, list->head);
+    TEST_ASSERT_EQUAL_STRING("World", list->tail->data);
 
-    popLastToSpare(list, spare);
-    TEST_ASSERT_EQUAL_STRING("Hello", list->m_tail->m_data);
-    popLastToSpare(list, spare);
-    popLastToSpare(list, spare);
-    TEST_ASSERT_EQUAL_INT(0, getListSize(list));
-    TEST_ASSERT_EQUAL_INT(2, getListSize(spare));
+    cs_generic_list_pop_last_to_spare(list, spare);
+    TEST_ASSERT_EQUAL_STRING("Hello", list->tail->data);
+    cs_generic_list_pop_last_to_spare(list, spare);
+    cs_generic_list_pop_last_to_spare(list, spare);
+    TEST_ASSERT_EQUAL_INT(0, cs_generic_list_get_size(list));
+    TEST_ASSERT_EQUAL_INT(2, cs_generic_list_get_size(spare));
 
-    freeList(&list);
-    freeList(&spare);
+    cs_generic_list_free(&list);
+    cs_generic_list_free(&spare);
 }
 
 /**
@@ -497,28 +497,28 @@ static void testSpareNodes(void) {
 int main(void) {
     UNITY_BEGIN();
 
-    RUN_TEST(testCreateList);
-    RUN_TEST(testGetListSize);
-    RUN_TEST(testAddToList);
-    RUN_TEST(testInsertToList);
-    RUN_TEST(testRemoveFromListIndex);
-    RUN_TEST(testRemoveFromListData);
-    RUN_TEST(testGetFromList);
-    RUN_TEST(testInList);
-    RUN_TEST(testFreeList);
-    RUN_TEST(testPrintListInt);
-    RUN_TEST(testPrintListFloat);
-    RUN_TEST(testPrintListDouble);
-    RUN_TEST(testPrintListString);
-    RUN_TEST(testPrintListChar);
-    RUN_TEST(testPrintListList);
-    RUN_TEST(testRemoveLastData);
-    RUN_TEST(testRemoveDataFromNothing);
-    RUN_TEST(testAddAfterRemovingLastIndex);
-    RUN_TEST(testAddAfterInsertingLast);
-    RUN_TEST(testIndexOutsideList);
-    RUN_TEST(testPopLastFromList);
-    RUN_TEST(testSpareNodes);
+    RUN_TEST(test_create_list);
+    RUN_TEST(test_get_list_size);
+    RUN_TEST(test_add_to_list);
+    RUN_TEST(test_insert_to_list);
+    RUN_TEST(test_remove_from_list_index);
+    RUN_TEST(test_remove_from_list_data);
+    RUN_TEST(test_get_from_list);
+    RUN_TEST(test_in_list);
+    RUN_TEST(test_free_list);
+    RUN_TEST(test_print_list_int);
+    RUN_TEST(test_print_list_float);
+    RUN_TEST(test_print_list_double);
+    RUN_TEST(test_print_list_string);
+    RUN_TEST(test_print_list_char);
+    RUN_TEST(test_print_list_list);
+    RUN_TEST(test_remove_last_data);
+    RUN_TEST(test_remove_data_from_nothing);
+    RUN_TEST(test_add_after_removing_last_index);
+    RUN_TEST(test_add_after_inserting_last);
+    RUN_TEST(test_index_outside_list);
+    RUN_TEST(test_pop_last_from_list);
+    RUN_TEST(test_spare_nodes);
 
     return UNITY_END();
 }

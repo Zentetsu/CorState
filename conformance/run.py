@@ -6,7 +6,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -166,12 +166,12 @@ def check(target, case):
     verdict, worst = judge(case, outcome), (outcome, case)
     if verdict in (PASS, REPORT, CALLS):
         for other in shuffled(case):
-            otherOutcome = target.run(other)
-            otherVerdict = judge(other, otherOutcome)
-            if otherVerdict in (DIFFERENT, CRASH):
-                return LUCK, otherOutcome, other
-            if VERDICTS.index(otherVerdict) > VERDICTS.index(verdict):
-                verdict, worst = otherVerdict, (otherOutcome, other)
+            other_outcome = target.run(other)
+            other_verdict = judge(other, other_outcome)
+            if other_verdict in (DIFFERENT, CRASH):
+                return LUCK, other_outcome, other
+            if VERDICTS.index(other_verdict) > VERDICTS.index(verdict):
+                verdict, worst = other_verdict, (other_outcome, other)
     return (verdict,) + worst
 
 
@@ -217,7 +217,7 @@ def explain(case, verdict, outcome):
             return "%s %d is %s instead of %s, then %s" % (kind, i + 1, actual, token, text)
 
 
-def showTraces(case, ran, outcome):
+def show_traces(case, ran, outcome):
     """Print the expected trace and the trace of the target.
 
     Args:
@@ -236,7 +236,7 @@ def showTraces(case, ran, outcome):
         print("        " + line)
 
 
-def runCases(name, cases, options):
+def run_cases(name, cases, options):
     """Run cases on a target and print one line per case.
 
     Args:
@@ -262,7 +262,7 @@ def runCases(name, cases, options):
             line = "%-16s %-40s %s" % (verdict, case["name"], results[case["name"]][1])
             print(line.rstrip())
             if options.verbose and verdict != PASS:
-                showTraces(case, ran, outcome)
+                show_traces(case, ran, outcome)
     finally:
         target.close()
 
@@ -274,24 +274,24 @@ def runCases(name, cases, options):
 # ------------------------------------------------------------------- main
 
 
-def loadCases(prefixes, folderName="cases"):
+def load_cases(prefixes, folder_name="cases"):
     """Read the cases.
 
     Args:
         prefixes (list): starts of the wanted names, or an empty list for all
-        folderName (str, optional): folder of the cases, beside this file. Defaults to "cases".
+        folder_name (str, optional): folder of the cases, beside this file. Defaults to "cases".
 
     Returns:
         list: cases, sorted by name
 
     """
     cases = []
-    folder = os.path.join(HERE, folderName)
-    for fileName in sorted(os.listdir(folder)):
-        with open(os.path.join(folder, fileName)) as file:
+    folder = os.path.join(HERE, folder_name)
+    for file_name in sorted(os.listdir(folder)):
+        with open(os.path.join(folder, file_name)) as file:
             case = json.load(file)
-        if case["name"] + ".json" != fileName:
-            sys.exit("%s: the name in the case is %s" % (fileName, case["name"]))
+        if case["name"] + ".json" != file_name:
+            sys.exit("%s: the name in the case is %s" % (file_name, case["name"]))
         if not prefixes or any(case["name"].startswith(p) for p in prefixes):
             cases.append(case)
     return cases
@@ -310,10 +310,10 @@ def main():
     parser.add_argument("-v", "--verbose", action="store_true", help="show the traces of the failures")
     options = parser.parse_args()
 
-    cases = loadCases(options.cases)
+    cases = load_cases(options.cases)
     if not cases:
         sys.exit("no such case")
-    results = runCases(options.target, cases, options)
+    results = run_cases(options.target, cases, options)
     if results is None:
         return 0
     return 1 if any(v != PASS for v, _ in results.values()) else 0

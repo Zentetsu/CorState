@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -35,10 +35,10 @@ Date      	By	Comments
 ----------	---	---------------------------------------------------------
 """  # noqa
 
-"""Target `python`: the Python package of this repository, in python/CorState.
+"""Target `python`: the Python package of this repository, in python/corstate.
 
 Each case is written as a CorState file, with a Python file that holds its functions, in a new temporary folder. The machine is loaded
-with loadJSON, then driven with step. A name that the case declares missing is not in the Python file, and neither is one that is not
+with load_json, then driven with step. A name that the case declares missing is not in the Python file, and neither is one that is not
 the name of a function. A case that gives the text of its file names a C header and a C source, that the C version does not read when it
 loads: the Python file takes their place, and nothing else changes.
 """
@@ -50,12 +50,12 @@ import sys
 import tempfile
 import types
 
-from .common import RESTART, Outcome, Script, fileContent
+from .common import RESTART, Outcome, Script, file_content
 
 PACKAGE_FOLDER = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "python")
 MAX_STEPS = 1000
 C_PATH = b'"path": ["machine.h", "machine.c"]'
-HOOK = "conformanceHook"
+HOOK = "conformance_hook"
 
 
 def prepare(options):
@@ -71,12 +71,12 @@ def prepare(options):
         RuntimeError: when another CorState package was imported
 
     """
-    global CorState
+    global corstate
     sys.path.insert(0, PACKAGE_FOLDER)
-    import CorState
+    import corstate
 
-    if os.path.dirname(os.path.dirname(os.path.abspath(CorState.__file__))) != PACKAGE_FOLDER:
-        raise RuntimeError(f"{CorState.__file__} is not the package of this repository")
+    if os.path.dirname(os.path.dirname(os.path.abspath(corstate.__file__))) != PACKAGE_FOLDER:
+        raise RuntimeError(f"{corstate.__file__} is not the package of this repository")
     return None
 
 
@@ -97,24 +97,24 @@ def run(case, trace=None):
 
     """
     script = Script(case, limit=10 * MAX_STEPS)
-    machine = CorState.StateMachine("conformance")
-    script.requestStop = machine.stop
+    machine = corstate.StateMachine("conformance")
+    script.request_stop = machine.stop
     path, modules = list(sys.path), set(sys.modules)
     sys.modules[HOOK] = types.ModuleType(HOOK)
     sys.modules[HOOK].functions = script.functions
 
     try:
         with tempfile.TemporaryDirectory() as folder:
-            machinePath = writeFiles(folder, case, script)
+            machine_path = write_files(folder, case, script)
             try:
-                machine.loadJSON(machinePath, case.get("strict", False))
-            except CorState.SMError as error:
+                machine.load_json(machine_path, case.get("strict", False))
+            except corstate.SMError as error:
                 return Outcome("refused", message=str(error), code=int(error.code))
         if trace:
-            machine.startTrace(*trace)
+            machine.start_trace(*trace)
         outcome = drive(machine, case, script)
         if trace:
-            outcome.saved = saveTrace(machine)
+            outcome.saved = save_trace(machine)
         return outcome
     except Exception as error:
         return Outcome("crash", message=f"{type(error).__name__}: {error}")
@@ -124,7 +124,7 @@ def run(case, trace=None):
             del sys.modules[name]
 
 
-def saveTrace(machine):
+def save_trace(machine):
     """Save the trace of a machine, and read the file.
 
     Args:
@@ -136,12 +136,12 @@ def saveTrace(machine):
     """
     with tempfile.TemporaryDirectory() as folder:
         path = os.path.join(folder, "machine.trace.jsonl")
-        machine.saveTrace(path)
+        machine.save_trace(path)
         with open(path, "rb") as file:
             return file.read()
 
 
-def writeFiles(folder, case, script):
+def write_files(folder, case, script):
     """Write the machine of a case, and the Python file that holds its functions.
 
     Args:
@@ -156,24 +156,24 @@ def writeFiles(folder, case, script):
         ValueError: when the text of the case does not name its files as expected
 
     """
-    codePath = os.path.join(folder, "machine.py")
+    code_path = os.path.join(folder, "machine.py")
     names = [name for name in script.functions if re.fullmatch("[A-Za-z_][A-Za-z0-9_]*", name)]
-    with open(codePath, "w") as file:
+    with open(code_path, "w") as file:
         file.write(f"import {HOOK}\n")
         for name in names:
             file.write(f"\n\ndef {name}():\n    return {HOOK}.functions[{name!r}]()\n")
 
-    content = json.dumps({"SM": {"path": codePath, "StateMachine": case["StateMachine"]}}).encode()
+    content = json.dumps({"SM": {"path": code_path, "StateMachine": case["StateMachine"]}}).encode()
     if "text" in case:
-        content = fileContent(case)
+        content = file_content(case)
         if content.count(C_PATH) != 1:
             raise ValueError(f"the text of the case has not {C_PATH.decode()} once")
-        content = content.replace(C_PATH, b'"path": ' + json.dumps(codePath).encode())
+        content = content.replace(C_PATH, b'"path": ' + json.dumps(code_path).encode())
 
-    machinePath = os.path.join(folder, "machine.json")
-    with open(machinePath, "wb") as file:
+    machine_path = os.path.join(folder, "machine.json")
+    with open(machine_path, "wb") as file:
         file.write(content)
-    return machinePath
+    return machine_path
 
 
 def drive(machine, case, script):
@@ -198,11 +198,11 @@ def drive(machine, case, script):
             status = machine.step()
             if script.log:
                 trace.append(" ".join(script.log))
-            if status is not CorState.Status.RUNNING and "steps" not in case:
+            if status is not corstate.Status.RUNNING and "steps" not in case:
                 break
 
     result = status.name.lower()
     if result == "running" and "steps" not in case:
         result = "endless"
-    error = machine.getError()
-    return Outcome(result, trace, blocked=error.stateId, message=error.message, code=int(error.code))
+    error = machine.get_error()
+    return Outcome(result, trace, blocked=error.state_id, message=error.message, code=int(error.code))

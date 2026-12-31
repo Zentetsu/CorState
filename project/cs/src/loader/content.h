@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,8 +34,8 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef CONTENT_H
-#define CONTENT_H
+#ifndef CS_CONTENT_H
+#define CS_CONTENT_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -46,16 +46,16 @@
 /* The rules of "File format" that cJSON does not check, so that every version of CorState reads a file in the same way. */
 
 /* How deep objects and lists may be inside each other. The outermost object of the file is the level 1. */
-#define MAX_NESTING 64
+#define CS_CONTENT_MAX_NESTING 64
 
 /**
  * What a file may not contain, and where.
  */
 typedef struct {
-    const char* m_text; /* what is wrong, or NULL */
-    size_t m_line;      /* from 1 */
-    size_t m_column;    /* from 1, in characters */
-} TextProblem;
+    const char* text; /* what is wrong, or NULL */
+    size_t line;      /* from 1 */
+    size_t column;    /* from 1, in characters */
+} cs_text_problem_t;
 
 /**
  * Read everything that is left in an open file.
@@ -64,7 +64,7 @@ typedef struct {
  * @param size Receives the size of the content.
  * @return Whether there was enough memory. An error of reading is left to ferror.
  */
-bool readContent(FILE* file, char** text, size_t* size);
+bool cs_content_read(FILE* file, char** text, size_t* size);
 
 /**
  * Get the length of the first character of a text in UTF-8, as RFC 3629 defines it: neither longer than needed, nor half of a
@@ -73,24 +73,24 @@ bool readContent(FILE* file, char** text, size_t* size);
  * @param size The number of bytes left, 1 at least.
  * @return The number of bytes, or 0 when they are not UTF-8.
  */
-size_t getCharacterLength(const char* characters, size_t size);
+size_t cs_content_get_character_length(const char* characters, size_t size);
 
 /**
- * Check that a text is strict JSON (RFC 8259) in UTF-8, without a NUL character, even escaped, and nested in MAX_NESTING levels
+ * Check that a text is strict JSON (RFC 8259) in UTF-8, without a NUL character, even escaped, and nested in CS_CONTENT_MAX_NESTING levels
  * at most. Nothing is left to what cJSON tolerates: it reads only texts that are accepted here.
  * @param text The content, followed by a NUL character.
  * @param size The size of the content.
  * @return The first problem, bytes that are not UTF-8 and NUL characters before any other, or a text of NULL.
  */
-TextProblem findTextProblem(const char* text, size_t size);
+cs_text_problem_t cs_content_find_text_problem(const char* text, size_t size);
 
 /**
  * Read a text as JSON. Several threads can do it at the same time, although cJSON keeps the place of its last error in a
  * variable shared by all of them: only one at a time is let in (B19).
- * @param text The text, followed by a NUL character, in which findTextProblem found nothing.
+ * @param text The text, followed by a NUL character, in which cs_content_find_text_problem found nothing.
  * @return The content, to delete, or NULL without memory.
  */
-cJSON* parseText(const char* text);
+cJSON* cs_content_parse_text(const char* text);
 
 /**
  * Find a key that appears twice in the same object, anywhere in a file.
@@ -98,7 +98,7 @@ cJSON* parseText(const char* text);
  * @param key Receives the key, or NULL.
  * @return Whether there was enough memory.
  */
-bool findRepeatedKey(const cJSON* root, const char** key);
+bool cs_content_find_repeated_key(const cJSON* root, const char** key);
 
 /**
  * Find a name used both as an action and as an evaluation.
@@ -107,13 +107,13 @@ bool findRepeatedKey(const cJSON* root, const char** key);
  * @param name Receives the name, or NULL.
  * @return Whether there was enough memory.
  */
-bool findSharedName(const cJSON* states, const cJSON* transitions, const char** name);
+bool cs_content_find_shared_name(const cJSON* states, const cJSON* transitions, const char** name);
 
 /**
  * Check whether a text is a plain function name: ASCII letters, digits and _, not starting with a digit.
  * @param name The text.
  * @return Whether it is one.
  */
-bool isFunctionName(const char* name);
+bool cs_content_is_function_name(const char* name);
 
-#endif /* CONTENT_H */
+#endif /* CS_CONTENT_H */

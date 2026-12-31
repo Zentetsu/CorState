@@ -1,10 +1,10 @@
-# File: checkExportedSymbols.cmake
+# File: check_exported_symbols.cmake
 # Created Date: Tuesday, December 22nd 2026, 3:37:42 pm
 # Author: Zentetsu
 #
 # ----
 #
-# Last Modified: Tue Dec 22 2026
+# Last Modified: Thu Dec 31 2026
 # Modified By: Zentetsu
 #
 # ----
@@ -32,10 +32,10 @@
 # Date      	By	Comments
 # ----------	---	---------------------------------------------------------
 
-# The shared library exports only the public API: functions named cs<Name>. An internal function that is exported by
-# mistake, cJSON included, fails here.
+# The shared library exports only the public API: functions named cs_<name>, without the prefix of a module, which the internal
+# ones have (docs/ARCHITECTURE.md, Conventions). An internal function that is exported by mistake, cJSON included, fails here.
 #
-# Usage: cmake -DNM=<nm> -DLIBRARY=<path to the shared library> -DSYSTEM=<CMAKE_SYSTEM_NAME> -P checkExportedSymbols.cmake
+# Usage: cmake -DNM=<nm> -DLIBRARY=<path to the shared library> -DSYSTEM=<CMAKE_SYSTEM_NAME> -P check_exported_symbols.cmake
 
 if(SYSTEM STREQUAL "Darwin")
     set(nm_args -gU)                 # global, defined; names carry a leading underscore
@@ -49,6 +49,8 @@ if(NOT result EQUAL 0)
     message(FATAL_ERROR "nm failed on ${LIBRARY}: ${errors}")
 endif()
 
+set(internal_prefixes cs_data_type_ cs_generic_list_ cs_dictionary_ cs_state_ cs_transition_ cs_state_machine_ cs_recorder_
+                      cs_report_ cs_parents_ cs_integrity_ cs_lookup_ cs_content_ cs_loader_ cs_engine_)
 set(exported "")
 set(refused "")
 
@@ -67,9 +69,16 @@ foreach(line IN LISTS lines)
         continue()                   # toolchain symbols (_init, __bss_start...) and weak or undefined ones
     endif()
     list(APPEND exported "${name}")
-    if(NOT name MATCHES "^cs[A-Z]")
+    if(NOT name MATCHES "^cs_")
         list(APPEND refused "${name}")
+        continue()
     endif()
+    foreach(prefix IN LISTS internal_prefixes)
+        string(FIND "${name}" "${prefix}" position)
+        if(position EQUAL 0)
+            list(APPEND refused "${name}")
+        endif()
+    endforeach()
 endforeach()
 
 list(LENGTH exported count)

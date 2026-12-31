@@ -1,11 +1,11 @@
 """
-File: CorStateError.py
+File: corstate_error.py
 Created Date: Tuesday, December 22nd 2026, 9:04:11 pm
 Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -38,7 +38,7 @@ Date      	By	Comments
 """The errors: their codes, shared with the C version, and the exceptions that carry them.
 
 A refusal to load or to check a machine is an exception, and so are a blocked machine in start() and a wrong use of the
-package. All of them are SMError, with the same three values as the error detail of a machine: code, stateId and message.
+package. All of them are SMError, with the same three values as the error detail of a machine: code, state_id and message.
 """
 
 from dataclasses import dataclass
@@ -86,40 +86,40 @@ class ErrorCode(IntEnum):
 class ErrorDetail:
     """The last error of a machine (D1, B13, B14).
 
-    code is ErrorCode.OK and message is empty when there is none. stateId is the state that the error is about: the blocked one with
+    code is ErrorCode.OK and message is empty when there is none. state_id is the state that the error is about: the blocked one with
     BLOCKED, the one that was active with EXCEPTION. It is None when there is none, as for a false initial transition.
     """
 
     code: ErrorCode = ErrorCode.OK
-    stateId: Optional[int] = None
+    state_id: Optional[int] = None
     message: str = ""
 
 
 class SMError(Exception):
     """Base of every exception of the package."""
 
-    def __init__(self, code: ErrorCode, message: str, stateId: Optional[int] = None) -> None:
+    def __init__(self, code: ErrorCode, message: str, state_id: Optional[int] = None) -> None:
         """Class constructor.
 
         Args:
             code (ErrorCode): what went wrong
             message (str): sentence for the user
-            stateId (int, optional): state that the error is about. Defaults to None.
+            state_id (int, optional): state that the error is about. Defaults to None.
 
         """
         super().__init__(message)
         self.code = code
         self.message = message
-        self.stateId = stateId
+        self.state_id = state_id
 
-    def getDetail(self) -> ErrorDetail:
+    def get_detail(self) -> ErrorDetail:
         """Return the same values as the error detail of a machine.
 
         Returns:
             ErrorDetail: code, state and message
 
         """
-        return ErrorDetail(self.code, self.stateId, self.message)
+        return ErrorDetail(self.code, self.state_id, self.message)
 
 
 class SMArgumentError(SMError, TypeError):

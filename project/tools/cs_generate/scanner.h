@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Fri Dec 25 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,110 +34,110 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef SCANNER_H
-#define SCANNER_H
+#ifndef CS_SCANNER_H
+#define CS_SCANNER_H
 
 #include <stdbool.h>
 #include <stddef.h>
 
 /* The parts of a header or of a source, each after a comment such as STATE DEFINITION. */
-typedef enum Section { SECTION_VARIABLE, SECTION_STATE, SECTION_TRANSITION, SECTION_COUNT } Section;
+typedef enum { SECTION_VARIABLE, SECTION_STATE, SECTION_TRANSITION, SECTION_COUNT } cs_section_t;
 
 /* The macros of corstate.h. */
-typedef enum FunctionMacro { MACRO_NONE, MACRO_ACTION, MACRO_EVALUATION } FunctionMacro;
+typedef enum { MACRO_NONE, MACRO_ACTION, MACRO_EVALUATION } cs_function_macro_t;
 
-/* The parts of a label are joined in one text. A name that the preprocessor replaces is between two PART_NAME. What may be there or not, such as the
- * argument of a call or a branch of #if, is between PART_OPEN and PART_CLOSE. */
-#define PART_NAME '\n'
-#define PART_OPEN '\x01'
-#define PART_CLOSE '\x02'
+/* The parts of a label are joined in one text. A name that the preprocessor replaces is between two CS_SCANNER_PART_NAME. What may be there or not, such as the
+ * argument of a call or a branch of #if, is between CS_SCANNER_PART_OPEN and CS_SCANNER_PART_CLOSE. */
+#define CS_SCANNER_PART_NAME '\n'
+#define CS_SCANNER_PART_OPEN '\x01'
+#define CS_SCANNER_PART_CLOSE '\x02'
 
 /* The name of a string with a backslash, which is not worked out: no macro can have it. */
-#define PART_ESCAPED '\\'
+#define CS_SCANNER_PART_ESCAPED '\\'
 
 /* A function declared or defined outside of any class and of any function body. In a namespace, only those whose symbol does not
  * depend on it are noted, as the others are different functions. */
-typedef struct ScannedFunction {
-    char* m_name;          /* the name that the program uses */
-    char* m_label;         /* the parts of the symbol given by asm("symbol"), or NULL without any */
-    FunctionMacro m_macro; /* the macro that it is written with */
-    size_t m_start;        /* the first word of the declaration */
-    size_t m_end;          /* the sign that ends it: a semicolon, a brace, a comma */
-    bool m_isDefined;
-    bool m_isStatic;
-    bool m_isInline;
-    bool m_isExtern;
-    bool m_isExternC; /* extern "C", alone or by a block */
-    bool m_isUnsure;  /* a word that is not of the language, maybe a macro, may change its name */
-    bool m_hasAttribute;
-    size_t m_depth; /* the number of #if open there */
-    bool m_isInNamespace;
-} ScannedFunction;
+typedef struct {
+    char* name;                /* the name that the program uses */
+    char* label;               /* the parts of the symbol given by asm("symbol"), or NULL without any */
+    cs_function_macro_t macro; /* the macro that it is written with */
+    size_t start;              /* the first word of the declaration */
+    size_t end;                /* the sign that ends it: a semicolon, a brace, a comma */
+    bool is_defined;
+    bool is_static;
+    bool is_inline;
+    bool is_extern;
+    bool is_extern_c; /* extern "C", alone or by a block */
+    bool is_unsure;   /* a word that is not of the language, maybe a macro, may change its name */
+    bool has_attribute;
+    size_t depth; /* the number of #if open there */
+    bool is_in_namespace;
+} cs_scanned_function_t;
 
 /* A comment that starts a section. */
-typedef struct Marker {
-    Section m_section;
-    size_t m_start;
-    size_t m_end;
-} Marker;
+typedef struct {
+    cs_section_t section;
+    size_t start;
+    size_t end;
+} cs_marker_t;
 
 /* A line of the preprocessor. */
-typedef struct Directive {
-    char* m_keyword;
-    char* m_argument;
-    size_t m_start;
-    size_t m_end;
-    size_t m_depth;   /* the number of #if open after it */
-    bool m_isSkipped; /* in #if 0 */
-} Directive;
+typedef struct {
+    char* keyword;
+    char* argument;
+    size_t start;
+    size_t end;
+    size_t depth;    /* the number of #if open after it */
+    bool is_skipped; /* in #if 0 */
+} cs_directive_t;
 
 /* The start of a line where something can be added: not in a comment, a declaration, a body, a class or a namespace. */
-typedef struct FreeLine {
-    size_t m_offset;
-    size_t m_depth; /* the number of #if open there */
-} FreeLine;
+typedef struct {
+    size_t offset;
+    size_t depth; /* the number of #if open there */
+} cs_free_line_t;
 
 /* What a text in C or C++ contains. Offsets are from the start of the text. */
-typedef struct Scan {
-    ScannedFunction* m_functions;
-    size_t m_functionCount;
-    char** m_hiddenNames; /* the functions defined in a namespace that are not noted */
-    size_t m_hiddenCount;
-    char** m_names; /* every word used outside of parentheses and bodies: the variables are among them */
-    size_t m_nameCount;
-    size_t* m_itemEnds; /* the end of each declaration and definition */
-    size_t m_itemCount;
-    Marker* m_markers;
-    size_t m_markerCount;
-    Directive* m_directives;
-    size_t m_directiveCount;
-    FreeLine* m_freeLines;
-    size_t m_freeLineCount;
-    size_t m_firstCode;    /* the first word that is neither a comment nor for the preprocessor */
-    size_t m_lastCode;     /* the end of the last one */
-    const char* m_problem; /* why nothing can be added safely, or NULL */
-    size_t m_problemLine;
-} Scan;
+typedef struct {
+    cs_scanned_function_t* functions;
+    size_t function_count;
+    char** hidden_names; /* the functions defined in a namespace that are not noted */
+    size_t hidden_count;
+    char** names; /* every word used outside of parentheses and bodies: the variables are among them */
+    size_t name_count;
+    size_t* item_ends; /* the end of each declaration and definition */
+    size_t item_count;
+    cs_marker_t* markers;
+    size_t marker_count;
+    cs_directive_t* directives;
+    size_t directive_count;
+    cs_free_line_t* free_lines;
+    size_t free_line_count;
+    size_t first_code;   /* the first word that is neither a comment nor for the preprocessor */
+    size_t last_code;    /* the end of the last one */
+    const char* problem; /* why nothing can be added safely, or NULL */
+    size_t problem_line;
+} cs_scan_t;
 
 /**
  * Find what a text in C or C++ contains, without compiling it: macros are not replaced, and the conditions of the
  * preprocessor are not evaluated, except #if 0.
  * @param text The text, which ends with a NUL character.
- * @return What it contains, to free with freeScan.
+ * @return What it contains, to free with csg_scanner_free_scan.
  */
-Scan scanText(const char* text);
+cs_scan_t csg_scanner_scan_text(const char* text);
 
 /**
  * Join the parts of the value of a macro, as the compiler does. The prefixes of corstate.h are known, and the other names are kept.
  * @param text The value.
  * @return The parts joined, to free, or NULL when the value has something else than strings and names.
  */
-char* joinParts(const char* text);
+char* csg_scanner_join_parts(const char* text);
 
 /**
  * Free a scan.
  * @param scan The scan.
  */
-void freeScan(Scan* scan);
+void csg_scanner_free_scan(cs_scan_t* scan);
 
-#endif /* SCANNER_H */
+#endif /* CS_SCANNER_H */

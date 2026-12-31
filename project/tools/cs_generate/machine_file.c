@@ -1,11 +1,11 @@
 /*
- * File: machineFile.c
+ * File: machine_file.c
  * Created Date: Tuesday, December 22nd 2026, 4:40:36 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,7 +34,7 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "machineFile.h"
+#include "machine_file.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -45,13 +45,13 @@
 /**
  * Stand for any action.
  */
-static void anyAction(void) {}
+static void any_action(void) {}
 
 /**
  * Stand for any evaluation.
  * @return 0.
  */
-static int anyEvaluation(void) { return 0; }
+static int any_evaluation(void) { return 0; }
 
 /**
  * Accept the name of any action.
@@ -59,8 +59,8 @@ static int anyEvaluation(void) { return 0; }
  * @param action Receives a function.
  * @return CS_ERR_OK, or CS_ERR_MISSING_FUNCTION for no name.
  */
-static CsError acceptAction(const char* name, void (**action)(void)) {
-    *action = anyAction;
+static cs_err_t accept_action(const char* name, void (**action)(void)) {
+    *action = any_action;
 
     return name != NULL ? CS_ERR_OK : CS_ERR_MISSING_FUNCTION;
 }
@@ -71,8 +71,8 @@ static CsError acceptAction(const char* name, void (**action)(void)) {
  * @param evaluation Receives a function.
  * @return CS_ERR_OK, or CS_ERR_MISSING_FUNCTION for no name.
  */
-static CsError acceptEvaluation(const char* name, int (**evaluation)(void)) {
-    *evaluation = anyEvaluation;
+static cs_err_t accept_evaluation(const char* name, int (**evaluation)(void)) {
+    *evaluation = any_evaluation;
 
     return name != NULL ? CS_ERR_OK : CS_ERR_MISSING_FUNCTION;
 }
@@ -83,16 +83,16 @@ static CsError acceptEvaluation(const char* name, int (**evaluation)(void)) {
  * @param list The words of the list, each between two spaces.
  * @return Whether it is there.
  */
-static bool isInList(const char* word, const char* list) {
-    char* wanted = formatText(" %s ", word);
-    bool isFound = strstr(list, wanted) != NULL;
+static bool is_in_list(const char* word, const char* list) {
+    char* wanted = csg_util_format_text(" %s ", word);
+    bool is_found = strstr(list, wanted) != NULL;
 
     free(wanted);
 
-    return isFound;
+    return is_found;
 }
 
-bool isUsableName(const char* name, bool isCpp) {
+bool csg_machine_file_is_usable_name(const char* name, bool is_cpp) {
     static const char* both =
         " main asm auto bool break case char const constexpr continue default do double else enum extern false float for goto if inline int long nullptr register return short signed sizeof static "
         "struct switch thread_local true typedef typeof union unsigned void volatile while ";
@@ -107,49 +107,49 @@ bool isUsableName(const char* name, bool isCpp) {
         return false;
     }
 
-    return !isInList(name, both) && !isInList(name, isCpp ? cpp : c);
+    return !is_in_list(name, both) && !is_in_list(name, is_cpp ? cpp : c);
 }
 
 /**
  * Read the path key: the header, then the source.
  * @param machine The machine.
  * @param path The path to the JSON file, for the messages.
- * @param isOutsideAllowed Whether these files may be out of the current folder.
+ * @param is_outside_allowed Whether these files may be out of the current folder.
  * @return Whether it is right; if not, a message was printed.
  */
-static bool readPaths(MachineFile* machine, const char* path, bool isOutsideAllowed) {
-    const cJSON* paths = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(machine->m_sm->m_data, "SM"), "path");
+static bool read_paths(cs_machine_file_t* machine, const char* path, bool is_outside_allowed) {
+    const cJSON* paths = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(machine->sm->data, "SM"), "path");
     const cJSON* header = cJSON_GetArrayItem(paths, 0);
     const cJSON* source = cJSON_GetArrayItem(paths, 1);
 
     if (!cJSON_IsArray(paths) || cJSON_GetArraySize(paths) != 2 || !cJSON_IsString(header) || !cJSON_IsString(source)) {
-        printMessage("%s: SM.path must be the header and the source to complete, [\"robot.hpp\", \"robot.cpp\"] for example", path);
+        csg_util_print_message("%s: SM.path must be the header and the source to complete, [\"robot.hpp\", \"robot.cpp\"] for example", path);
         return false;
     }
 
-    machine->m_headerPath = header->valuestring;
-    machine->m_sourcePath = source->valuestring;
-    machine->m_isSourceCpp = isCppPath(machine->m_sourcePath);
-    machine->m_isCpp = machine->m_isSourceCpp || isCppPath(machine->m_headerPath);
+    machine->header_path = header->valuestring;
+    machine->source_path = source->valuestring;
+    machine->is_source_cpp = csg_paths_is_cpp_path(machine->source_path);
+    machine->is_cpp = machine->is_source_cpp || csg_paths_is_cpp_path(machine->header_path);
 
-    if (!hasCodeExtension(machine->m_headerPath, true) || !hasCodeExtension(machine->m_sourcePath, false)) {
-        printMessage("%s: SM.path must be a header (.h, .hpp, .hh or .hxx) then a source (.c, .cpp, .cc or .cxx), not %s and %s", path, machine->m_headerPath, machine->m_sourcePath);
+    if (!csg_paths_has_code_extension(machine->header_path, true) || !csg_paths_has_code_extension(machine->source_path, false)) {
+        csg_util_print_message("%s: SM.path must be a header (.h, .hpp, .hh or .hxx) then a source (.c, .cpp, .cc or .cxx), not %s and %s", path, machine->header_path, machine->source_path);
         return false;
     }
 
-    if (!isOutsideAllowed && (!isInCurrentFolder(machine->m_headerPath) || !isInCurrentFolder(machine->m_sourcePath))) {
-        const char* outside = isInCurrentFolder(machine->m_headerPath) ? machine->m_sourcePath : machine->m_headerPath;
-        printMessage("%s: %s is outside of the current folder. If you trust this machine, allow it with --allow-outside", path, outside);
+    if (!is_outside_allowed && (!csg_paths_is_in_current_folder(machine->header_path) || !csg_paths_is_in_current_folder(machine->source_path))) {
+        const char* outside = csg_paths_is_in_current_folder(machine->header_path) ? machine->source_path : machine->header_path;
+        csg_util_print_message("%s: %s is outside of the current folder. If you trust this machine, allow it with --allow-outside", path, outside);
         return false;
     }
 
-    if (isSameFile(machine->m_headerPath, machine->m_sourcePath)) {
-        printMessage("%s: SM.path must name two different files, and %s is %s", path, machine->m_headerPath, machine->m_sourcePath);
+    if (csg_paths_is_same_file(machine->header_path, machine->source_path)) {
+        csg_util_print_message("%s: SM.path must name two different files, and %s is %s", path, machine->header_path, machine->source_path);
         return false;
     }
 
-    if (strpbrk(machine->m_headerPath, "\"\\\r\n") != NULL) {
-        printMessage("%s: the header cannot be included: its path contains a quote, a backslash or a newline", path);
+    if (strpbrk(machine->header_path, "\"\\\r\n") != NULL) {
+        csg_util_print_message("%s: the header cannot be included: its path contains a quote, a backslash or a newline", path);
         return false;
     }
 
@@ -161,28 +161,28 @@ static bool readPaths(MachineFile* machine, const char* path, bool isOutsideAllo
  * @param machine The machine, with the paths that come before.
  * @param listed The path.
  * @param path The path to the JSON file, for the messages.
- * @param isOutsideAllowed Whether the file may be out of the current folder.
+ * @param is_outside_allowed Whether the file may be out of the current folder.
  * @return Whether it is right; if not, a message was printed.
  */
-static bool checkListedPath(const MachineFile* machine, const char* listed, const char* path, bool isOutsideAllowed) {
-    if (!hasCodeExtension(listed, true) && !hasCodeExtension(listed, false)) {
-        printMessage("%s: SM.sources can only list headers (.h, .hpp, .hh or .hxx) and sources (.c, .cpp, .cc or .cxx), not \"%s\"", path, listed);
+static bool check_listed_path(const cs_machine_file_t* machine, const char* listed, const char* path, bool is_outside_allowed) {
+    if (!csg_paths_has_code_extension(listed, true) && !csg_paths_has_code_extension(listed, false)) {
+        csg_util_print_message("%s: SM.sources can only list headers (.h, .hpp, .hh or .hxx) and sources (.c, .cpp, .cc or .cxx), not \"%s\"", path, listed);
         return false;
     }
 
-    if (!isOutsideAllowed && !isInCurrentFolder(listed)) {
-        printMessage("%s: %s is outside of the current folder. If you trust this machine, allow it with --allow-outside", path, listed);
+    if (!is_outside_allowed && !csg_paths_is_in_current_folder(listed)) {
+        csg_util_print_message("%s: %s is outside of the current folder. If you trust this machine, allow it with --allow-outside", path, listed);
         return false;
     }
 
-    if (isSameFile(listed, machine->m_headerPath) || isSameFile(listed, machine->m_sourcePath)) {
-        printMessage("%s: SM.sources lists %s, which is already in SM.path", path, listed);
+    if (csg_paths_is_same_file(listed, machine->header_path) || csg_paths_is_same_file(listed, machine->source_path)) {
+        csg_util_print_message("%s: SM.sources lists %s, which is already in SM.path", path, listed);
         return false;
     }
 
-    for (size_t i = 0; i < machine->m_listedCount; i++) {
-        if (isSameFile(listed, machine->m_listedPaths[i])) {
-            printMessage("%s: SM.sources lists the same file twice: %s and %s", path, machine->m_listedPaths[i], listed);
+    for (size_t i = 0; i < machine->listed_count; i++) {
+        if (csg_paths_is_same_file(listed, machine->listed_paths[i])) {
+            csg_util_print_message("%s: SM.sources lists the same file twice: %s and %s", path, machine->listed_paths[i], listed);
             return false;
         }
     }
@@ -194,29 +194,29 @@ static bool checkListedPath(const MachineFile* machine, const char* listed, cons
  * Read the key "sources", which may be absent: the other files of the program that contain functions of the machine.
  * @param machine The machine.
  * @param path The path to the JSON file, for the messages.
- * @param isOutsideAllowed Whether these files may be out of the current folder.
+ * @param is_outside_allowed Whether these files may be out of the current folder.
  * @return Whether it is right; if not, a message was printed.
  */
-static bool readListedPaths(MachineFile* machine, const char* path, bool isOutsideAllowed) {
-    const cJSON* list = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(machine->m_sm->m_data, "SM"), "sources");
+static bool read_listed_paths(cs_machine_file_t* machine, const char* path, bool is_outside_allowed) {
+    const cJSON* list = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(machine->sm->data, "SM"), "sources");
     const cJSON* item = NULL;
-    bool isRight = list == NULL || cJSON_IsArray(list);
+    bool is_right = list == NULL || cJSON_IsArray(list);
 
-    cJSON_ArrayForEach(item, list) { isRight = isRight && cJSON_IsString(item); }
+    cJSON_ArrayForEach(item, list) { is_right = is_right && cJSON_IsString(item); }
 
-    if (!isRight) {
-        printMessage("%s: SM.sources must be a list of paths, [\"src/camera.cpp\"] for example", path);
+    if (!is_right) {
+        csg_util_print_message("%s: SM.sources must be a list of paths, [\"src/camera.cpp\"] for example", path);
         return false;
     }
 
     cJSON_ArrayForEach(item, list) {
-        if (!checkListedPath(machine, item->valuestring, path, isOutsideAllowed)) {
+        if (!check_listed_path(machine, item->valuestring, path, is_outside_allowed)) {
             return false;
         }
 
-        machine->m_listedPaths = (const char**)growArray((void*)machine->m_listedPaths, machine->m_listedCount, sizeof(char*));
-        machine->m_listedPaths[machine->m_listedCount] = item->valuestring;
-        machine->m_listedCount++;
+        machine->listed_paths = (const char**)csg_util_grow_array((void*)machine->listed_paths, machine->listed_count, sizeof(char*));
+        machine->listed_paths[machine->listed_count] = item->valuestring;
+        machine->listed_count++;
     }
 
     return true;
@@ -227,26 +227,26 @@ static bool readListedPaths(MachineFile* machine, const char* path, bool isOutsi
  * evaluation.
  * @param machine The machine.
  * @param name The name.
- * @param isAction Whether it is an action, or an evaluation.
+ * @param is_action Whether it is an action, or an evaluation.
  * @param path The path to the JSON file, for the messages.
  * @return Whether the name is right; if not, a message was printed.
  */
-static bool addName(MachineFile* machine, const char* name, bool isAction, const char* path) {
-    for (size_t i = 0; i < machine->m_functionCount; i++) {
-        if (strcmp(machine->m_functions[i].m_name, name) == 0) {
+static bool add_name(cs_machine_file_t* machine, const char* name, bool is_action, const char* path) {
+    for (size_t i = 0; i < machine->function_count; i++) {
+        if (strcmp(machine->functions[i].name, name) == 0) {
             return true;
         }
     }
 
-    if (!isUsableName(name, machine->m_isCpp)) {
-        printMessage("%s: \"%s\" cannot be the name of a %s function", path, name, machine->m_isCpp ? "C++" : "C");
+    if (!csg_machine_file_is_usable_name(name, machine->is_cpp)) {
+        csg_util_print_message("%s: \"%s\" cannot be the name of a %s function", path, name, machine->is_cpp ? "C++" : "C");
         return false;
     }
 
-    machine->m_functions = (FunctionName*)growArray(machine->m_functions, machine->m_functionCount, sizeof(FunctionName));
-    machine->m_functions[machine->m_functionCount].m_name = name;
-    machine->m_functions[machine->m_functionCount].m_isAction = isAction;
-    machine->m_functionCount++;
+    machine->functions = (cs_function_name_t*)csg_util_grow_array(machine->functions, machine->function_count, sizeof(cs_function_name_t));
+    machine->functions[machine->function_count].name = name;
+    machine->functions[machine->function_count].is_action = is_action;
+    machine->function_count++;
 
     return true;
 }
@@ -257,48 +257,50 @@ static bool addName(MachineFile* machine, const char* name, bool isAction, const
  * @param path The path to the JSON file, for the messages.
  * @return Whether every name is right; if not, a message was printed for each wrong one.
  */
-static bool readNames(MachineFile* machine, const char* path) {
-    const cJSON* details = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(machine->m_sm->m_data, "SM"), "StateMachine");
+static bool read_names(cs_machine_file_t* machine, const char* path) {
+    const cJSON* details = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(machine->sm->data, "SM"), "StateMachine");
     const cJSON* item = NULL;
-    bool isRight = true;
+    bool is_right = true;
 
-    cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(details, "State")) { isRight = addName(machine, cJSON_GetObjectItemCaseSensitive(item, "action")->valuestring, true, path) && isRight; }
+    cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(details, "State")) {
+        is_right = add_name(machine, cJSON_GetObjectItemCaseSensitive(item, "action")->valuestring, true, path) && is_right;
+    }
 
     cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(details, "Transition")) {
-        isRight = addName(machine, cJSON_GetObjectItemCaseSensitive(item, "evaluation")->valuestring, false, path) && isRight;
+        is_right = add_name(machine, cJSON_GetObjectItemCaseSensitive(item, "evaluation")->valuestring, false, path) && is_right;
     }
 
     const cJSON* variables = cJSON_GetObjectItemCaseSensitive(details, "Variable");
-    machine->m_variables = cJSON_IsObject(variables) ? variables : NULL;
+    machine->variables = cJSON_IsObject(variables) ? variables : NULL;
 
-    return isRight;
+    return is_right;
 }
 
-ExitCode loadMachineFile(MachineFile* machine, const char* path, bool isOutsideAllowed) {
-    const FunctionFinder finder = {acceptAction, acceptEvaluation};
+cs_exit_code_t csg_machine_file_load(cs_machine_file_t* machine, const char* path, bool is_outside_allowed) {
+    const cs_function_finder_t finder = {accept_action, accept_evaluation};
 
     memset(machine, 0, sizeof(*machine));
-    machine->m_sm = csCreateStateMachine("generateStateMachine");
+    machine->sm = cs_create_state_machine("cs_generate");
 
-    if (machine->m_sm == NULL) {
-        printMessage("no memory");
+    if (machine->sm == NULL) {
+        csg_util_print_message("no memory");
         return EXIT_BAD_MACHINE;
     }
 
-    if (loadMachine(machine->m_sm, path, false, &finder) != CS_ERR_OK) {
-        printMessage("%s: %s", path, csGetError(machine->m_sm)->m_message);
+    if (cs_loader_load_machine(machine->sm, path, false, &finder) != CS_ERR_OK) {
+        csg_util_print_message("%s: %s", path, cs_get_error(machine->sm)->message);
         return EXIT_BAD_MACHINE;
     }
 
-    bool isRight = readPaths(machine, path, isOutsideAllowed) && readListedPaths(machine, path, isOutsideAllowed) && readNames(machine, path);
+    bool is_right = read_paths(machine, path, is_outside_allowed) && read_listed_paths(machine, path, is_outside_allowed) && read_names(machine, path);
 
-    return isRight ? EXIT_DONE : EXIT_BAD_MACHINE;
+    return is_right ? EXIT_DONE : EXIT_BAD_MACHINE;
 }
 
-void freeMachineFile(MachineFile* machine) {
-    free(machine->m_functions);
-    free((void*)machine->m_listedPaths);
-    machine->m_functions = NULL;
-    machine->m_listedPaths = NULL;
-    csFreeStateMachine(&machine->m_sm);
+void csg_machine_file_free(cs_machine_file_t* machine) {
+    free(machine->functions);
+    free((void*)machine->listed_paths);
+    machine->functions = NULL;
+    machine->listed_paths = NULL;
+    cs_free_state_machine(&machine->sm);
 }

@@ -1,11 +1,11 @@
 /*
- * File: robotMachine.cpp
+ * File: robot_machine.cpp
  * Created Date: Tuesday, December 22nd 2026, 4:09:11 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,35 +34,35 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "usage/robotMachine.hpp"
+#include "usage/robot_machine.hpp"
 
 #include <iostream>
 #include <string>
 
-static std::string robotLog;
-static bool configValid = true;
+static std::string robot_log;
+static bool config_valid = true;
 
-CS_ACTION(readConfig) { robotLog += "read"; }
+CS_ACTION(readConfig) { robot_log += "read"; }
 
-CS_EVALUATION(validConfig) { return configValid ? 1 : 0; }
+CS_EVALUATION(validConfig) { return config_valid ? 1 : 0; }
 
 CS_EVALUATION(in) { return 1; }
 
 CS_EVALUATION(out) { return 1; }
 
-CS_ACTION(moveRobot) { robotLog += " move"; }
+CS_ACTION(moveRobot) { robot_log += " move"; }
 
 void forgottenMacro() { std::cout << "never called" << std::endl; }
 
-void csAction_moveByHand() { robotLog += "hand"; }
+void cs_action_moveByHand() { robot_log += "hand"; }
 
 int validByHand() { return 1; }
 
-void resetRobot() {
-    robotLog.clear();
-    configValid = true;
+void reset_robot() {
+    robot_log.clear();
+    config_valid = true;
 }
 
-void setConfigValid(int isValid) { configValid = isValid != 0; }
+void set_config_valid(int is_valid) { config_valid = is_valid != 0; }
 
-const char* getRobotLog() { return robotLog.c_str(); }
+const char* get_robot_log() { return robot_log.c_str(); }

@@ -1,11 +1,11 @@
 /*
- * File: stateMachine.c
+ * File: state_machine.c
  * Created Date: Friday, December 20th 2024, 2:21:44 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,7 +34,7 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "machine/stateMachine.h"
+#include "machine/state_machine.h"
 
 #include <stdlib.h>
 
@@ -42,49 +42,49 @@
  * Note that a machine changed: it must be checked again, its run cannot go on, and its trace is empty (T9).
  * @param sm The state machine.
  */
-static void forgetCheck(StateMachine* sm) {
-    sm->m_ready = false;
-    sm->m_known = false;
-    resetRun(sm);
+static void forget_check(cs_state_machine_t* sm) {
+    sm->ready = false;
+    sm->known = false;
+    cs_state_machine_reset_run(sm);
 
-    if (sm->m_recorder != NULL) {
-        emptyRecorder(sm->m_recorder);
+    if (sm->recorder != NULL) {
+        cs_recorder_empty(sm->recorder);
     }
 }
 
-StateMachine* csCreateStateMachine(const char* name) {
-    StateMachine* sm = (StateMachine*)malloc(sizeof(StateMachine));
+cs_state_machine_t* cs_create_state_machine(const char* name) {
+    cs_state_machine_t* sm = (cs_state_machine_t*)malloc(sizeof(cs_state_machine_t));
 
     if (sm == NULL) {
         return NULL;
     }
 
-    sm->m_name = (char*)name;
-    sm->m_states = createDict(-1, T_INT);
-    sm->m_transitions = createDict(-1, T_INT);
-    sm->m_statesStack = createList(T_INT);
-    sm->m_data = NULL;
-    sm->m_spareStack = createList(T_INT);
-    sm->m_situation = SITUATION_NONE;
-    sm->m_status = CS_STATUS_RUNNING;
-    sm->m_ready = false;
-    sm->m_stepping = false;
-    atomic_init(&sm->m_stopRequested, false);
-    sm->m_error.m_code = CS_ERR_OK;
-    sm->m_error.m_stateId = CS_NO_ID;
-    sm->m_error.m_message = "";
-    sm->m_message = NULL;
-    sm->m_messageSize = 0;
-    sm->m_reportHandler = NULL;
-    sm->m_reportData = NULL;
-    sm->m_known = false;
-    sm->m_recorder = NULL;
+    sm->name = (char*)name;
+    sm->states = cs_dictionary_create(-1, CS_DATA_TYPE_T_INT);
+    sm->transitions = cs_dictionary_create(-1, CS_DATA_TYPE_T_INT);
+    sm->states_stack = cs_generic_list_create(CS_DATA_TYPE_T_INT);
+    sm->data = NULL;
+    sm->spare_stack = cs_generic_list_create(CS_DATA_TYPE_T_INT);
+    sm->situation = SITUATION_NONE;
+    sm->status = CS_STATUS_RUNNING;
+    sm->ready = false;
+    sm->stepping = false;
+    atomic_init(&sm->stop_requested, false);
+    sm->error.code = CS_ERR_OK;
+    sm->error.state_id = CS_NO_ID;
+    sm->error.message = "";
+    sm->message = NULL;
+    sm->message_size = 0;
+    sm->report_handler = NULL;
+    sm->report_data = NULL;
+    sm->known = false;
+    sm->recorder = NULL;
 
-    if (sm->m_states == NULL || sm->m_transitions == NULL || sm->m_statesStack == NULL || sm->m_spareStack == NULL) {
-        freeDict(&sm->m_states);
-        freeDict(&sm->m_transitions);
-        freeList(&sm->m_statesStack);
-        freeList(&sm->m_spareStack);
+    if (sm->states == NULL || sm->transitions == NULL || sm->states_stack == NULL || sm->spare_stack == NULL) {
+        cs_dictionary_free(&sm->states);
+        cs_dictionary_free(&sm->transitions);
+        cs_generic_list_free(&sm->states_stack);
+        cs_generic_list_free(&sm->spare_stack);
         free(sm);
 
         return NULL;
@@ -93,26 +93,26 @@ StateMachine* csCreateStateMachine(const char* name) {
     return sm;
 }
 
-const char* csGetName(const StateMachine* sm) { return sm != NULL && sm->m_name != NULL ? sm->m_name : ""; }
+const char* cs_get_name(const cs_state_machine_t* sm) { return sm != NULL && sm->name != NULL ? sm->name : ""; }
 
-bool refuseNestedCall(StateMachine* sm, const char* message) {
-    if (sm->m_stepping && sm->m_error.m_code == CS_ERR_OK) {
-        sm->m_error.m_code = CS_ERR_NESTED_CALL;
-        sm->m_error.m_stateId = CS_NO_ID;
-        sm->m_error.m_message = message;
+bool cs_state_machine_refuse_nested_call(cs_state_machine_t* sm, const char* message) {
+    if (sm->stepping && sm->error.code == CS_ERR_OK) {
+        sm->error.code = CS_ERR_NESTED_CALL;
+        sm->error.state_id = CS_NO_ID;
+        sm->error.message = message;
     }
 
-    return sm->m_stepping;
+    return sm->stepping;
 }
 
-State* findState(const StateMachine* sm, int id) { return (State*)getFromDictKey(sm->m_states, &id); }
+cs_state_t* cs_state_machine_find_state(const cs_state_machine_t* sm, int id) { return (cs_state_t*)cs_dictionary_get_by_key(sm->states, &id); }
 
-CsError csAddState(StateMachine* sm, State* state) {
+cs_err_t cs_add_state(cs_state_machine_t* sm, cs_state_t* state) {
     if (sm == NULL) {
         return CS_ERR_INVALID_ARGUMENT;
     }
 
-    if (refuseNestedCall(sm, NESTED_CALL_MESSAGE("csAddState"))) {
+    if (cs_state_machine_refuse_nested_call(sm, CS_STATE_MACHINE_NESTED_CALL_MESSAGE("cs_add_state"))) {
         return CS_ERR_NESTED_CALL;
     }
 
@@ -120,39 +120,39 @@ CsError csAddState(StateMachine* sm, State* state) {
         return CS_ERR_INVALID_ARGUMENT;
     }
 
-    if (state->m_owned) {
+    if (state->owned) {
         return CS_ERR_ALREADY_ADDED;
     }
 
-    forgetCheck(sm);
-    state->m_owned = addToDict(sm->m_states, state, (void*)&state->m_id);
+    forget_check(sm);
+    state->owned = cs_dictionary_add(sm->states, state, (void*)&state->id);
 
-    return state->m_owned ? CS_ERR_OK : CS_ERR_NO_MEMORY;
+    return state->owned ? CS_ERR_OK : CS_ERR_NO_MEMORY;
 }
 
-void csRemoveState(StateMachine* sm, int id) {
-    if (sm == NULL || refuseNestedCall(sm, NESTED_CALL_MESSAGE("csRemoveState"))) {
+void cs_remove_state(cs_state_machine_t* sm, int id) {
+    if (sm == NULL || cs_state_machine_refuse_nested_call(sm, CS_STATE_MACHINE_NESTED_CALL_MESSAGE("cs_remove_state"))) {
         return;
     }
 
-    State* state = findState(sm, id);
+    cs_state_t* state = cs_state_machine_find_state(sm, id);
 
     if (state == NULL) {
         return;
     }
 
-    forgetCheck(sm);
-    removeFromDictKey(sm->m_states, &id);
-    state->m_owned = false;
-    csFreeState(&state);
+    forget_check(sm);
+    cs_dictionary_remove_by_key(sm->states, &id);
+    state->owned = false;
+    cs_free_state(&state);
 }
 
-CsError csAddTransition(StateMachine* sm, Transition* transition) {
+cs_err_t cs_add_transition(cs_state_machine_t* sm, cs_transition_t* transition) {
     if (sm == NULL) {
         return CS_ERR_INVALID_ARGUMENT;
     }
 
-    if (refuseNestedCall(sm, NESTED_CALL_MESSAGE("csAddTransition"))) {
+    if (cs_state_machine_refuse_nested_call(sm, CS_STATE_MACHINE_NESTED_CALL_MESSAGE("cs_add_transition"))) {
         return CS_ERR_NESTED_CALL;
     }
 
@@ -160,72 +160,72 @@ CsError csAddTransition(StateMachine* sm, Transition* transition) {
         return CS_ERR_INVALID_ARGUMENT;
     }
 
-    if (transition->m_owned) {
+    if (transition->owned) {
         return CS_ERR_ALREADY_ADDED;
     }
 
-    forgetCheck(sm);
-    transition->m_owned = addToDict(sm->m_transitions, transition, (void*)&transition->m_id);
+    forget_check(sm);
+    transition->owned = cs_dictionary_add(sm->transitions, transition, (void*)&transition->id);
 
-    return transition->m_owned ? CS_ERR_OK : CS_ERR_NO_MEMORY;
+    return transition->owned ? CS_ERR_OK : CS_ERR_NO_MEMORY;
 }
 
-void csRemoveTransition(StateMachine* sm, int id) {
-    if (sm == NULL || refuseNestedCall(sm, NESTED_CALL_MESSAGE("csRemoveTransition"))) {
+void cs_remove_transition(cs_state_machine_t* sm, int id) {
+    if (sm == NULL || cs_state_machine_refuse_nested_call(sm, CS_STATE_MACHINE_NESTED_CALL_MESSAGE("cs_remove_transition"))) {
         return;
     }
 
-    Transition* transition = (Transition*)getFromDictKey(sm->m_transitions, &id);
+    cs_transition_t* transition = (cs_transition_t*)cs_dictionary_get_by_key(sm->transitions, &id);
 
     if (transition == NULL) {
         return;
     }
 
-    forgetCheck(sm);
-    removeFromDictKey(sm->m_transitions, &id);
-    transition->m_owned = false;
-    csFreeTransition(&transition);
+    forget_check(sm);
+    cs_dictionary_remove_by_key(sm->transitions, &id);
+    transition->owned = false;
+    cs_free_transition(&transition);
 }
 
-void resetRun(StateMachine* sm) {
-    while (getListSize(sm->m_statesStack) > 0) {
-        popLastToSpare(sm->m_statesStack, sm->m_spareStack);
+void cs_state_machine_reset_run(cs_state_machine_t* sm) {
+    while (cs_generic_list_get_size(sm->states_stack) > 0) {
+        cs_generic_list_pop_last_to_spare(sm->states_stack, sm->spare_stack);
     }
 
-    sm->m_situation = SITUATION_NONE;
-    sm->m_status = CS_STATUS_RUNNING;
+    sm->situation = SITUATION_NONE;
+    sm->status = CS_STATUS_RUNNING;
 }
 
-void emptyStateMachine(StateMachine* sm) {
-    forgetCheck(sm);
+void cs_state_machine_empty(cs_state_machine_t* sm) {
+    forget_check(sm);
 
-    while (getDictSize(sm->m_states) > 0) {
-        State* state = (State*)getFromDictIndex(sm->m_states, 0);
-        removeFromDictIndex(sm->m_states, 0);
-        state->m_owned = false;
-        csFreeState(&state);
+    while (cs_dictionary_get_size(sm->states) > 0) {
+        cs_state_t* state = (cs_state_t*)cs_dictionary_get_by_index(sm->states, 0);
+        cs_dictionary_remove_by_index(sm->states, 0);
+        state->owned = false;
+        cs_free_state(&state);
     }
 
-    while (getDictSize(sm->m_transitions) > 0) {
-        Transition* transition = (Transition*)getFromDictIndex(sm->m_transitions, 0);
-        removeFromDictIndex(sm->m_transitions, 0);
-        transition->m_owned = false;
-        csFreeTransition(&transition);
+    while (cs_dictionary_get_size(sm->transitions) > 0) {
+        cs_transition_t* transition = (cs_transition_t*)cs_dictionary_get_by_index(sm->transitions, 0);
+        cs_dictionary_remove_by_index(sm->transitions, 0);
+        transition->owned = false;
+        cs_free_transition(&transition);
     }
 
-    cJSON_Delete(sm->m_data);
-    sm->m_data = NULL;
+    cJSON_Delete(sm->data);
+    sm->data = NULL;
 }
 
-void csFreeStateMachine(StateMachine** sm) {
-    if (sm != NULL && *sm != NULL && !refuseNestedCall(*sm, NESTED_CALL_MESSAGE("csFreeStateMachine"))) {
-        emptyStateMachine(*sm);
-        freeDict(&((*sm)->m_states));
-        freeDict(&((*sm)->m_transitions));
-        freeList(&((*sm)->m_statesStack));
-        freeList(&((*sm)->m_spareStack));
-        freeRecorder(&(*sm)->m_recorder);
-        free((*sm)->m_message);
+void cs_free_state_machine(cs_state_machine_t** sm) {
+    if (sm != NULL && *sm != NULL && !cs_state_machine_refuse_nested_call(*sm, CS_STATE_MACHINE_NESTED_CALL_MESSAGE("cs_free_state_machine"))) {
+        cs_state_machine_empty(*sm);
+        cs_dictionary_free(&((*sm)->states));
+        cs_dictionary_free(&((*sm)->transitions));
+        cs_generic_list_free(&((*sm)->states_stack));
+        cs_generic_list_free(&((*sm)->spare_stack));
+        cs_recorder_free(&(*sm)->recorder);
+        free((*sm)->message);
         free(*sm);
 
         *sm = NULL;

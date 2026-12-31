@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -40,21 +40,21 @@
 #include <stdlib.h>
 
 /* A number that one thread writes and that others read. docs/ARCHITECTURE.md, "The trace", explains the order of the writes. */
-typedef _Atomic uint64_t Word;
+typedef _Atomic uint64_t word_t;
 
 /* A step in the ring. The count and the three last values of the newest one are in the state of the recorder. */
-typedef struct Cell {
-    Word m_firstEvent;
-    Word m_stepsBefore; /* the number of steps before it, kept or not */
-    Word m_time;
-    Word m_last;
-    Word m_shortest;
-    Word m_longest;
-} Cell;
+typedef struct {
+    word_t first_event;
+    word_t steps_before; /* the number of steps before it, kept or not */
+    word_t time;
+    word_t last;
+    word_t shortest;
+    word_t longest;
+} cell_t;
 
 /* The state of a recorder. Cells and events are numbered from the first ever, and are in the rings at their number modulo the
  * length of the ring. */
-typedef enum StateField {
+typedef enum {
     FIRST_CELL, /* the oldest step kept */
     NEXT_CELL,
     FIRST_EVENT, /* the first event of the oldest step kept */
@@ -64,25 +64,25 @@ typedef enum StateField {
     SHORTEST,
     LONGEST,
     FIELD_COUNT
-} StateField;
+} state_field_t;
 
 /* The rings have a place for the step that is running beside all those that the state keeps, so nothing that the published state
  * keeps is ever written again. */
-struct Recorder {
-    size_t m_size; /* the number of events that the state may keep */
-    bool m_isGrouped;
-    time_t m_date;
-    Clock m_clock;
-    uint64_t m_origin;
-    uint64_t m_state[FIELD_COUNT]; /* for the thread that steps the machine only, as the two lines below */
-    uint64_t m_runningTime;
-    size_t m_runningCount; /* it goes on past m_size, although nothing more is written */
-    Word m_version;        /* the published copy of the state is the one of its last bit */
-    Word m_published[2][FIELD_COUNT];
-    size_t m_cellCount; /* m_size + 1 */
-    Cell* m_cells;
-    size_t m_eventCount; /* 2 * m_size */
-    Word* m_events;
+struct cs_recorder {
+    size_t size; /* the number of events that the state may keep */
+    bool is_grouped;
+    time_t date;
+    cs_clock_t clock;
+    uint64_t origin;
+    uint64_t state[FIELD_COUNT]; /* for the thread that steps the machine only, as the two lines below */
+    uint64_t running_time;
+    size_t running_count; /* it goes on past size, although nothing more is written */
+    word_t version;       /* the published copy of the state is the one of its last bit */
+    word_t published[2][FIELD_COUNT];
+    size_t cell_count; /* size + 1 */
+    cell_t* cells;
+    size_t event_count; /* 2 * size */
+    word_t* events;
 };
 
 /**
@@ -90,14 +90,14 @@ struct Recorder {
  * @param word The word.
  * @param value The value.
  */
-static void publish(Word* word, uint64_t value) { atomic_store_explicit(word, value, memory_order_release); }
+static void publish(word_t* word, uint64_t value) { atomic_store_explicit(word, value, memory_order_release); }
 
 /**
  * Read a word, and see every word written before it.
  * @param word The word.
  * @return The value.
  */
-static uint64_t consult(const Word* word) { return atomic_load_explicit(word, memory_order_acquire); }
+static uint64_t consult(const word_t* word) { return atomic_load_explicit(word, memory_order_acquire); }
 
 /**
  * Get the place of a cell.
@@ -105,7 +105,7 @@ static uint64_t consult(const Word* word) { return atomic_load_explicit(word, me
  * @param number The number of the cell.
  * @return The cell.
  */
-static Cell* findCell(const Recorder* recorder, uint64_t number) { return &recorder->m_cells[number % recorder->m_cellCount]; }
+static cell_t* find_cell(const cs_recorder_t* recorder, uint64_t number) { return &recorder->cells[number % recorder->cell_count]; }
 
 /**
  * Get the place of an event.
@@ -113,9 +113,9 @@ static Cell* findCell(const Recorder* recorder, uint64_t number) { return &recor
  * @param number The number of the event.
  * @return The event.
  */
-static Word* findEvent(const Recorder* recorder, uint64_t number) { return &recorder->m_events[number % recorder->m_eventCount]; }
+static word_t* find_event(const cs_recorder_t* recorder, uint64_t number) { return &recorder->events[number % recorder->event_count]; }
 
-uint64_t readMonotonicClock(void) {
+uint64_t cs_recorder_read_monotonic_clock(void) {
     struct timespec now = {0, 0};
     clock_gettime(CLOCK_MONOTONIC, &now);
 
@@ -127,14 +127,14 @@ uint64_t readMonotonicClock(void) {
  * copy, even when this thread is stopped in the middle.
  * @param recorder The recorder.
  */
-static void publishState(Recorder* recorder) {
-    uint64_t version = consult(&recorder->m_version) + 1;
+static void publish_state(cs_recorder_t* recorder) {
+    uint64_t version = consult(&recorder->version) + 1;
 
     for (int i = 0; i < FIELD_COUNT; i++) {
-        publish(&recorder->m_published[version % 2][i], recorder->m_state[i]);
+        publish(&recorder->published[version % 2][i], recorder->state[i]);
     }
 
-    publish(&recorder->m_version, version);
+    publish(&recorder->version, version);
 }
 
 /**
@@ -142,81 +142,81 @@ static void publishState(Recorder* recorder) {
  * which would be given only when it is used.
  * @param recorder The recorder.
  */
-static void touchMemory(Recorder* recorder) {
-    for (size_t i = 0; i < recorder->m_cellCount; i++) {
-        Cell* cell = &recorder->m_cells[i];
-        Word* words[] = {&cell->m_firstEvent, &cell->m_stepsBefore, &cell->m_time, &cell->m_last, &cell->m_shortest, &cell->m_longest};
+static void touch_memory(cs_recorder_t* recorder) {
+    for (size_t i = 0; i < recorder->cell_count; i++) {
+        cell_t* cell = &recorder->cells[i];
+        word_t* words[] = {&cell->first_event, &cell->steps_before, &cell->time, &cell->last, &cell->shortest, &cell->longest};
 
         for (size_t j = 0; j < sizeof(words) / sizeof(words[0]); j++) {
             publish(words[j], 0);
         }
     }
 
-    for (size_t i = 0; i < recorder->m_eventCount; i++) {
-        publish(&recorder->m_events[i], 0);
+    for (size_t i = 0; i < recorder->event_count; i++) {
+        publish(&recorder->events[i], 0);
     }
 }
 
-Recorder* createRecorder(size_t size, bool isGrouped, Clock clock) {
-    Recorder* recorder = size < SIZE_MAX / sizeof(Cell) ? (Recorder*)calloc(1, sizeof(Recorder)) : NULL;
+cs_recorder_t* cs_recorder_create(size_t size, bool is_grouped, cs_clock_t clock) {
+    cs_recorder_t* recorder = size < SIZE_MAX / sizeof(cell_t) ? (cs_recorder_t*)calloc(1, sizeof(cs_recorder_t)) : NULL;
 
     if (recorder == NULL) {
         return NULL;
     }
 
-    recorder->m_size = size;
-    recorder->m_isGrouped = isGrouped;
-    recorder->m_clock = clock;
-    recorder->m_cellCount = size + 1;
-    recorder->m_eventCount = 2 * size;
-    recorder->m_cells = (Cell*)malloc(recorder->m_cellCount * sizeof(Cell));
-    recorder->m_events = (Word*)malloc(recorder->m_eventCount * sizeof(Word));
+    recorder->size = size;
+    recorder->is_grouped = is_grouped;
+    recorder->clock = clock;
+    recorder->cell_count = size + 1;
+    recorder->event_count = 2 * size;
+    recorder->cells = (cell_t*)malloc(recorder->cell_count * sizeof(cell_t));
+    recorder->events = (word_t*)malloc(recorder->event_count * sizeof(word_t));
 
-    if (recorder->m_cells == NULL || recorder->m_events == NULL) {
-        freeRecorder(&recorder);
+    if (recorder->cells == NULL || recorder->events == NULL) {
+        cs_recorder_free(&recorder);
 
         return NULL;
     }
 
-    touchMemory(recorder);
-    publishState(recorder);
-    recorder->m_date = time(NULL);
-    recorder->m_origin = clock();
+    touch_memory(recorder);
+    publish_state(recorder);
+    recorder->date = time(NULL);
+    recorder->origin = clock();
 
     return recorder;
 }
 
-void freeRecorder(Recorder** recorder) {
+void cs_recorder_free(cs_recorder_t** recorder) {
     if (*recorder != NULL) {
-        free((*recorder)->m_cells);
-        free((*recorder)->m_events);
+        free((*recorder)->cells);
+        free((*recorder)->events);
         free(*recorder);
         *recorder = NULL;
     }
 }
 
-void emptyRecorder(Recorder* recorder) {
-    recorder->m_state[FIRST_CELL] = recorder->m_state[NEXT_CELL];
-    recorder->m_state[FIRST_EVENT] = recorder->m_state[NEXT_EVENT];
-    recorder->m_state[STEP_COUNT] = 0;
-    publishState(recorder);
+void cs_recorder_empty(cs_recorder_t* recorder) {
+    recorder->state[FIRST_CELL] = recorder->state[NEXT_CELL];
+    recorder->state[FIRST_EVENT] = recorder->state[NEXT_EVENT];
+    recorder->state[STEP_COUNT] = 0;
+    publish_state(recorder);
 }
 
-void beginRecordedStep(Recorder* recorder, bool isFirst) {
-    recorder->m_runningCount = 0;
-    recorder->m_runningTime = (recorder->m_clock() - recorder->m_origin) / 1000;
+void cs_recorder_begin_recorded_step(cs_recorder_t* recorder, bool is_first) {
+    recorder->running_count = 0;
+    recorder->running_time = (recorder->clock() - recorder->origin) / 1000;
 
-    if (isFirst) {
-        recordEvent(recorder, RECORD_START, 0);
+    if (is_first) {
+        cs_recorder_record_event(recorder, RECORD_START, 0);
     }
 }
 
-void recordEvent(Recorder* recorder, RecordType type, int id) {
-    if (recorder->m_runningCount < recorder->m_size) {
-        publish(findEvent(recorder, recorder->m_state[NEXT_EVENT] + recorder->m_runningCount), (uint64_t)type << 32 | (uint32_t)id);
+void cs_recorder_record_event(cs_recorder_t* recorder, cs_record_type_t type, int id) {
+    if (recorder->running_count < recorder->size) {
+        publish(find_event(recorder, recorder->state[NEXT_EVENT] + recorder->running_count), (uint64_t)type << 32 | (uint32_t)id);
     }
 
-    recorder->m_runningCount++;
+    recorder->running_count++;
 }
 
 /**
@@ -224,21 +224,21 @@ void recordEvent(Recorder* recorder, RecordType type, int id) {
  * @param recorder The recorder.
  * @return Whether it did.
  */
-static bool isRepeated(const Recorder* recorder) {
-    const uint64_t* state = recorder->m_state;
+static bool is_repeated(const cs_recorder_t* recorder) {
+    const uint64_t* state = recorder->state;
 
     if (state[FIRST_CELL] == state[NEXT_CELL]) {
         return false;
     }
 
-    uint64_t firstEvent = consult(&findCell(recorder, state[NEXT_CELL] - 1)->m_firstEvent);
+    uint64_t first_event = consult(&find_cell(recorder, state[NEXT_CELL] - 1)->first_event);
 
-    if (state[NEXT_EVENT] - firstEvent != recorder->m_runningCount) {
+    if (state[NEXT_EVENT] - first_event != recorder->running_count) {
         return false;
     }
 
-    for (size_t i = 0; i < recorder->m_runningCount; i++) {
-        if (consult(findEvent(recorder, firstEvent + i)) != consult(findEvent(recorder, state[NEXT_EVENT] + i))) {
+    for (size_t i = 0; i < recorder->running_count; i++) {
+        if (consult(find_event(recorder, first_event + i)) != consult(find_event(recorder, state[NEXT_EVENT] + i))) {
             return false;
         }
     }
@@ -250,26 +250,26 @@ static bool isRepeated(const Recorder* recorder) {
  * Count the step that is running with the newest one kept (T5).
  * @param recorder The recorder.
  */
-static void countStep(Recorder* recorder) {
-    uint64_t* state = recorder->m_state;
-    uint64_t interval = recorder->m_runningTime - state[LAST];
-    bool isSecond = state[STEP_COUNT] - consult(&findCell(recorder, state[NEXT_CELL] - 1)->m_stepsBefore) == 1;
+static void count_step(cs_recorder_t* recorder) {
+    uint64_t* state = recorder->state;
+    uint64_t interval = recorder->running_time - state[LAST];
+    bool is_second = state[STEP_COUNT] - consult(&find_cell(recorder, state[NEXT_CELL] - 1)->steps_before) == 1;
 
-    state[SHORTEST] = isSecond || interval < state[SHORTEST] ? interval : state[SHORTEST];
-    state[LONGEST] = isSecond || interval > state[LONGEST] ? interval : state[LONGEST];
-    state[LAST] = recorder->m_runningTime;
+    state[SHORTEST] = is_second || interval < state[SHORTEST] ? interval : state[SHORTEST];
+    state[LONGEST] = is_second || interval > state[LONGEST] ? interval : state[LONGEST];
+    state[LAST] = recorder->running_time;
 }
 
 /**
  * Drop the oldest steps, until there is room for the one that is running, or none is left (T4).
  * @param recorder The recorder.
  */
-static void makeRoom(Recorder* recorder) {
-    uint64_t* state = recorder->m_state;
+static void make_room(cs_recorder_t* recorder) {
+    uint64_t* state = recorder->state;
 
-    while (state[FIRST_CELL] < state[NEXT_CELL] && state[NEXT_EVENT] - state[FIRST_EVENT] + recorder->m_runningCount > recorder->m_size) {
+    while (state[FIRST_CELL] < state[NEXT_CELL] && state[NEXT_EVENT] - state[FIRST_EVENT] + recorder->running_count > recorder->size) {
         state[FIRST_CELL]++;
-        state[FIRST_EVENT] = state[FIRST_CELL] < state[NEXT_CELL] ? consult(&findCell(recorder, state[FIRST_CELL])->m_firstEvent) : state[NEXT_EVENT];
+        state[FIRST_EVENT] = state[FIRST_CELL] < state[NEXT_CELL] ? consult(&find_cell(recorder, state[FIRST_CELL])->first_event) : state[NEXT_EVENT];
     }
 }
 
@@ -278,44 +278,44 @@ static void makeRoom(Recorder* recorder) {
  * which will not change any more, go to its cell.
  * @param recorder The recorder.
  */
-static void keepStep(Recorder* recorder) {
-    uint64_t* state = recorder->m_state;
-    Cell* cell = findCell(recorder, state[NEXT_CELL]);
+static void keep_step(cs_recorder_t* recorder) {
+    uint64_t* state = recorder->state;
+    cell_t* cell = find_cell(recorder, state[NEXT_CELL]);
 
     if (state[FIRST_CELL] < state[NEXT_CELL]) {
-        Cell* before = findCell(recorder, state[NEXT_CELL] - 1);
-        publish(&before->m_last, state[LAST]);
-        publish(&before->m_shortest, state[SHORTEST]);
-        publish(&before->m_longest, state[LONGEST]);
+        cell_t* before = find_cell(recorder, state[NEXT_CELL] - 1);
+        publish(&before->last, state[LAST]);
+        publish(&before->shortest, state[SHORTEST]);
+        publish(&before->longest, state[LONGEST]);
     }
 
-    publish(&cell->m_firstEvent, state[NEXT_EVENT]);
-    publish(&cell->m_stepsBefore, state[STEP_COUNT]);
-    publish(&cell->m_time, recorder->m_runningTime);
+    publish(&cell->first_event, state[NEXT_EVENT]);
+    publish(&cell->steps_before, state[STEP_COUNT]);
+    publish(&cell->time, recorder->running_time);
     state[NEXT_CELL]++;
-    state[NEXT_EVENT] += recorder->m_runningCount;
-    state[LAST] = recorder->m_runningTime;
+    state[NEXT_EVENT] += recorder->running_count;
+    state[LAST] = recorder->running_time;
     state[SHORTEST] = 0;
     state[LONGEST] = 0;
 }
 
-void endRecordedStep(Recorder* recorder) {
-    if (recorder->m_runningCount == 0) {
+void cs_recorder_end_recorded_step(cs_recorder_t* recorder) {
+    if (recorder->running_count == 0) {
         return;
     }
 
-    if (recorder->m_isGrouped && isRepeated(recorder)) {
-        countStep(recorder);
+    if (recorder->is_grouped && is_repeated(recorder)) {
+        count_step(recorder);
     } else {
-        makeRoom(recorder);
+        make_room(recorder);
 
-        if (recorder->m_runningCount <= recorder->m_size) {
-            keepStep(recorder);
+        if (recorder->running_count <= recorder->size) {
+            keep_step(recorder);
         }
     }
 
-    recorder->m_state[STEP_COUNT]++;
-    publishState(recorder);
+    recorder->state[STEP_COUNT]++;
+    publish_state(recorder);
 }
 
 /**
@@ -324,16 +324,16 @@ void endRecordedStep(Recorder* recorder) {
  * @param recorder The recorder.
  * @param state Receives the state.
  */
-static void readState(const Recorder* recorder, uint64_t state[FIELD_COUNT]) {
+static void read_state(const cs_recorder_t* recorder, uint64_t state[FIELD_COUNT]) {
     uint64_t version = 0;
 
     do {
-        version = consult(&recorder->m_version);
+        version = consult(&recorder->version);
 
         for (int i = 0; i < FIELD_COUNT; i++) {
-            state[i] = consult(&recorder->m_published[version % 2][i]);
+            state[i] = consult(&recorder->published[version % 2][i]);
         }
-    } while (consult(&recorder->m_version) != version);
+    } while (consult(&recorder->version) != version);
 }
 
 /**
@@ -342,22 +342,22 @@ static void readState(const Recorder* recorder, uint64_t state[FIELD_COUNT]) {
  * @param state The state.
  * @param recording Receives them.
  */
-static void copyRings(const Recorder* recorder, const uint64_t state[FIELD_COUNT], Recording* recording) {
-    recording->m_stepCount = (size_t)(state[NEXT_CELL] - state[FIRST_CELL]);
+static void copy_rings(const cs_recorder_t* recorder, const uint64_t state[FIELD_COUNT], cs_recording_t* recording) {
+    recording->step_count = (size_t)(state[NEXT_CELL] - state[FIRST_CELL]);
 
-    for (size_t i = 0; i < recording->m_stepCount; i++) {
-        const Cell* cell = findCell(recorder, state[FIRST_CELL] + i);
-        RecordedStep* step = &recording->m_steps[i];
-        step->m_firstEvent = (size_t)(consult(&cell->m_firstEvent) - state[FIRST_EVENT]);
-        step->m_count = consult(&cell->m_stepsBefore);
-        step->m_time = consult(&cell->m_time);
-        step->m_last = consult(&cell->m_last);
-        step->m_shortest = consult(&cell->m_shortest);
-        step->m_longest = consult(&cell->m_longest);
+    for (size_t i = 0; i < recording->step_count; i++) {
+        const cell_t* cell = find_cell(recorder, state[FIRST_CELL] + i);
+        cs_recorded_step_t* step = &recording->steps[i];
+        step->first_event = (size_t)(consult(&cell->first_event) - state[FIRST_EVENT]);
+        step->count = consult(&cell->steps_before);
+        step->time = consult(&cell->time);
+        step->last = consult(&cell->last);
+        step->shortest = consult(&cell->shortest);
+        step->longest = consult(&cell->longest);
     }
 
     for (uint64_t i = state[FIRST_EVENT]; i < state[NEXT_EVENT]; i++) {
-        recording->m_events[i - state[FIRST_EVENT]] = consult(findEvent(recorder, i));
+        recording->events[i - state[FIRST_EVENT]] = consult(find_event(recorder, i));
     }
 }
 
@@ -366,46 +366,46 @@ static void copyRings(const Recorder* recorder, const uint64_t state[FIELD_COUNT
  * begins, and the newest one where the state ends.
  * @param recording The copy.
  * @param state The state it was made from.
- * @param droppedCount The number of steps to take out, less than there are, unless there is none.
+ * @param dropped_count The number of steps to take out, less than there are, unless there is none.
  */
-static void arrangeSteps(Recording* recording, const uint64_t state[FIELD_COUNT], size_t droppedCount) {
-    recording->m_stepCount -= droppedCount;
-    recording->m_lostCount = state[STEP_COUNT];
+static void arrange_steps(cs_recording_t* recording, const uint64_t state[FIELD_COUNT], size_t dropped_count) {
+    recording->step_count -= dropped_count;
+    recording->lost_count = state[STEP_COUNT];
 
-    for (size_t i = 0; i < recording->m_stepCount; i++) {
-        recording->m_steps[i] = recording->m_steps[i + droppedCount];
+    for (size_t i = 0; i < recording->step_count; i++) {
+        recording->steps[i] = recording->steps[i + dropped_count];
     }
 
-    if (recording->m_stepCount > 0) {
-        RecordedStep* newest = &recording->m_steps[recording->m_stepCount - 1];
-        newest->m_last = state[LAST];
-        newest->m_shortest = state[SHORTEST];
-        newest->m_longest = state[LONGEST];
-        recording->m_lostCount = recording->m_steps[0].m_count;
+    if (recording->step_count > 0) {
+        cs_recorded_step_t* newest = &recording->steps[recording->step_count - 1];
+        newest->last = state[LAST];
+        newest->shortest = state[SHORTEST];
+        newest->longest = state[LONGEST];
+        recording->lost_count = recording->steps[0].count;
     }
 
-    for (size_t i = 0; i < recording->m_stepCount; i++) {
-        bool isNewest = i + 1 == recording->m_stepCount;
-        RecordedStep* step = &recording->m_steps[i];
-        step->m_eventCount = (isNewest ? (size_t)(state[NEXT_EVENT] - state[FIRST_EVENT]) : step[1].m_firstEvent) - step->m_firstEvent;
-        step->m_count = (isNewest ? state[STEP_COUNT] : step[1].m_count) - step->m_count;
+    for (size_t i = 0; i < recording->step_count; i++) {
+        bool is_newest = i + 1 == recording->step_count;
+        cs_recorded_step_t* step = &recording->steps[i];
+        step->event_count = (is_newest ? (size_t)(state[NEXT_EVENT] - state[FIRST_EVENT]) : step[1].first_event) - step->first_event;
+        step->count = (is_newest ? state[STEP_COUNT] : step[1].count) - step->count;
     }
 }
 
-Recording* copyRecorder(const Recorder* recorder) {
-    Recording* recording = (Recording*)calloc(1, sizeof(Recording));
+cs_recording_t* cs_recorder_copy(const cs_recorder_t* recorder) {
+    cs_recording_t* recording = (cs_recording_t*)calloc(1, sizeof(cs_recording_t));
 
     if (recording == NULL) {
         return NULL;
     }
 
-    recording->m_date = recorder->m_date;
-    recording->m_isGrouped = recorder->m_isGrouped;
-    recording->m_steps = recorder->m_size <= SIZE_MAX / sizeof(RecordedStep) ? (RecordedStep*)malloc(recorder->m_size * sizeof(RecordedStep)) : NULL;
-    recording->m_events = (uint64_t*)malloc(recorder->m_size * sizeof(uint64_t));
+    recording->date = recorder->date;
+    recording->is_grouped = recorder->is_grouped;
+    recording->steps = recorder->size <= SIZE_MAX / sizeof(cs_recorded_step_t) ? (cs_recorded_step_t*)malloc(recorder->size * sizeof(cs_recorded_step_t)) : NULL;
+    recording->events = (uint64_t*)malloc(recorder->size * sizeof(uint64_t));
 
-    if (recording->m_steps == NULL || recording->m_events == NULL) {
-        freeRecording(&recording);
+    if (recording->steps == NULL || recording->events == NULL) {
+        cs_recorder_free_recording(&recording);
 
         return NULL;
     }
@@ -414,25 +414,25 @@ Recording* copyRecorder(const Recorder* recorder) {
     uint64_t later[FIELD_COUNT];
 
     do {
-        readState(recorder, state);
-        copyRings(recorder, state, recording);
-        readState(recorder, later);
+        read_state(recorder, state);
+        copy_rings(recorder, state, recording);
+        read_state(recorder, later);
     } while (state[FIRST_CELL] < state[NEXT_CELL] && later[FIRST_CELL] >= state[NEXT_CELL]);
 
-    arrangeSteps(recording, state, recording->m_stepCount > 0 ? (size_t)(later[FIRST_CELL] - state[FIRST_CELL]) : 0);
+    arrange_steps(recording, state, recording->step_count > 0 ? (size_t)(later[FIRST_CELL] - state[FIRST_CELL]) : 0);
 
     return recording;
 }
 
-void freeRecording(Recording** recording) {
+void cs_recorder_free_recording(cs_recording_t** recording) {
     if (*recording != NULL) {
-        free((*recording)->m_steps);
-        free((*recording)->m_events);
+        free((*recording)->steps);
+        free((*recording)->events);
         free(*recording);
         *recording = NULL;
     }
 }
 
-RecordType getRecordType(uint64_t event) { return (RecordType)(event >> 32); }
+cs_record_type_t cs_recorder_get_record_type(uint64_t event) { return (cs_record_type_t)(event >> 32); }
 
-int getRecordId(uint64_t event) { return (int)(uint32_t)event; }
+int cs_recorder_get_record_id(uint64_t event) { return (int)(uint32_t)event; }

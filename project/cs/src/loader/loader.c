@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -47,42 +47,42 @@
 
 #define NAME_FORMAT "\"%s\" is not a function name: use ASCII letters, digits and _, and do not start with a digit"
 
-CsError csLoadJSONFile(StateMachine* sm, const char* filename, bool strict) {
-    const FunctionFinder finder = {findAction, findEvaluation};
+cs_err_t cs_load_json_file(cs_state_machine_t* sm, const char* filename, bool strict) {
+    const cs_function_finder_t finder = {cs_lookup_find_action, cs_lookup_find_evaluation};
 
     if (sm == NULL) {
         return CS_ERR_INVALID_ARGUMENT;
     }
 
-    if (refuseNestedCall(sm, NESTED_CALL_MESSAGE("csLoadJSONFile"))) {
+    if (cs_state_machine_refuse_nested_call(sm, CS_STATE_MACHINE_NESTED_CALL_MESSAGE("cs_load_json_file"))) {
         return CS_ERR_NESTED_CALL;
     }
 
-    return loadMachine(sm, filename, strict, &finder);
+    return cs_loader_load_machine(sm, filename, strict, &finder);
 }
 
-CsError loadMachine(StateMachine* sm, const char* filename, bool strict, const FunctionFinder* finder) {
-    clearError(sm);
+cs_err_t cs_loader_load_machine(cs_state_machine_t* sm, const char* filename, bool strict, const cs_function_finder_t* finder) {
+    cs_report_clear_error(sm);
 
     if (filename == NULL) {
-        return setFixedError(sm, CS_ERR_INVALID_ARGUMENT, "no file name");
+        return cs_report_set_fixed_error(sm, CS_ERR_INVALID_ARGUMENT, "no file name");
     }
 
-    if (getDictSize(sm->m_states) > 0 || getDictSize(sm->m_transitions) > 0) {
-        return setFixedError(sm, CS_ERR_NOT_EMPTY, "a file is loaded into an empty machine only");
+    if (cs_dictionary_get_size(sm->states) > 0 || cs_dictionary_get_size(sm->transitions) > 0) {
+        return cs_report_set_fixed_error(sm, CS_ERR_NOT_EMPTY, "a file is loaded into an empty machine only");
     }
 
-    emptyStateMachine(sm);
-    CsError error = readJSONFile(sm, filename);
+    cs_state_machine_empty(sm);
+    cs_err_t error = cs_loader_read_json_file(sm, filename);
 
     if (error == CS_ERR_OK) {
-        error = initSMByTFF(sm, finder);
+        error = cs_loader_init_sm_by_tff(sm, finder);
     }
     if (error == CS_ERR_OK) {
-        error = csCheckStateMachineIntegrity(sm, strict);
+        error = cs_check_state_machine_integrity(sm, strict);
     }
     if (error != CS_ERR_OK) {
-        emptyStateMachine(sm);
+        cs_state_machine_empty(sm);
     }
 
     return error;
@@ -96,48 +96,48 @@ CsError loadMachine(StateMachine* sm, const char* filename, bool strict, const F
  * @param size The size of the text.
  * @return The error code.
  */
-static CsError parseMachine(StateMachine* sm, const char* filename, const char* text, size_t size) {
-    TextProblem problem = findTextProblem(text, size);
+static cs_err_t parse_machine(cs_state_machine_t* sm, const char* filename, const char* text, size_t size) {
+    cs_text_problem_t problem = cs_content_find_text_problem(text, size);
     const char* key = NULL;
 
-    if (problem.m_text != NULL) {
-        return setError(sm, CS_ERR_INVALID_JSON, CS_NO_ID, "%s is not strict JSON, line %zu, column %zu: %s", filename, problem.m_line, problem.m_column, problem.m_text);
+    if (problem.text != NULL) {
+        return cs_report_set_error(sm, CS_ERR_INVALID_JSON, CS_NO_ID, "%s is not strict JSON, line %zu, column %zu: %s", filename, problem.line, problem.column, problem.text);
     }
 
-    sm->m_data = parseText(text);
+    sm->data = cs_content_parse_text(text);
 
-    if (sm->m_data == NULL) {
-        return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to read the file");
+    if (sm->data == NULL) {
+        return cs_report_set_fixed_error(sm, CS_ERR_NO_MEMORY, "no memory to read the file");
     }
 
-    if (!findRepeatedKey(sm->m_data, &key)) {
-        return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to read the file");
+    if (!cs_content_find_repeated_key(sm->data, &key)) {
+        return cs_report_set_fixed_error(sm, CS_ERR_NO_MEMORY, "no memory to read the file");
     }
 
-    return key == NULL ? CS_ERR_OK : setError(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, "%s has the key \"%s\" twice in the same object", filename, key);
+    return key == NULL ? CS_ERR_OK : cs_report_set_error(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, "%s has the key \"%s\" twice in the same object", filename, key);
 }
 
-CsError readJSONFile(StateMachine* sm, const char* filename) {
+cs_err_t cs_loader_read_json_file(cs_state_machine_t* sm, const char* filename) {
     FILE* file = fopen(filename, "r");
 
     if (file == NULL) {
-        return setError(sm, CS_ERR_FILE_NOT_READ, CS_NO_ID, "%s cannot be opened", filename);
+        return cs_report_set_error(sm, CS_ERR_FILE_NOT_READ, CS_NO_ID, "%s cannot be opened", filename);
     }
 
     char* text = NULL;
     size_t size = 0;
-    bool hasMemory = readContent(file, &text, &size);
-    bool isRead = !ferror(file);
-    CsError error = CS_ERR_OK;
+    bool has_memory = cs_content_read(file, &text, &size);
+    bool is_read = !ferror(file);
+    cs_err_t error = CS_ERR_OK;
 
     fclose(file);
 
-    if (!hasMemory) {
-        error = setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to read the file");
-    } else if (!isRead) {
-        error = setError(sm, CS_ERR_FILE_NOT_READ, CS_NO_ID, "%s cannot be read", filename);
+    if (!has_memory) {
+        error = cs_report_set_fixed_error(sm, CS_ERR_NO_MEMORY, "no memory to read the file");
+    } else if (!is_read) {
+        error = cs_report_set_error(sm, CS_ERR_FILE_NOT_READ, CS_NO_ID, "%s cannot be read", filename);
     } else {
-        error = parseMachine(sm, filename, text, size);
+        error = parse_machine(sm, filename, text, size);
     }
 
     free(text);
@@ -151,7 +151,7 @@ CsError readJSONFile(StateMachine* sm, const char* filename) {
  * @param key The key.
  * @return The object, or NULL when it is missing or is something else.
  */
-static const cJSON* getObject(const cJSON* parent, const char* key) {
+static const cJSON* get_object(const cJSON* parent, const char* key) {
     const cJSON* item = cJSON_GetObjectItemCaseSensitive(parent, key);
 
     return cJSON_IsObject(item) ? item : NULL;
@@ -164,7 +164,7 @@ static const cJSON* getObject(const cJSON* parent, const char* key) {
  * @param number The number, unchanged when it is refused.
  * @return Whether the value is a whole number from the minimum to CS_MAX_ID.
  */
-static bool readNumber(const cJSON* item, int minimum, int* number) {
+static bool read_number(const cJSON* item, int minimum, int* number) {
     if (!cJSON_IsNumber(item) || !(item->valuedouble >= minimum && item->valuedouble <= CS_MAX_ID)) {
         return false;
     }
@@ -185,14 +185,14 @@ static bool readNumber(const cJSON* item, int minimum, int* number) {
  * @param end The end, unchanged when it is refused.
  * @return Whether the value is an end.
  */
-static bool readEnd(const cJSON* item, int infinity, int* end) {
+static bool read_end(const cJSON* item, int infinity, int* end) {
     if (cJSON_IsString(item) && strcmp(item->valuestring, "inf") == 0) {
         *end = infinity;
 
         return true;
     }
 
-    return readNumber(item, -CS_MAX_ID, end);
+    return read_number(item, -CS_MAX_ID, end);
 }
 
 /**
@@ -202,7 +202,7 @@ static bool readEnd(const cJSON* item, int infinity, int* end) {
  * @param value The value, false when the key is absent.
  * @return Whether the key is absent, true or false.
  */
-static bool readFlag(const cJSON* parent, const char* key, bool* value) {
+static bool read_flag(const cJSON* parent, const char* key, bool* value) {
     const cJSON* item = cJSON_GetObjectItemCaseSensitive(parent, key);
 
     *value = cJSON_IsTrue(item);
@@ -219,128 +219,128 @@ static bool readFlag(const cJSON* parent, const char* key, bool* value) {
  * @param name The name.
  * @return The error code.
  */
-static CsError endSearch(StateMachine* sm, CsError result, List* missing, char* name) {
-    if (result == CS_ERR_OK || (result == CS_ERR_MISSING_FUNCTION && inList(missing, name))) {
+static cs_err_t end_search(cs_state_machine_t* sm, cs_err_t result, cs_list_t* missing, char* name) {
+    if (result == CS_ERR_OK || (result == CS_ERR_MISSING_FUNCTION && cs_generic_list_contains(missing, name))) {
         return CS_ERR_OK;
     }
 
-    if (result != CS_ERR_MISSING_FUNCTION || !addToList(missing, name)) {
-        return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to load the machine");
+    if (result != CS_ERR_MISSING_FUNCTION || !cs_generic_list_add(missing, name)) {
+        return cs_report_set_fixed_error(sm, CS_ERR_NO_MEMORY, "no memory to load the machine");
     }
 
     return CS_ERR_OK;
 }
 
-CsError initStByTFF(StateMachine* sm, State* state, const cJSON* parsedState, List* missing, const FunctionFinder* finder) {
-    const char* name = parsedState->string;
-    const cJSON* action = cJSON_GetObjectItemCaseSensitive(parsedState, "action");
-    const cJSON* parent = cJSON_GetObjectItemCaseSensitive(parsedState, "parent");
+cs_err_t cs_loader_init_st_by_tff(cs_state_machine_t* sm, cs_state_t* state, const cJSON* parsed_state, cs_list_t* missing, const cs_function_finder_t* finder) {
+    const char* name = parsed_state->string;
+    const cJSON* action = cJSON_GetObjectItemCaseSensitive(parsed_state, "action");
+    const cJSON* parent = cJSON_GetObjectItemCaseSensitive(parsed_state, "parent");
     void (*fct)(void) = NULL;
-    bool isEncapsulating = false;
+    bool is_encapsulating = false;
 
-    csSetStName(state, name);
+    cs_set_st_name(state, name);
 
-    if (!readNumber(cJSON_GetObjectItemCaseSensitive(parsedState, "id"), 0, &state->m_id)) {
-        return setError(sm, CS_ERR_INVALID_ID, CS_NO_ID, "the ID of state %s is not a whole number from 0 to %d", name, CS_MAX_ID);
+    if (!read_number(cJSON_GetObjectItemCaseSensitive(parsed_state, "id"), 0, &state->id)) {
+        return cs_report_set_error(sm, CS_ERR_INVALID_ID, CS_NO_ID, "the ID of state %s is not a whole number from 0 to %d", name, CS_MAX_ID);
     }
 
-    if (parent != NULL && !readNumber(parent, 0, &state->m_parentId)) {
-        return setError(sm, CS_ERR_INVALID_PARENT, state->m_id, "the parent of state %d (%s) is not the ID of a state", state->m_id, name);
+    if (parent != NULL && !read_number(parent, 0, &state->parent_id)) {
+        return cs_report_set_error(sm, CS_ERR_INVALID_PARENT, state->id, "the parent of state %d (%s) is not the ID of a state", state->id, name);
     }
 
-    if (!readFlag(parsedState, "encapsulation", &isEncapsulating)) {
-        return setError(sm, CS_ERR_INVALID_FORMAT, state->m_id, "the encapsulation of state %d (%s) is neither true nor false", state->m_id, name);
+    if (!read_flag(parsed_state, "encapsulation", &is_encapsulating)) {
+        return cs_report_set_error(sm, CS_ERR_INVALID_FORMAT, state->id, "the encapsulation of state %d (%s) is neither true nor false", state->id, name);
     }
 
     if (!cJSON_IsString(action)) {
-        return setError(sm, CS_ERR_INVALID_FORMAT, state->m_id, "state %d (%s) has no action name", state->m_id, name);
+        return cs_report_set_error(sm, CS_ERR_INVALID_FORMAT, state->id, "state %d (%s) has no action name", state->id, name);
     }
 
-    if (!isFunctionName(action->valuestring)) {
-        return setError(sm, CS_ERR_INVALID_FORMAT, state->m_id, NAME_FORMAT, action->valuestring);
+    if (!cs_content_is_function_name(action->valuestring)) {
+        return cs_report_set_error(sm, CS_ERR_INVALID_FORMAT, state->id, NAME_FORMAT, action->valuestring);
     }
 
-    csSetStEncapsulatedModule(state, isEncapsulating);
+    cs_set_st_encapsulated_module(state, is_encapsulating);
 
-    CsError result = finder->m_findAction(action->valuestring, &fct);
-    csSetStAction(state, fct);
+    cs_err_t result = finder->find_action(action->valuestring, &fct);
+    cs_set_st_action(state, fct);
 
-    return endSearch(sm, result, missing, action->valuestring);
+    return end_search(sm, result, missing, action->valuestring);
 }
 
-CsError initTrByTFF(StateMachine* sm, Transition* transition, const cJSON* parsedTransition, List* missing, const FunctionFinder* finder) {
-    const char* name = parsedTransition->string;
-    const cJSON* evaluation = cJSON_GetObjectItemCaseSensitive(parsedTransition, "evaluation");
+cs_err_t cs_loader_init_tr_by_tff(cs_state_machine_t* sm, cs_transition_t* transition, const cJSON* parsed_transition, cs_list_t* missing, const cs_function_finder_t* finder) {
+    const char* name = parsed_transition->string;
+    const cJSON* evaluation = cJSON_GetObjectItemCaseSensitive(parsed_transition, "evaluation");
     int (*fct)(void) = NULL;
 
-    if (!readNumber(cJSON_GetObjectItemCaseSensitive(parsedTransition, "id"), 0, &transition->m_id)) {
-        return setError(sm, CS_ERR_INVALID_ID, CS_NO_ID, "the ID of transition %s is not a whole number from 0 to %d", name, CS_MAX_ID);
+    if (!read_number(cJSON_GetObjectItemCaseSensitive(parsed_transition, "id"), 0, &transition->id)) {
+        return cs_report_set_error(sm, CS_ERR_INVALID_ID, CS_NO_ID, "the ID of transition %s is not a whole number from 0 to %d", name, CS_MAX_ID);
     }
 
-    if (!readEnd(cJSON_GetObjectItemCaseSensitive(parsedTransition, "id_in"), CS_INITIAL, &transition->m_idIn)) {
-        return setError(sm, CS_ERR_INVALID_ID, CS_NO_ID, "the id_in of transition %s is neither the ID of a state nor \"inf\"", name);
+    if (!read_end(cJSON_GetObjectItemCaseSensitive(parsed_transition, "id_in"), CS_INITIAL, &transition->id_in)) {
+        return cs_report_set_error(sm, CS_ERR_INVALID_ID, CS_NO_ID, "the id_in of transition %s is neither the ID of a state nor \"inf\"", name);
     }
 
-    if (!readEnd(cJSON_GetObjectItemCaseSensitive(parsedTransition, "id_out"), CS_FINAL, &transition->m_idOut)) {
-        return setError(sm, CS_ERR_INVALID_ID, CS_NO_ID, "the id_out of transition %s is neither the ID of a state nor \"inf\"", name);
+    if (!read_end(cJSON_GetObjectItemCaseSensitive(parsed_transition, "id_out"), CS_FINAL, &transition->id_out)) {
+        return cs_report_set_error(sm, CS_ERR_INVALID_ID, CS_NO_ID, "the id_out of transition %s is neither the ID of a state nor \"inf\"", name);
     }
 
-    if (!readFlag(parsedTransition, "interrupt", &transition->m_interrupt)) {
-        return setError(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, "the interrupt of transition %s is neither true nor false", name);
+    if (!read_flag(parsed_transition, "interrupt", &transition->interrupt)) {
+        return cs_report_set_error(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, "the interrupt of transition %s is neither true nor false", name);
     }
 
     if (!cJSON_IsString(evaluation)) {
-        return setError(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, "transition %s has no evaluation name", name);
+        return cs_report_set_error(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, "transition %s has no evaluation name", name);
     }
 
-    if (!isFunctionName(evaluation->valuestring)) {
-        return setError(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, NAME_FORMAT, evaluation->valuestring);
+    if (!cs_content_is_function_name(evaluation->valuestring)) {
+        return cs_report_set_error(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, NAME_FORMAT, evaluation->valuestring);
     }
 
-    CsError result = finder->m_findEvaluation(evaluation->valuestring, &fct);
-    csSetEvaluation(transition, fct);
+    cs_err_t result = finder->find_evaluation(evaluation->valuestring, &fct);
+    cs_set_evaluation(transition, fct);
 
-    return endSearch(sm, result, missing, evaluation->valuestring);
+    return end_search(sm, result, missing, evaluation->valuestring);
 }
 
 /**
  * Create a state from its description, and add it to a machine.
  * @param sm The state machine.
- * @param parsedState The description of the state.
+ * @param parsed_state The description of the state.
  * @param missing The names of the functions that were not found.
  * @param finder How to find the functions.
  * @return The error code.
  */
-static CsError loadState(StateMachine* sm, const cJSON* parsedState, List* missing, const FunctionFinder* finder) {
-    State* state = csCreateState(CS_NO_ID);
+static cs_err_t load_state(cs_state_machine_t* sm, const cJSON* parsed_state, cs_list_t* missing, const cs_function_finder_t* finder) {
+    cs_state_t* state = cs_create_state(CS_NO_ID);
 
-    if (state == NULL || csAddState(sm, state) != CS_ERR_OK) {
-        csFreeState(&state);
+    if (state == NULL || cs_add_state(sm, state) != CS_ERR_OK) {
+        cs_free_state(&state);
 
-        return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to load the machine");
+        return cs_report_set_fixed_error(sm, CS_ERR_NO_MEMORY, "no memory to load the machine");
     }
 
-    return initStByTFF(sm, state, parsedState, missing, finder);
+    return cs_loader_init_st_by_tff(sm, state, parsed_state, missing, finder);
 }
 
 /**
  * Create a transition from its description, and add it to a machine.
  * @param sm The state machine.
- * @param parsedTransition The description of the transition.
+ * @param parsed_transition The description of the transition.
  * @param missing The names of the functions that were not found.
  * @param finder How to find the functions.
  * @return The error code.
  */
-static CsError loadTransition(StateMachine* sm, const cJSON* parsedTransition, List* missing, const FunctionFinder* finder) {
-    Transition* transition = csCreateTransition(CS_NO_ID);
+static cs_err_t load_transition(cs_state_machine_t* sm, const cJSON* parsed_transition, cs_list_t* missing, const cs_function_finder_t* finder) {
+    cs_transition_t* transition = cs_create_transition(CS_NO_ID);
 
-    if (transition == NULL || csAddTransition(sm, transition) != CS_ERR_OK) {
-        csFreeTransition(&transition);
+    if (transition == NULL || cs_add_transition(sm, transition) != CS_ERR_OK) {
+        cs_free_transition(&transition);
 
-        return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to load the machine");
+        return cs_report_set_fixed_error(sm, CS_ERR_NO_MEMORY, "no memory to load the machine");
     }
 
-    return initTrByTFF(sm, transition, parsedTransition, missing, finder);
+    return cs_loader_init_tr_by_tff(sm, transition, parsed_transition, missing, finder);
 }
 
 /**
@@ -353,15 +353,15 @@ static CsError loadTransition(StateMachine* sm, const cJSON* parsedTransition, L
  * @param finder How to find the functions.
  * @return The error code.
  */
-static CsError loadParts(StateMachine* sm, const cJSON* states, const cJSON* transitions, List* actions, List* evaluations, const FunctionFinder* finder) {
-    CsError error = CS_ERR_OK;
+static cs_err_t load_parts(cs_state_machine_t* sm, const cJSON* states, const cJSON* transitions, cs_list_t* actions, cs_list_t* evaluations, const cs_function_finder_t* finder) {
+    cs_err_t error = CS_ERR_OK;
 
     for (const cJSON* item = states->child; item != NULL && error == CS_ERR_OK; item = item->next) {
-        error = loadState(sm, item, actions, finder);
+        error = load_state(sm, item, actions, finder);
     }
 
     for (const cJSON* item = transitions->child; item != NULL && error == CS_ERR_OK; item = item->next) {
-        error = loadTransition(sm, item, evaluations, finder);
+        error = load_transition(sm, item, evaluations, finder);
     }
 
     return error;
@@ -374,10 +374,10 @@ static CsError loadParts(StateMachine* sm, const cJSON* states, const cJSON* tra
  * @param prefix The start of their symbols.
  * @param separator What to write before the first one.
  */
-static void writeMissing(FILE* stream, const List* missing, const char* prefix, const char* separator) {
-    for (const NodeList* node = missing->m_head; node != NULL; node = node->m_next) {
-        const char* name = (const char*)node->m_data;
-        fprintf(stream, "%s%s (%s%s)", node == missing->m_head ? separator : ", ", name, prefix, name);
+static void write_missing(FILE* stream, const cs_list_t* missing, const char* prefix, const char* separator) {
+    for (const cs_node_list_t* node = missing->head; node != NULL; node = node->next) {
+        const char* name = (const char*)node->data;
+        fprintf(stream, "%s%s (%s%s)", node == missing->head ? separator : ", ", name, prefix, name);
     }
 }
 
@@ -388,25 +388,25 @@ static void writeMissing(FILE* stream, const List* missing, const char* prefix, 
  * @param evaluations The names of the evaluations.
  * @return The error code.
  */
-static CsError setMissingError(StateMachine* sm, List* actions, List* evaluations) {
+static cs_err_t set_missing_error(cs_state_machine_t* sm, cs_list_t* actions, cs_list_t* evaluations) {
     char* text = NULL;
     size_t size = 0;
     FILE* stream = open_memstream(&text, &size);
 
     if (stream == NULL) {
-        return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to list the missing functions");
+        return cs_report_set_fixed_error(sm, CS_ERR_NO_MEMORY, "no memory to list the missing functions");
     }
 
-    writeMissing(stream, actions, CS_ACTION_PREFIX, "");
-    writeMissing(stream, evaluations, CS_EVALUATION_PREFIX, getListSize(actions) > 0 ? ", " : "");
+    write_missing(stream, actions, CS_ACTION_PREFIX, "");
+    write_missing(stream, evaluations, CS_EVALUATION_PREFIX, cs_generic_list_get_size(actions) > 0 ? ", " : "");
 
-    CsError error = CS_ERR_OK;
+    cs_err_t error = CS_ERR_OK;
 
     if (fclose(stream) != 0) {
-        error = setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to list the missing functions");
+        error = cs_report_set_fixed_error(sm, CS_ERR_NO_MEMORY, "no memory to list the missing functions");
     } else {
-        error = setError(sm, CS_ERR_MISSING_FUNCTION, CS_NO_ID,
-                         "functions not found: %s; write an action with CS_ACTION(name), an evaluation with CS_EVALUATION(name), not static, and link the program with -rdynamic", text);
+        error = cs_report_set_error(sm, CS_ERR_MISSING_FUNCTION, CS_NO_ID,
+                                    "functions not found: %s; write an action with CS_ACTION(name), an evaluation with CS_EVALUATION(name), not static, and link the program with -rdynamic", text);
     }
 
     free(text);
@@ -414,37 +414,37 @@ static CsError setMissingError(StateMachine* sm, List* actions, List* evaluation
     return error;
 }
 
-CsError initSMByTFF(StateMachine* sm, const FunctionFinder* finder) {
-    const cJSON* details = getObject(getObject(sm->m_data, "SM"), "StateMachine");
-    const cJSON* states = getObject(details, "State");
-    const cJSON* transitions = getObject(details, "Transition");
+cs_err_t cs_loader_init_sm_by_tff(cs_state_machine_t* sm, const cs_function_finder_t* finder) {
+    const cJSON* details = get_object(get_object(sm->data, "SM"), "StateMachine");
+    const cJSON* states = get_object(details, "State");
+    const cJSON* transitions = get_object(details, "Transition");
 
     if (states == NULL || transitions == NULL) {
-        return setFixedError(sm, CS_ERR_INVALID_FORMAT, "the file has no SM.StateMachine with State and Transition");
+        return cs_report_set_fixed_error(sm, CS_ERR_INVALID_FORMAT, "the file has no SM.StateMachine with State and Transition");
     }
 
-    const char* sharedName = NULL;
-    List* actions = createList(T_STRING);
-    List* evaluations = createList(T_STRING);
+    const char* shared_name = NULL;
+    cs_list_t* actions = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
+    cs_list_t* evaluations = cs_generic_list_create(CS_DATA_TYPE_T_STRING);
 
-    if (actions == NULL || evaluations == NULL || !findSharedName(states, transitions, &sharedName)) {
-        freeList(&actions);
-        freeList(&evaluations);
+    if (actions == NULL || evaluations == NULL || !cs_content_find_shared_name(states, transitions, &shared_name)) {
+        cs_generic_list_free(&actions);
+        cs_generic_list_free(&evaluations);
 
-        return setFixedError(sm, CS_ERR_NO_MEMORY, "no memory to load the machine");
+        return cs_report_set_fixed_error(sm, CS_ERR_NO_MEMORY, "no memory to load the machine");
     }
 
-    CsError error = loadParts(sm, states, transitions, actions, evaluations, finder);
+    cs_err_t error = load_parts(sm, states, transitions, actions, evaluations, finder);
 
-    if (sharedName != NULL && error == CS_ERR_OK) {
-        error = setError(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, "%s is used both as an action and as an evaluation", sharedName);
+    if (shared_name != NULL && error == CS_ERR_OK) {
+        error = cs_report_set_error(sm, CS_ERR_INVALID_FORMAT, CS_NO_ID, "%s is used both as an action and as an evaluation", shared_name);
     }
-    if (error == CS_ERR_OK && (getListSize(actions) > 0 || getListSize(evaluations) > 0)) {
-        error = setMissingError(sm, actions, evaluations);
+    if (error == CS_ERR_OK && (cs_generic_list_get_size(actions) > 0 || cs_generic_list_get_size(evaluations) > 0)) {
+        error = set_missing_error(sm, actions, evaluations);
     }
 
-    freeList(&actions);
-    freeList(&evaluations);
+    cs_generic_list_free(&actions);
+    cs_generic_list_free(&evaluations);
 
     return error;
 }

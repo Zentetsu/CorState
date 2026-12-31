@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -37,7 +37,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "generateStateMachine/toolRunner.h"
+#include "cs_generate/tool_runner.h"
 #include "unity.h"
 
 /* A header and a source as the owner of the robot writes them, before the macros and after the conversion: only the lines between
@@ -97,21 +97,21 @@
 /**
  * Create a folder before each test.
  */
-void setUp(void) { openFolder(); }
+void setUp(void) { cs_tool_runner_open_folder(); }
 
 /**
  * Remove it after each test.
  */
-void tearDown(void) { closeFolder(); }
+void tearDown(void) { cs_tool_runner_close_folder(); }
 
 /**
  * Check the content of a file.
  * @param name The name of the file.
  * @param text The content expected.
  */
-static void assertFile(const char* name, const char* text) {
-    TEST_ASSERT_NOT_NULL_MESSAGE(getFile(name), name);
-    TEST_ASSERT_EQUAL_STRING(text, getFile(name));
+static void assert_file(const char* name, const char* text) {
+    TEST_ASSERT_NOT_NULL_MESSAGE(cs_tool_runner_get_file(name), name);
+    TEST_ASSERT_EQUAL_STRING(text, cs_tool_runner_get_file(name));
 }
 
 /**
@@ -119,18 +119,18 @@ static void assertFile(const char* name, const char* text) {
  * @param name The name of the file.
  * @param text The text.
  */
-static void assertContains(const char* name, const char* text) {
-    TEST_ASSERT_NOT_NULL_MESSAGE(getFile(name), name);
-    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(getFile(name), text), getFile(name));
+static void assert_contains(const char* name, const char* text) {
+    TEST_ASSERT_NOT_NULL_MESSAGE(cs_tool_runner_get_file(name), name);
+    TEST_ASSERT_NOT_NULL_MESSAGE(strstr(cs_tool_runner_get_file(name), text), cs_tool_runner_get_file(name));
 }
 
 /**
  * Write the machine and the files of the owner, in the old form.
  */
-static void putOwner(void) {
-    putMachine("StateMachine.hpp", "StateMachine.cpp", "readConfig", "in", "validConfig");
-    putFile("StateMachine.hpp", OLD_HEADER);
-    putFile("StateMachine.cpp", OLD_SOURCE);
+static void put_owner(void) {
+    cs_tool_runner_put_machine("StateMachine.hpp", "StateMachine.cpp", "readConfig", "in", "validConfig");
+    cs_tool_runner_put_file("StateMachine.hpp", OLD_HEADER);
+    cs_tool_runner_put_file("StateMachine.cpp", OLD_SOURCE);
 }
 
 /**
@@ -139,81 +139,81 @@ static void putOwner(void) {
  * @param source The content of the source.
  * @return The exit code.
  */
-static int convertC(const char* header, const char* source) {
-    putMachine("robot.h", "robot.c", "move", "start", "stop");
-    putFile("robot.h", header);
-    putFile("robot.c", source);
+static int convert_c(const char* header, const char* source) {
+    cs_tool_runner_put_machine("robot.h", "robot.c", "move", "start", "stop");
+    cs_tool_runner_put_file("robot.h", header);
+    cs_tool_runner_put_file("robot.c", source);
 
-    return runTool("--convert machine.json");
+    return cs_tool_runner_run_tool("--convert machine.json");
 }
 
 /**
  * The declarators of the functions of the machine change in both files, and not another byte, except the #include of the library.
  * Converting again changes nothing.
  */
-static void testOwner(void) {
-    putOwner();
-    TEST_ASSERT_EQUAL_INT(1, runTool("--check machine.json"));
-    assertFile("output", "readConfig\told form\nin\told form\nvalidConfig\told form\n");
+static void test_owner(void) {
+    put_owner();
+    TEST_ASSERT_EQUAL_INT(1, cs_tool_runner_run_tool("--check machine.json"));
+    assert_file("output", "readConfig\told form\nin\told form\nvalidConfig\told form\n");
 
-    TEST_ASSERT_EQUAL_INT(0, runTool("--convert machine.json"));
-    assertFile("output", "converted StateMachine.hpp: readConfig, in, validConfig\nconverted StateMachine.cpp: readConfig, in, validConfig\n");
-    assertFile("StateMachine.hpp", NEW_HEADER);
-    assertFile("StateMachine.cpp", NEW_SOURCE);
-    TEST_ASSERT_EQUAL_INT(0, runTool("--check machine.json"));
+    TEST_ASSERT_EQUAL_INT(0, cs_tool_runner_run_tool("--convert machine.json"));
+    assert_file("output", "converted StateMachine.hpp: readConfig, in, validConfig\nconverted StateMachine.cpp: readConfig, in, validConfig\n");
+    assert_file("StateMachine.hpp", NEW_HEADER);
+    assert_file("StateMachine.cpp", NEW_SOURCE);
+    TEST_ASSERT_EQUAL_INT(0, cs_tool_runner_run_tool("--check machine.json"));
 
-    TEST_ASSERT_EQUAL_INT(0, runCommand("ls -i S* > before"));
-    TEST_ASSERT_EQUAL_INT(0, runTool("--convert machine.json"));
-    assertFile("output", "nothing to convert\n");
-    TEST_ASSERT_EQUAL_INT(0, runCommand("ls -i S* | cmp - before"));
-    assertFile("StateMachine.hpp", NEW_HEADER);
-    assertFile("StateMachine.cpp", NEW_SOURCE);
+    TEST_ASSERT_EQUAL_INT(0, cs_tool_runner_run_command("ls -i S* > before"));
+    TEST_ASSERT_EQUAL_INT(0, cs_tool_runner_run_tool("--convert machine.json"));
+    assert_file("output", "nothing to convert\n");
+    TEST_ASSERT_EQUAL_INT(0, cs_tool_runner_run_command("ls -i S* | cmp - before"));
+    assert_file("StateMachine.hpp", NEW_HEADER);
+    assert_file("StateMachine.cpp", NEW_SOURCE);
 }
 
 /**
  * The dry run writes nothing, and what it prints is a diff: patch makes the same files of it.
  */
-static void testDryRun(void) {
-    putOwner();
-    TEST_ASSERT_EQUAL_INT(0, runTool("--convert --dry-run machine.json"));
-    assertFile("StateMachine.hpp", OLD_HEADER);
-    assertFile("StateMachine.cpp", OLD_SOURCE);
-    assertContains("output", "--- StateMachine.hpp\n+++ StateMachine.hpp\n@@ -3,6 +3,7 @@\n \n #include <iostream>\n #include \"Camera.hpp\"\n+#include <corstate/corstate.h>\n \n");
-    assertContains("output", "\n-void readConfig() asm(\"readConfig\");\n+CS_ACTION(readConfig);\n");
+static void test_dry_run(void) {
+    put_owner();
+    TEST_ASSERT_EQUAL_INT(0, cs_tool_runner_run_tool("--convert --dry-run machine.json"));
+    assert_file("StateMachine.hpp", OLD_HEADER);
+    assert_file("StateMachine.cpp", OLD_SOURCE);
+    assert_contains("output", "--- StateMachine.hpp\n+++ StateMachine.hpp\n@@ -3,6 +3,7 @@\n \n #include <iostream>\n #include \"Camera.hpp\"\n+#include <corstate/corstate.h>\n \n");
+    assert_contains("output", "\n-void readConfig() asm(\"readConfig\");\n+CS_ACTION(readConfig);\n");
 
-    if (runCommand("command -v patch") != 0) {
+    if (cs_tool_runner_run_command("command -v patch") != 0) {
         TEST_IGNORE_MESSAGE("patch is not installed");
     }
-    TEST_ASSERT_EQUAL_INT(0, runCommand("\"" CS_TOOL_PATH "\" --convert --dry-run machine.json > changes; patch -s -p0 < changes"));
-    assertFile("StateMachine.hpp", NEW_HEADER);
-    assertFile("StateMachine.cpp", NEW_SOURCE);
-    TEST_ASSERT_EQUAL_INT(0, runTool("--convert --dry-run machine.json"));
-    assertFile("output", "");
+    TEST_ASSERT_EQUAL_INT(0, cs_tool_runner_run_command("\"" CS_TOOL_PATH "\" --convert --dry-run machine.json > changes; patch -s -p0 < changes"));
+    assert_file("StateMachine.hpp", NEW_HEADER);
+    assert_file("StateMachine.cpp", NEW_SOURCE);
+    TEST_ASSERT_EQUAL_INT(0, cs_tool_runner_run_tool("--convert --dry-run machine.json"));
+    assert_file("output", "");
 }
 
 /**
  * The newlines of Windows, a missing final newline, conditions and declarations written twice are kept.
  */
-static void testShapes(void) {
-    TEST_ASSERT_EQUAL_INT(0, convertC("#pragma once\r\nvoid move(void);\r\nint start(void);\r\nint stop(void);\r\n",
-                                      "#include \"robot.h\"\r\nvoid move(void) {}\r\nint start(void) { return 1; }\r\nint stop(void) { return 1; }"));
-    assertFile("robot.h", "#pragma once\r\n\r\n#include <corstate/corstate.h>\r\n\r\nCS_ACTION(move);\r\nCS_EVALUATION(start);\r\nCS_EVALUATION(stop);\r\n");
-    assertFile("robot.c", "#include \"robot.h\"\r\nCS_ACTION(move) {}\r\nCS_EVALUATION(start) { return 1; }\r\nCS_EVALUATION(stop) { return 1; }");
+static void test_shapes(void) {
+    TEST_ASSERT_EQUAL_INT(0, convert_c("#pragma once\r\nvoid move(void);\r\nint start(void);\r\nint stop(void);\r\n",
+                                       "#include \"robot.h\"\r\nvoid move(void) {}\r\nint start(void) { return 1; }\r\nint stop(void) { return 1; }"));
+    assert_file("robot.h", "#pragma once\r\n\r\n#include <corstate/corstate.h>\r\n\r\nCS_ACTION(move);\r\nCS_EVALUATION(start);\r\nCS_EVALUATION(stop);\r\n");
+    assert_file("robot.c", "#include \"robot.h\"\r\nCS_ACTION(move) {}\r\nCS_EVALUATION(start) { return 1; }\r\nCS_EVALUATION(stop) { return 1; }");
 
-    TEST_ASSERT_EQUAL_INT(0, convertC("#ifdef A\nvoid move(void);\n#else\nextern void move ( void );\n#endif\nint start(void); int start(void); int stop();\n",
-                                      "void move(void) {}int start(void) { return 1; }\nint stop() { return 1; }\n"));
-    assertFile("robot.h", "#include <corstate/corstate.h>\n\n#ifdef A\nCS_ACTION(move);\n#else\nextern CS_ACTION(move);\n#endif\nCS_EVALUATION(start); CS_EVALUATION(start); CS_EVALUATION(stop);\n");
-    assertFile("robot.c", "#include <corstate/corstate.h>\n\nCS_ACTION(move) {}CS_EVALUATION(start) { return 1; }\nCS_EVALUATION(stop) { return 1; }\n");
+    TEST_ASSERT_EQUAL_INT(0, convert_c("#ifdef A\nvoid move(void);\n#else\nextern void move ( void );\n#endif\nint start(void); int start(void); int stop();\n",
+                                       "void move(void) {}int start(void) { return 1; }\nint stop() { return 1; }\n"));
+    assert_file("robot.h", "#include <corstate/corstate.h>\n\n#ifdef A\nCS_ACTION(move);\n#else\nextern CS_ACTION(move);\n#endif\nCS_EVALUATION(start); CS_EVALUATION(start); CS_EVALUATION(stop);\n");
+    assert_file("robot.c", "#include <corstate/corstate.h>\n\nCS_ACTION(move) {}CS_EVALUATION(start) { return 1; }\nCS_EVALUATION(stop) { return 1; }\n");
 }
 
 /**
  * A file that is half converted is finished, and what is written by hand with the right symbol is not changed.
  */
-static void testHalfConverted(void) {
-    TEST_ASSERT_EQUAL_INT(0, convertC("#include <corstate/corstate.h>\nCS_ACTION(move);\nint start(void);\nint csEvaluation_stop(void);\n",
-                                      "#include \"robot.h\"\nvoid move(void) {}\nCS_EVALUATION(start) { return 1; }\nint csEvaluation_stop(void) { return 1; }\n"));
-    assertFile("robot.h", "#include <corstate/corstate.h>\nCS_ACTION(move);\nCS_EVALUATION(start);\nint csEvaluation_stop(void);\n");
-    assertFile("robot.c", "#include \"robot.h\"\nCS_ACTION(move) {}\nCS_EVALUATION(start) { return 1; }\nint csEvaluation_stop(void) { return 1; }\n");
+static void test_half_converted(void) {
+    TEST_ASSERT_EQUAL_INT(0, convert_c("#include <corstate/corstate.h>\nCS_ACTION(move);\nint start(void);\nint cs_evaluation_stop(void);\n",
+                                       "#include \"robot.h\"\nvoid move(void) {}\nCS_EVALUATION(start) { return 1; }\nint cs_evaluation_stop(void) { return 1; }\n"));
+    assert_file("robot.h", "#include <corstate/corstate.h>\nCS_ACTION(move);\nCS_EVALUATION(start);\nint cs_evaluation_stop(void);\n");
+    assert_file("robot.c", "#include \"robot.h\"\nCS_ACTION(move) {}\nCS_EVALUATION(start) { return 1; }\nint cs_evaluation_stop(void) { return 1; }\n");
 }
 
 /**
@@ -221,76 +221,76 @@ static void testHalfConverted(void) {
  * @param line A line of C with one of the functions.
  * @param word The word that prevents the conversion.
  */
-static void assertRefused(const char* line, const char* word) {
+static void assert_refused(const char* line, const char* word) {
     const char* header = "void move(void);\n";
     char source[512];
     char mention[128];
 
     snprintf(source, sizeof(source), "#include \"robot.h\"\n\n%s\n", line);
     snprintf(mention, sizeof(mention), "robot.c:3: start cannot be converted, because of \"%s\"", word);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(4, convertC(header, source), line);
-    assertContains("errors", mention);
-    assertFile("output", "");
-    assertFile("robot.h", header);
-    assertFile("robot.c", source);
-    TEST_ASSERT_EQUAL_INT(4, runTool("--convert --dry-run machine.json"));
-    assertFile("output", "");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(4, convert_c(header, source), line);
+    assert_contains("errors", mention);
+    assert_file("output", "");
+    assert_file("robot.h", header);
+    assert_file("robot.c", source);
+    TEST_ASSERT_EQUAL_INT(4, cs_tool_runner_run_tool("--convert --dry-run machine.json"));
+    assert_file("output", "");
 }
 
 /**
  * What a macro cannot write is refused with its line.
  */
-static void testRefused(void) {
-    assertRefused("bool start(void) { return true; }", "bool");
-    assertRefused("void start(void) {}", "void");
-    assertRefused("static int start(void) { return 1; }", "static");
-    assertRefused("inline int start(void) { return 1; }", "inline");
-    assertRefused("EXPORT int start(void);", "EXPORT");
-    assertRefused("int start(int a) { return a; }", "int");
-    assertRefused("int start(void), other(void);", ",");
-    assertRefused("int a, start(void);", "a");
-    assertRefused("int* start(void);", "*");
-    assertRefused("int start(void) __attribute__((cold));", "__attribute__");
-    assertRefused("int begin(void) asm(\"start\");", "begin");
-    assertRefused("int start(void) asm(\"begin\");", "\"begin\"");
-    assertRefused("int /* the first */ start(void);", "/* the first */");
-    assertRefused("int start(void) /* the first */ asm(\"start\");", "asm");
-    assertRefused("int start(void) = 0;", "=");
+static void test_refused(void) {
+    assert_refused("bool start(void) { return true; }", "bool");
+    assert_refused("void start(void) {}", "void");
+    assert_refused("static int start(void) { return 1; }", "static");
+    assert_refused("inline int start(void) { return 1; }", "inline");
+    assert_refused("EXPORT int start(void);", "EXPORT");
+    assert_refused("int start(int a) { return a; }", "int");
+    assert_refused("int start(void), other(void);", ",");
+    assert_refused("int a, start(void);", "a");
+    assert_refused("int* start(void);", "*");
+    assert_refused("int start(void) __attribute__((cold));", "__attribute__");
+    assert_refused("int begin(void) asm(\"start\");", "begin");
+    assert_refused("int start(void) asm(\"begin\");", "\"begin\"");
+    assert_refused("int /* the first */ start(void);", "/* the first */");
+    assert_refused("int start(void) /* the first */ asm(\"start\");", "asm");
+    assert_refused("int start(void) = 0;", "=");
 }
 
 /**
  * A name that no function can have in the language is refused, as in the other modes, and so is a file outside of the folder.
  */
-static void testRefusedMachines(void) {
-    putMachine("robot.hpp", "robot.cpp", "delete", "start", "stop");
-    TEST_ASSERT_EQUAL_INT(3, runTool("--convert machine.json"));
-    assertContains("errors", "\"delete\" cannot be the name of a C++ function");
+static void test_refused_machines(void) {
+    cs_tool_runner_put_machine("robot.hpp", "robot.cpp", "delete", "start", "stop");
+    TEST_ASSERT_EQUAL_INT(3, cs_tool_runner_run_tool("--convert machine.json"));
+    assert_contains("errors", "\"delete\" cannot be the name of a C++ function");
 
-    putMachine("../robot.h", "robot.c", "move", "start", "stop");
-    TEST_ASSERT_EQUAL_INT(3, runTool("--convert machine.json"));
-    assertContains("errors", "--allow-outside");
+    cs_tool_runner_put_machine("../robot.h", "robot.c", "move", "start", "stop");
+    TEST_ASSERT_EQUAL_INT(3, cs_tool_runner_run_tool("--convert machine.json"));
+    assert_contains("errors", "--allow-outside");
 }
 
 /**
  * What the library would still not find is told, but the rest is converted.
  */
-static void testRemaining(void) {
-    TEST_ASSERT_EQUAL_INT(1, convertC("void move(void);\nCS_ACTION(start);\n", "#include \"robot.h\"\nvoid move(void) {}\n"));
-    assertContains("robot.h", "CS_ACTION(move);\nCS_ACTION(start);\n");
-    assertContains("robot.c", "CS_ACTION(move) {}\n");
-    assertContains("errors", "start is left to you, and the machine will not load: wrong macro\n");
-    assertContains("errors", "stop is left to you, and the machine will not load: missing\n");
+static void test_remaining(void) {
+    TEST_ASSERT_EQUAL_INT(1, convert_c("void move(void);\nCS_ACTION(start);\n", "#include \"robot.h\"\nvoid move(void) {}\n"));
+    assert_contains("robot.h", "CS_ACTION(move);\nCS_ACTION(start);\n");
+    assert_contains("robot.c", "CS_ACTION(move) {}\n");
+    assert_contains("errors", "start is left to you, and the machine will not load: wrong macro\n");
+    assert_contains("errors", "stop is left to you, and the machine will not load: missing\n");
 }
 
 /**
  * Files that do not exist are not created.
  */
-static void testNoFiles(void) {
-    putMachine("robot.h", "robot.c", "move", "start", "stop");
-    TEST_ASSERT_EQUAL_INT(1, runTool("--convert machine.json"));
-    assertFile("output", "nothing to convert\n");
-    TEST_ASSERT_NULL(getFile("robot.h"));
-    TEST_ASSERT_NULL(getFile("robot.c"));
+static void test_no_files(void) {
+    cs_tool_runner_put_machine("robot.h", "robot.c", "move", "start", "stop");
+    TEST_ASSERT_EQUAL_INT(1, cs_tool_runner_run_tool("--convert machine.json"));
+    assert_file("output", "nothing to convert\n");
+    TEST_ASSERT_NULL(cs_tool_runner_get_file("robot.h"));
+    TEST_ASSERT_NULL(cs_tool_runner_get_file("robot.c"));
 }
 
 /**
@@ -300,14 +300,14 @@ static void testNoFiles(void) {
 int main(void) {
     UNITY_BEGIN();
 
-    RUN_TEST(testOwner);
-    RUN_TEST(testDryRun);
-    RUN_TEST(testShapes);
-    RUN_TEST(testHalfConverted);
-    RUN_TEST(testRefused);
-    RUN_TEST(testRefusedMachines);
-    RUN_TEST(testRemaining);
-    RUN_TEST(testNoFiles);
+    RUN_TEST(test_owner);
+    RUN_TEST(test_dry_run);
+    RUN_TEST(test_shapes);
+    RUN_TEST(test_half_converted);
+    RUN_TEST(test_refused);
+    RUN_TEST(test_refused_machines);
+    RUN_TEST(test_remaining);
+    RUN_TEST(test_no_files);
 
     return UNITY_END();
 }

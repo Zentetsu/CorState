@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 24 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -39,7 +39,7 @@
 #include <stdio.h>
 #include <time.h>
 
-int blinkGoal = 100;
+int blink_goal = 100;
 
 static int warm = 0;
 static int blinks = 0;
@@ -48,19 +48,19 @@ static int blinks = 0;
  * Wait.
  * @param milliseconds The time to wait, less than a second.
  */
-static void pauseFor(long milliseconds) {
+static void pause_for(long milliseconds) {
     struct timespec duration = {0, milliseconds * 1000000L};
     nanosleep(&duration, NULL);
 }
 
 CS_ACTION(warmUp) {
     warm++;
-    pauseFor(100);
+    pause_for(100);
 }
 
 CS_ACTION(blink) {
     blinks++;
-    pauseFor(20);
+    pause_for(20);
 }
 
 CS_ACTION(switchOff) { printf("off after %d blinks\n", blinks); }
@@ -69,4 +69,4 @@ CS_EVALUATION(always) { return 1; }
 
 CS_EVALUATION(isWarm) { return warm >= 3; }
 
-CS_EVALUATION(blinkedEnough) { return blinks >= blinkGoal; }
+CS_EVALUATION(blinkedEnough) { return blinks >= blink_goal; }

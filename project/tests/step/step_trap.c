@@ -1,11 +1,11 @@
 /*
- * File: stepTrap.c
+ * File: step_trap.c
  * Created Date: Tuesday, December 22nd 2026, 6:10:00 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -37,7 +37,7 @@
 /* For the names of the system calls, and for the memory functions that are not in C11. */
 #define _GNU_SOURCE
 
-#include "step/stepTrap.h"
+#include "step/step_trap.h"
 
 #include <errno.h>
 #include <linux/filter.h>
@@ -55,14 +55,14 @@
 enum { CODE_NOTHING = 0, CODE_MEMORY = 1, CODE_UNAVAILABLE = 2 };
 
 /* The functions of the C library that do the work of those below. */
-extern void* systemMalloc(size_t size) __asm__("__libc_malloc");
-extern void* systemCalloc(size_t count, size_t size) __asm__("__libc_calloc");
-extern void* systemRealloc(void* memory, size_t size) __asm__("__libc_realloc");
-extern void* systemMemalign(size_t alignment, size_t size) __asm__("__libc_memalign");
-extern void systemFree(void* memory) __asm__("__libc_free");
+extern void* system_malloc(size_t size) __asm__("__libc_malloc");
+extern void* system_calloc(size_t count, size_t size) __asm__("__libc_calloc");
+extern void* system_realloc(void* memory, size_t size) __asm__("__libc_realloc");
+extern void* system_memalign(size_t alignment, size_t size) __asm__("__libc_memalign");
+extern void system_free(void* memory) __asm__("__libc_free");
 
-static bool isTrapSet = false;
-static int memoryCount = 0;
+static bool is_trap_set = false;
+static int memory_count = 0;
 
 /* The functions below take the place of those of the C library in the whole process: the dynamic loader gives them to the
  * C library too, for open_memstream, strdup or fopen. */
@@ -73,9 +73,9 @@ static int memoryCount = 0;
  * @return The memory.
  */
 void* malloc(size_t size) {
-    memoryCount += isTrapSet;
+    memory_count += is_trap_set;
 
-    return systemMalloc(size);
+    return system_malloc(size);
 }
 
 /**
@@ -85,9 +85,9 @@ void* malloc(size_t size) {
  * @return The memory.
  */
 void* calloc(size_t count, size_t size) {
-    memoryCount += isTrapSet;
+    memory_count += is_trap_set;
 
-    return systemCalloc(count, size);
+    return system_calloc(count, size);
 }
 
 /**
@@ -97,9 +97,9 @@ void* calloc(size_t count, size_t size) {
  * @return The memory.
  */
 void* realloc(void* memory, size_t size) {
-    memoryCount += isTrapSet;
+    memory_count += is_trap_set;
 
-    return systemRealloc(memory, size);
+    return system_realloc(memory, size);
 }
 
 /**
@@ -107,8 +107,8 @@ void* realloc(void* memory, size_t size) {
  * @param memory The memory, or NULL.
  */
 void free(void* memory) {
-    memoryCount += isTrapSet;
-    systemFree(memory);
+    memory_count += is_trap_set;
+    system_free(memory);
 }
 
 /**
@@ -118,9 +118,9 @@ void free(void* memory) {
  * @return The memory.
  */
 void* memalign(size_t alignment, size_t size) {
-    memoryCount += isTrapSet;
+    memory_count += is_trap_set;
 
-    return systemMemalign(alignment, size);
+    return system_memalign(alignment, size);
 }
 
 /**
@@ -149,7 +149,7 @@ int posix_memalign(void** memory, size_t alignment, size_t size) {
  * without any, but not on every system.
  * @return Whether it was done.
  */
-static bool forbidSystemCalls(void) {
+static bool forbid_system_calls(void) {
     struct sock_filter instructions[] = {
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_exit_group, 1, 0),
@@ -166,28 +166,28 @@ static bool forbidSystemCalls(void) {
  * Run a function in this process, then end it. Nothing is buffered any more, so that printing is a system call at once.
  * @param run The function.
  */
-static void runInChild(void (*run)(void)) {
+static void run_in_child(void (*run)(void)) {
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
 
-    if (!forbidSystemCalls()) {
+    if (!forbid_system_calls()) {
         _exit(CODE_UNAVAILABLE);
     }
 
-    isTrapSet = true;
+    is_trap_set = true;
     run();
-    isTrapSet = false;
-    _exit(memoryCount > 0 ? CODE_MEMORY : CODE_NOTHING);
+    is_trap_set = false;
+    _exit(memory_count > 0 ? CODE_MEMORY : CODE_NOTHING);
 }
 
-TrapResult runInTrap(void (*run)(void)) {
+cs_trap_result_t cs_step_trap_run(void (*run)(void)) {
     int status = 0;
 
     fflush(NULL);
     pid_t child = fork();
 
     if (child == 0) {
-        runInChild(run);
+        run_in_child(run);
     }
 
     if (child < 0 || waitpid(child, &status, 0) != child) {

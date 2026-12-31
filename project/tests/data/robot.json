@@ -1,8 +1,8 @@
 {
     "SM": {
         "path": [
-            "robotMachine.hpp",
-            "robotMachine.cpp"
+            "robot_machine.hpp",
+            "robot_machine.cpp"
         ],
         "StateMachine": {
             "Variable": {},

@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,32 +34,32 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef UTIL_H
-#define UTIL_H
+#ifndef CS_UTIL_H
+#define CS_UTIL_H
 
 #include <stdbool.h>
 #include <stddef.h>
 
 #if defined(__GNUC__) || defined(__clang__)
-#define UTIL_PRINTF(fmt, first) __attribute__((format(printf, fmt, first)))
+#define CS_UTIL_PRINTF(fmt, first) __attribute__((format(printf, fmt, first)))
 #else
-#define UTIL_PRINTF(fmt, first)
+#define CS_UTIL_PRINTF(fmt, first)
 #endif
 
 /* The exit codes of the command, also given back by its functions. */
-typedef enum ExitCode {
+typedef enum {
     EXIT_DONE = 0,        /* every function is there, or was created */
     EXIT_NOT_FOUND = 1,   /* the machine would not load: functions are missing, or cannot be found by their names */
     EXIT_USAGE = 2,       /* wrong command line */
     EXIT_BAD_MACHINE = 3, /* the machine file cannot be read, or is refused */
     EXIT_BAD_SOURCE = 4   /* a header or a source cannot be read, completed, converted or written */
-} ExitCode;
+} cs_exit_code_t;
 
 /**
  * Print a message for the user on the error output, after the name of the command.
  * @param format The message, formatted as printf does, without a newline.
  */
-void printMessage(const char* format, ...) UTIL_PRINTF(1, 2);
+void csg_util_print_message(const char* format, ...) CS_UTIL_PRINTF(1, 2);
 
 /**
  * Make room for one more element at the end of an array. The program stops without memory.
@@ -68,7 +68,7 @@ void printMessage(const char* format, ...) UTIL_PRINTF(1, 2);
  * @param size The size of an element.
  * @return The array, which may have moved.
  */
-void* growArray(void* array, size_t count, size_t size);
+void* csg_util_grow_array(void* array, size_t count, size_t size);
 
 /**
  * Copy a part of a text. The program stops without memory.
@@ -76,20 +76,20 @@ void* growArray(void* array, size_t count, size_t size);
  * @param length The length of the part.
  * @return The copy, to free.
  */
-char* copyText(const char* text, size_t length);
+char* csg_util_copy_text(const char* text, size_t length);
 
 /**
  * Create a text as printf does. The program stops without memory.
  * @param format The format.
  * @return The text, to free.
  */
-char* formatText(const char* format, ...) UTIL_PRINTF(1, 2);
+char* csg_util_format_text(const char* format, ...) CS_UTIL_PRINTF(1, 2);
 
 /**
  * Get the last part of a path.
  * @param path The path.
  * @return The name of the file, inside the path.
  */
-const char* getFileName(const char* path);
+const char* csg_util_get_file_name(const char* path);
 
-#endif /* UTIL_H */
+#endif /* CS_UTIL_H */

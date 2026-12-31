@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,23 +34,23 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef PARENTS_H
-#define PARENTS_H
+#ifndef CS_PARENTS_H
+#define CS_PARENTS_H
 
-#include "machine/stateMachine.h"
+#include "machine/state_machine.h"
 
 /**
  * Forget the parents that were inferred by an earlier check, and keep those that were given.
  * @param sm The state machine.
  */
-void forgetInferredParents(StateMachine* sm);
+void cs_parents_forget_inferred(cs_state_machine_t* sm);
 
 /**
  * Check whether at least one state of a machine has a parent.
  * @param sm The state machine.
  * @return Whether a state has a parent.
  */
-bool hasParents(const StateMachine* sm);
+bool cs_parents_has_parents(const cs_state_machine_t* sm);
 
 /**
  * Work out the parent of each state by following the transitions from the initial one and from each entry -X (section
@@ -59,23 +59,23 @@ bool hasParents(const StateMachine* sm);
  * @param sm The state machine, without any parent, and whose transitions join states that exist.
  * @return The error code: CS_ERR_AMBIGUOUS_PARENT when a state is reached at two levels.
  */
-CsError inferParents(StateMachine* sm);
+cs_err_t cs_parents_infer(cs_state_machine_t* sm);
 
 /**
  * Get the advice that ends a message when the refusal may come from the way parents were inferred (B14).
  * @param sm The state machine.
  * @return The end of the message, empty when the parents were given.
  */
-const char* getParentAdvice(const StateMachine* sm);
+const char* cs_parents_get_parent_advice(const cs_state_machine_t* sm);
 
 /**
  * Check whether a state is inside another one, at any depth.
  * @param sm The state machine, whose parents form no loop.
  * @param id The ID of the state.
- * @param containerId The ID of the state that may contain it.
+ * @param container_id The ID of the state that may contain it.
  * @return Whether it is inside; false for a state and itself.
  */
-bool isInside(const StateMachine* sm, int id, int containerId);
+bool cs_parents_is_inside(const cs_state_machine_t* sm, int id, int container_id);
 
 /**
  * Get the number of states that contain a state.
@@ -83,6 +83,6 @@ bool isInside(const StateMachine* sm, int id, int containerId);
  * @param id The ID of the state.
  * @return The number of states; 0 at the top level.
  */
-int getDepth(const StateMachine* sm, int id);
+int cs_parents_get_depth(const cs_state_machine_t* sm, int id);
 
-#endif /* PARENTS_H */
+#endif /* CS_PARENTS_H */

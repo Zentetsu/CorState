@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -47,9 +47,9 @@ import types
 import unittest
 from unittest import mock
 
-from CorState import FINAL, INITIAL, ErrorCode, SMError, Status
-from CorState.CorStateError import SMArgumentError, SMFileError, SMNestedCallError, SMTraceError
-from CorState.Trace import Room
+from corstate import FINAL, INITIAL, ErrorCode, SMError, Status
+from corstate.corstate_error import SMArgumentError, SMFileError, SMNestedCallError, SMTraceError
+from corstate.trace import Room
 
 from .support import FolderTest, Robot
 
@@ -65,11 +65,11 @@ class TraceTest(FolderTest):
         super().setUp()
         self.now = 0
         clock = types.SimpleNamespace(monotonic_ns=lambda: 5000000123 + self.now * 1000, gmtime=time.gmtime, strftime=lambda text, _: "2026-12-23T10:12:03Z")
-        patch = mock.patch("CorState.Trace.time", clock)
+        patch = mock.patch("corstate.trace.time", clock)
         patch.start()
         self.addCleanup(patch.stop)
 
-    def makeWaitingRobot(self, answers=None):
+    def make_waiting_robot(self, answers=None):
         """Make a machine that waits in state 1 as long as its evaluation 1 is false.
 
         Args:
@@ -80,15 +80,15 @@ class TraceTest(FolderTest):
 
         """
         robot = Robot()
-        robot.addState(1)
-        robot.addState(2)
-        robot.addTransition(0, INITIAL, 1)
-        robot.addTransition(1, 1, 2, (lambda: answers.pop(0)) if answers else (lambda: False))
-        robot.addTransition(2, 1, 1)
-        robot.addTransition(3, 2, FINAL)
+        robot.add_state(1)
+        robot.add_state(2)
+        robot.add_transition(0, INITIAL, 1)
+        robot.add_transition(1, 1, 2, (lambda: answers.pop(0)) if answers else (lambda: False))
+        robot.add_transition(2, 1, 1)
+        robot.add_transition(3, 2, FINAL)
         return robot
 
-    def makeRing(self, count=3):
+    def make_ring(self, count=3):
         """Make a machine that goes round its states, each step with two events and none like the one before.
 
         Args:
@@ -99,13 +99,13 @@ class TraceTest(FolderTest):
 
         """
         robot = Robot()
-        for stateId in range(count):
-            robot.addState(stateId)
-            robot.addTransition(stateId + 1, stateId, (stateId + 1) % count)
-        robot.addTransition(0, INITIAL, 0)
+        for state_id in range(count):
+            robot.add_state(state_id)
+            robot.add_transition(state_id + 1, state_id, (state_id + 1) % count)
+        robot.add_transition(0, INITIAL, 0)
         return robot
 
-    def runSteps(self, robot, count, duration=10):
+    def run_steps(self, robot, count, duration=10):
         """Run some steps, and move the clock after each one.
 
         Args:
@@ -128,161 +128,161 @@ class TraceTest(FolderTest):
             tuple: first line, and list of the others
 
         """
-        robot.machine.saveTrace(NAME)
+        robot.machine.save_trace(NAME)
         lines = [json.loads(line) for line in self.read(NAME).splitlines()]
         return lines[0], lines[1:]
 
-    def testExampleOfTheRules(self):
+    def test_example_of_the_rules(self):
         """The file of the example is written byte for byte, for a machine built by hand (T5, T8, The trace file)."""
         with open(RULES, encoding="utf-8") as file:
             expected = re.search(r"### The trace file.*?```json\n(.*?)```", file.read(), re.DOTALL).group(1)
         robot = Robot()
-        for stateId, parentId in ((6, None), (1, None), (2, None), (3, None), (5, 3), (4, 3)):
-            robot.addState(stateId, parentId, stateId == 3)
+        for state_id, parent_id in ((6, None), (1, None), (2, None), (3, None), (5, 3), (4, 3)):
+            robot.add_state(state_id, parent_id, state_id == 3)
         found, lost, done = iter([False] * 2 + [True]), iter([True]), iter([False] * 3999 + [True])
         ends = [(INITIAL, 1), (1, 2), (2, 3, lambda: next(found)), (2, 2), (-3, 4), (4, 5), (5, -3, lambda: next(done)), (5, 5), (3, 6, lambda: next(lost)), (3, 6, lambda: False, True), (6, FINAL)]
-        for transitionId, values in enumerate(ends):
-            robot.addTransition(transitionId, *values)
+        for transition_id, values in enumerate(ends):
+            robot.add_transition(transition_id, *values)
 
         times = [0, 2150, 104300, 205900, 307200, 307260, 412800, 446100]
         for wait in [33180, 34050] + [33333] * 3995:
             times.append(times[-1] + wait)
         times += [133712400, 133745700, 133745760, 133751900]
-        robot.machine.startTrace(100)
+        robot.machine.start_trace(100)
         for self.now in times:
             status = robot.machine.step()
         self.assertIs(status, Status.FINISHED)
-        robot.machine.saveTrace(NAME)
+        robot.machine.save_trace(NAME)
         self.assertEqual(self.read(NAME), expected)
 
-    def testNothingWithoutTrace(self):
+    def test_nothing_without_trace(self):
         """Without a trace nothing is recorded, and with one the machine does and reports the same (T1, T3)."""
         logs = []
-        for isTraced in (False, True):
-            robot = self.makeWaitingRobot([False, False, True])
+        for is_traced in (False, True):
+            robot = self.make_waiting_robot([False, False, True])
             reports = []
-            robot.machine.setReportHandler(lambda _, event, reports=reports: reports.append(event))
-            if isTraced:
-                robot.machine.startTrace(1)
+            robot.machine.set_report_handler(lambda _, event, reports=reports: reports.append(event))
+            if is_traced:
+                robot.machine.start_trace(1)
             else:
                 with self.assertRaises(SMTraceError) as caught:
-                    robot.machine.saveTrace(NAME)
+                    robot.machine.save_trace(NAME)
                 self.assertEqual(caught.exception.code, ErrorCode.NO_TRACE)
                 self.assertEqual(os.listdir(), [])
             self.assertIs(robot.machine.start(), Status.FINISHED)
-            logs.append((robot.takeLog(), reports, robot.machine.getError()))
+            logs.append((robot.take_log(), reports, robot.machine.get_error()))
         self.assertEqual(logs[0], logs[1])
 
-    def testHandlerIsFree(self):
+    def test_handler_is_free(self):
         """The trace records the same with a handler, without one, and when it changes (T3)."""
         contents = []
-        for handler in (None, lambda machine, event: machine.setReportHandler(None)):
-            robot = self.makeWaitingRobot([False, True])
-            robot.machine.startTrace(100)
-            robot.machine.setReportHandler(handler)
+        for handler in (None, lambda machine, event: machine.set_report_handler(None)):
+            robot = self.make_waiting_robot([False, True])
+            robot.machine.start_trace(100)
+            robot.machine.set_report_handler(handler)
             robot.machine.start()
-            robot.machine.saveTrace(NAME)
+            robot.machine.save_trace(NAME)
             contents.append(self.read(NAME))
         self.assertEqual(contents[0], contents[1])
         self.assertEqual(contents[0].count("\n"), 5)
 
-    def testStepsWithoutReport(self):
+    def test_steps_without_report(self):
         """A step after the end or an error is not recorded (T3)."""
         blocked = Robot()
-        blocked.addState(1)
-        blocked.addTransition(0, INITIAL, 1, lambda: False)
-        for robot in (self.makeWaitingRobot([True]), blocked):
-            robot.machine.startTrace(100)
+        blocked.add_state(1)
+        blocked.add_transition(0, INITIAL, 1, lambda: False)
+        for robot in (self.make_waiting_robot([True]), blocked):
+            robot.machine.start_trace(100)
             while robot.machine.step() is Status.RUNNING:
                 pass
             before = self.save(robot)
-            self.runSteps(robot, 3)
+            self.run_steps(robot, 3)
             self.assertEqual(self.save(robot), before)
 
-    def testOldestStepsAreLost(self):
+    def test_oldest_steps_are_lost(self):
         """Whole steps are dropped from the oldest, and counted (T2, T4)."""
         for size in range(2, 12):
             with self.subTest(size=size):
-                robot = self.makeRing()
-                robot.machine.startTrace(size)
-                self.runSteps(robot, 20)
+                robot = self.make_ring()
+                robot.machine.start_trace(size)
+                self.run_steps(robot, 20)
                 header, steps = self.save(robot)
                 self.assertEqual(len(steps), size // 2)
                 self.assertEqual(header["lost"], 20 - size // 2)
                 self.assertEqual([step["events"][0]["transition"] for step in steps], [1 + (number - 1) % 3 for number in range(20 - size // 2, 20)])
 
-    def testExactRoom(self):
+    def test_exact_room(self):
         """The mark of the start is an event of its step, and nothing is lost before the room is full (T4)."""
-        for size, lostCount in ((7, 0), (6, 1)):
-            robot = self.makeRing()
-            robot.machine.startTrace(size)
-            self.runSteps(robot, 3)
+        for size, lost_count in ((7, 0), (6, 1)):
+            robot = self.make_ring()
+            robot.machine.start_trace(size)
+            self.run_steps(robot, 3)
             header, steps = self.save(robot)
-            self.assertEqual((header["lost"], len(steps)), (lostCount, 3 - lostCount))
+            self.assertEqual((header["lost"], len(steps)), (lost_count, 3 - lost_count))
 
-    def testLostGroup(self):
+    def test_lost_group(self):
         """An entry that is dropped counts for all of its steps (T4)."""
-        robot = self.makeWaitingRobot([False] * 9 + [True])
-        robot.machine.startTrace(4)
+        robot = self.make_waiting_robot([False] * 9 + [True])
+        robot.machine.start_trace(4)
         robot.machine.start()
         header, steps = self.save(robot)
         self.assertEqual(header["lost"], 1 + 9)
         self.assertEqual([step["events"] for step in steps], [[{"transition": 1}, {"enter": 2}], [{"transition": 3}, {"end": True}]])
 
-    def testStepLargerThanTheRoom(self):
+    def test_step_larger_than_the_room(self):
         """A step with more events than the room is lost with all those before it, and the next ones are recorded (T4)."""
         robot = Robot()
-        robot.addState(1)
-        robot.addState(2, None, True)
-        robot.addState(3, 2, True)
-        robot.addState(4, 3)
-        for transitionId, origin, target in ((0, INITIAL, 1), (1, 1, 4), (2, 4, 1)):
-            robot.addTransition(transitionId, origin, target)
-        robot.machine.startTrace(3)
-        for lostCount, stepCount in ((0, 1), (2, 0), (2, 1), (4, 0), (4, 1)):
-            self.runSteps(robot, 1)
+        robot.add_state(1)
+        robot.add_state(2, None, True)
+        robot.add_state(3, 2, True)
+        robot.add_state(4, 3)
+        for transition_id, origin, target in ((0, INITIAL, 1), (1, 1, 4), (2, 4, 1)):
+            robot.add_transition(transition_id, origin, target)
+        robot.machine.start_trace(3)
+        for lost_count, step_count in ((0, 1), (2, 0), (2, 1), (4, 0), (4, 1)):
+            self.run_steps(robot, 1)
             header, steps = self.save(robot)
-            self.assertEqual((header["lost"], len(steps)), (lostCount, stepCount))
+            self.assertEqual((header["lost"], len(steps)), (lost_count, step_count))
 
-    def testRoomStaysBounded(self):
+    def test_room_stays_bounded(self):
         """What is kept does not grow with the length of the run, grouped or not (T2)."""
         for grouped in (True, False):
-            robot = self.makeRing(2)
-            robot.machine.startTrace(10, grouped)
-            self.runSteps(robot, 3000)
+            robot = self.make_ring(2)
+            robot.machine.start_trace(10, grouped)
+            self.run_steps(robot, 3000)
             header, steps = self.save(robot)
             self.assertEqual((header["lost"], sum(len(step["events"]) for step in steps)), (2995, 10))
 
-    def testGrouped(self):
+    def test_grouped(self):
         """Equal steps in a row are one entry with their rhythm, and a step taken once has no count (T5)."""
-        robot = self.makeWaitingRobot([False] * 4 + [True])
-        robot.machine.startTrace(100)
+        robot = self.make_waiting_robot([False] * 4 + [True])
+        robot.machine.start_trace(100)
         for duration in (5, 30, 10, 20, 7, 1, 1):
-            self.runSteps(robot, 1, duration)
+            self.run_steps(robot, 1, duration)
         steps = self.save(robot)[1]
         self.assertEqual(steps[1], {"t": 5, "events": [{"transition": 2}, {"enter": 1}], "count": 4, "last": 65, "shortest": 10, "longest": 30})
         self.assertEqual([list(step) for step in (steps[0], steps[2], steps[3])], [["t", "events"]] * 3)
 
-    def testNotGrouped(self):
+    def test_not_grouped(self):
         """Without grouping each step has its line, and the first line says it after `lost` (T11)."""
-        robot = self.makeWaitingRobot([False] * 4 + [True])
-        robot.machine.startTrace(100, grouped=False)
-        self.runSteps(robot, 7)
+        robot = self.make_waiting_robot([False] * 4 + [True])
+        robot.machine.start_trace(100, grouped=False)
+        self.run_steps(robot, 7)
         header, steps = self.save(robot)
         self.assertEqual(list(header), ["corstate_trace", "date", "lost", "grouped", "states", "transitions"])
         self.assertIs(header["grouped"], False)
         self.assertEqual([step["t"] for step in steps], [0, 10, 20, 30, 40, 50, 60])
         self.assertNotIn("count", self.read(NAME))
-        robot.machine.startTrace(100, True)
+        robot.machine.start_trace(100, True)
         self.assertNotIn("grouped", self.save(robot)[0])
 
-    def testRuns(self):
+    def test_runs(self):
         """Each run goes on in the same trace after a mark, also with start and after a stop (T6)."""
-        robot = self.makeWaitingRobot()
-        robot.machine.startTrace(100)
-        self.runSteps(robot, 1)
+        robot = self.make_waiting_robot()
+        robot.machine.start_trace(100)
+        self.run_steps(robot, 1)
         robot.machine.restart()
-        self.runSteps(robot, 1)
+        self.run_steps(robot, 1)
         robot.machine.stop()
         self.assertIs(robot.machine.step(), Status.FINISHED)
         robot.machine.stop()
@@ -291,106 +291,106 @@ class TraceTest(FolderTest):
         self.assertEqual([step["events"] for step in steps], [[{"start": True}, {"transition": 0}, {"enter": 1}], [{"end": True}], [{"start": True}, {"end": True}]])
         self.assertEqual(steps[0]["count"], 2)
 
-    def testTurnedOnDuringARun(self):
+    def test_turned_on_during_a_run(self):
         """A trace turned on between two steps has no mark for the run that goes on (T6), and turning it on again begins another one."""
-        robot = self.makeRing()
-        self.runSteps(robot, 2)
+        robot = self.make_ring()
+        self.run_steps(robot, 2)
         for _ in range(2):
-            robot.machine.startTrace(100)
+            robot.machine.start_trace(100)
             self.assertEqual(self.save(robot)[1], [])
-            self.runSteps(robot, 1)
+            self.run_steps(robot, 1)
             header, steps = self.save(robot)
             self.assertEqual((header["lost"], len(steps), steps[0]["t"], len(steps[0]["events"])), (0, 1, 0, 2))
-        robot.machine.stopTrace()
-        robot.machine.stopTrace()
+        robot.machine.stop_trace()
+        robot.machine.stop_trace()
         with self.assertRaises(SMTraceError):
-            robot.machine.saveTrace(NAME)
+            robot.machine.save_trace(NAME)
 
-    def testChangeEmptiesTheTrace(self):
+    def test_change_empties_the_trace(self):
         """Every change of the machine empties the trace, which stays on, and the times keep their origin (T9)."""
-        robot = self.makeWaitingRobot()
+        robot = self.make_waiting_robot()
         machine = robot.machine
-        machine.startTrace(4)
-        for change in (lambda: robot.addState(9), lambda: machine.removeState(9), lambda: robot.addTransition(8, 2, 1), lambda: machine.removeTransition(8)):
-            self.runSteps(robot, 3)
+        machine.start_trace(4)
+        for change in (lambda: robot.add_state(9), lambda: machine.remove_state(9), lambda: robot.add_transition(8, 2, 1), lambda: machine.remove_transition(8)):
+            self.run_steps(robot, 3)
             self.assertGreater(self.save(robot)[0]["lost"], 0)
             change()
             header, steps = self.save(robot)
             self.assertEqual((header["lost"], header["states"], header["transitions"], steps), (0, [], [], []))
             begin = self.now
-            self.runSteps(robot, 1)
+            self.run_steps(robot, 1)
             self.assertEqual(self.save(robot)[1][0]["t"], begin)
 
-    def testNoChangeKeepsTheTrace(self):
+    def test_no_change_keeps_the_trace(self):
         """A call that is refused or that removes nothing, and a check, accepted or not, empty nothing (T9)."""
         self.write("robot.py", "def move():\n    pass\n\n\ndef always():\n    return True\n")
-        self.writeMachine()
-        robot = self.makeWaitingRobot()
+        self.write_machine()
+        robot = self.make_waiting_robot()
         machine = robot.machine
-        state, transition = machine.getStates()[1], machine.getTransitions()[1]
-        machine.startTrace(4)
-        self.runSteps(robot, 1)
+        state, transition = machine.get_states()[1], machine.get_transitions()[1]
+        machine.start_trace(4)
+        self.run_steps(robot, 1)
         self.now += 10
         robot.machine.restart()
-        self.runSteps(robot, 3)
+        self.run_steps(robot, 3)
         before = self.save(robot)
         self.assertGreater(before[0]["lost"], 0)
 
-        refused = [(SMError, lambda: machine.addState(state)), (SMError, lambda: machine.addState(3)), (SMError, lambda: machine.addState({"id": -1}, "robot.py"))]
-        refused += [(SMError, lambda: machine.addTransition(transition)), (SMError, lambda: machine.addTransition("a")), (SMError, lambda: machine.addTransition({}, "robot.py"))]
-        refused += [(KeyError, lambda: machine.removeState(9)), (KeyError, lambda: machine.removeTransition(9))]
-        refused += [(SMError, lambda: machine.loadJSON("robot.json")), (SMError, lambda: machine.loadJSON("missing.json"))]
+        refused = [(SMError, lambda: machine.add_state(state)), (SMError, lambda: machine.add_state(3)), (SMError, lambda: machine.add_state({"id": -1}, "robot.py"))]
+        refused += [(SMError, lambda: machine.add_transition(transition)), (SMError, lambda: machine.add_transition("a")), (SMError, lambda: machine.add_transition({}, "robot.py"))]
+        refused += [(KeyError, lambda: machine.remove_state(9)), (KeyError, lambda: machine.remove_transition(9))]
+        refused += [(SMError, lambda: machine.load_json("robot.json")), (SMError, lambda: machine.load_json("missing.json"))]
         for number, (error, call) in enumerate(refused):
             with self.subTest(number=number):
                 self.assertRaises(error, call)
                 self.assertEqual(self.save(robot), before)
 
-        machine.checkIntegrity(True)
+        machine.check_integrity(True)
         self.assertEqual(self.save(robot), before)
-        state.addAction(None)
-        self.assertRaises(SMError, machine.checkIntegrity)
+        state.add_action(None)
+        self.assertRaises(SMError, machine.check_integrity)
         self.assertEqual(self.save(robot), before)
 
-    def testChangeOfATransition(self):
+    def test_change_of_a_transition(self):
         """A transition that changes after it was added empties the trace when the next run begins (T9)."""
-        robot = self.makeWaitingRobot()
-        robot.machine.startTrace(100)
-        self.runSteps(robot, 3)
-        robot.machine.getTransitions()[0].setInOutID(INITIAL, 2)
+        robot = self.make_waiting_robot()
+        robot.machine.start_trace(100)
+        self.run_steps(robot, 3)
+        robot.machine.get_transitions()[0].set_in_out_id(INITIAL, 2)
         robot.machine.restart()
-        self.runSteps(robot, 1)
+        self.run_steps(robot, 1)
         header, steps = self.save(robot)
         self.assertEqual((len(steps), header["transitions"][0]), (1, {"id": 0, "id_in": "inf", "id_out": 2}))
 
-    def testLoadedMachine(self):
+    def test_loaded_machine(self):
         """A machine can be loaded before the trace is turned on or after, and a check alone changes nothing (T9)."""
         self.write("robot.py", "def move():\n    pass\n\n\ndef always():\n    return True\n")
-        self.writeMachine()
+        self.write_machine()
         contents = []
-        for isEarly in (True, False):
+        for is_early in (True, False):
             robot = Robot()
-            if isEarly:
-                robot.machine.startTrace(100)
-            robot.machine.loadJSON("robot.json")
-            if not isEarly:
-                robot.machine.startTrace(100)
+            if is_early:
+                robot.machine.start_trace(100)
+            robot.machine.load_json("robot.json")
+            if not is_early:
+                robot.machine.start_trace(100)
             self.assertEqual(self.save(robot)[0]["states"], [{"id": 1}])
             robot.machine.start()
-            robot.machine.checkIntegrity()
+            robot.machine.check_integrity()
             contents.append(self.save(robot))
         self.assertEqual(contents[0], contents[1])
         self.assertEqual(len(contents[0][1]), 2)
 
-    def testMachineOfTheFirstLine(self):
+    def test_machine_of_the_first_line(self):
         """States are sorted by ID, transitions stay in the order they are tried, and a parent that no state gives is worked out."""
         robot = Robot()
-        for stateId in (5, 0, 3):
-            robot.addState(stateId, None, stateId == 3)
+        for state_id in (5, 0, 3):
+            robot.add_state(state_id, None, state_id == 3)
         for values in ((7, INITIAL, 3), (2, -3, 5), (4, 5, -3), (1, 3, 0, None, True), (3, 0, FINAL)):
-            robot.addTransition(*values)
-        robot.machine.startTrace(10)
-        robot.machine.checkIntegrity()
-        robot.machine.saveTrace(NAME)
+            robot.add_transition(*values)
+        robot.machine.start_trace(10)
+        robot.machine.check_integrity()
+        robot.machine.save_trace(NAME)
         self.assertEqual(
             self.read(NAME),
             '{"corstate_trace": 1, "date": "2026-12-23T10:12:03Z", "lost": 0, "states": [{"id": 0}, {"id": 3}, {"id": 5, "parent": 3}], "transitions": '
@@ -398,28 +398,28 @@ class TraceTest(FolderTest):
             '{"id": 1, "id_in": 3, "id_out": 0, "interrupt": true}, {"id": 3, "id_in": 0, "id_out": "inf"}]}\n',
         )
 
-    def testBlocked(self):
+    def test_blocked(self):
         """The error of a blocked machine has its state, its code and its message, in strict JSON and raw UTF-8."""
         robot = Robot()
-        robot.addState(1)
-        robot.addTransition(0, INITIAL, 1)
-        robot.machine.getStates()[1].setName('é"\\/\n\t\x01\x7f\u2028🤖')
-        robot.machine.startTrace(10)
+        robot.add_state(1)
+        robot.add_transition(0, INITIAL, 1)
+        robot.machine.get_states()[1].set_name('é"\\/\n\t\x01\x7f\u2028🤖')
+        robot.machine.start_trace(10)
         self.assertRaises(SMError, robot.machine.start)
-        robot.machine.saveTrace(NAME)
+        robot.machine.save_trace(NAME)
         line = '{"t": 0, "events": [{"error": 1, "code": "BLOCKED", "message": "state 1 (é\\"\\\\/\\n\\t\\u0001\x7f\u2028🤖) is blocked: none of its transitions is possible"}]}'
         self.assertEqual(self.read(NAME).split("\n")[2], line)
 
         robot = Robot()
-        robot.addState(1)
-        robot.addTransition(0, INITIAL, 1, lambda: False)
-        robot.machine.startTrace(10)
+        robot.add_state(1)
+        robot.add_transition(0, INITIAL, 1, lambda: False)
+        robot.machine.start_trace(10)
         self.assertRaises(SMError, robot.machine.start)
-        robot.machine.saveTrace(NAME)
+        robot.machine.save_trace(NAME)
         line = '{"t": 0, "events": [{"start": true}, {"error": null, "code": "BLOCKED", "message": "the machine cannot start: its initial transition is not possible"}]}'
         self.assertEqual(self.read(NAME).split("\n")[1], line)
 
-    def testException(self):
+    def test_exception(self):
         """An exception reaches the caller unchanged, and is recorded after the events of its step (B22)."""
         problem = ValueError("broken")
 
@@ -435,125 +435,125 @@ class TraceTest(FolderTest):
         for place, events in (("action", [{"transition": 1}, {"enter": 2}]), ("evaluation", []), ("handler", [{"transition": 1}])):
             with self.subTest(place=place):
                 robot = Robot()
-                robot.addState(1)
-                robot.addState(2, action=fail if place == "action" else None)
-                robot.addTransition(0, INITIAL, 1)
-                robot.addTransition(1, 1, 2, fail if place == "evaluation" else None)
-                robot.machine.startTrace(100)
+                robot.add_state(1)
+                robot.add_state(2, action=fail if place == "action" else None)
+                robot.add_transition(0, INITIAL, 1)
+                robot.add_transition(1, 1, 2, fail if place == "evaluation" else None)
+                robot.machine.start_trace(100)
                 robot.machine.step()
                 if place == "handler":
-                    robot.machine.setReportHandler(lambda _machine, _event: fail())
+                    robot.machine.set_report_handler(lambda _machine, _event: fail())
                 with self.assertRaises(ValueError) as caught:
                     robot.machine.step()
                 self.assertIs(caught.exception, problem)
-                detail = robot.machine.getError()
+                detail = robot.machine.get_error()
                 error = {"error": 2 if place == "action" else 1, "code": "EXCEPTION", "message": detail.message}
                 self.assertEqual(self.save(robot)[1][1]["events"], events + [error])
-                self.assertEqual((detail.code, detail.stateId), (ErrorCode.EXCEPTION, error["error"]))
+                self.assertEqual((detail.code, detail.state_id), (ErrorCode.EXCEPTION, error["error"]))
 
-    def testNestedCalls(self):
+    def test_nested_calls(self):
         """From inside a step the trace cannot be turned on or off, and it can be saved, without the step that is running (T7, T12)."""
         robot = Robot()
         counts = []
 
-        def tryAll():
+        def try_all():
             """Call the three methods."""
-            for call in (lambda: robot.machine.startTrace(5), robot.machine.stopTrace):
+            for call in (lambda: robot.machine.start_trace(5), robot.machine.stop_trace):
                 with self.assertRaises(SMNestedCallError):
                     call()
             counts.append(len(self.save(robot)[1]))
 
-        robot.addState(1, action=tryAll)
-        robot.addTransition(0, INITIAL, 1, lambda: tryAll() or True)
-        robot.addTransition(1, 1, FINAL, lambda: tryAll() or True)
-        robot.machine.setReportHandler(lambda _machine, _event: tryAll())
-        robot.machine.startTrace(100)
+        robot.add_state(1, action=try_all)
+        robot.add_transition(0, INITIAL, 1, lambda: try_all() or True)
+        robot.add_transition(1, 1, FINAL, lambda: try_all() or True)
+        robot.machine.set_report_handler(lambda _machine, _event: try_all())
+        robot.machine.start_trace(100)
         self.assertIs(robot.machine.start(), Status.FINISHED)
         self.assertEqual(counts, [0, 0, 0, 0, 1, 1, 1])
         self.assertEqual(len(self.save(robot)[1]), 2)
 
-    def testWrongValues(self):
+    def test_wrong_values(self):
         """A size or a path that is not one is refused, and the trace that was on goes on."""
-        robot = self.makeRing()
-        robot.machine.startTrace(100)
-        self.runSteps(robot, 2)
+        robot = self.make_ring()
+        robot.machine.start_trace(100)
+        self.run_steps(robot, 2)
         for arguments in ((0,), (-1,), (1.5,), (True,), ("10",), (None,), (10, None), (10, 1)):
             with self.assertRaises(SMArgumentError) as caught:
-                robot.machine.startTrace(*arguments)
+                robot.machine.start_trace(*arguments)
             self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
         for path in (None, 3, "a\0b"):
-            self.assertRaises(SMArgumentError, robot.machine.saveTrace, path)
+            self.assertRaises(SMArgumentError, robot.machine.save_trace, path)
         self.assertEqual(len(self.save(robot)[1]), 2)
 
-    def testSaveThatFails(self):
+    def test_save_that_fails(self):
         """An error in saving is raised, leaves the file and the machine as they were, and no other file (T7)."""
-        robot = self.makeRing()
-        robot.machine.startTrace(100)
-        self.runSteps(robot, 1)
-        robot.machine.saveTrace(NAME)
+        robot = self.make_ring()
+        robot.machine.start_trace(100)
+        self.run_steps(robot, 1)
+        robot.machine.save_trace(NAME)
         before = self.read(NAME)
-        self.runSteps(robot, 1)
+        self.run_steps(robot, 1)
         os.mkdir("folder")
         for path in ("folder", "missing/robot.jsonl", os.path.join(NAME, "robot.jsonl")):
             with self.assertRaises(SMFileError) as caught:
-                robot.machine.saveTrace(path)
+                robot.machine.save_trace(path)
             self.assertEqual(caught.exception.code, ErrorCode.FILE_NOT_WRITTEN)
-        with mock.patch("CorState.Trace.os.replace", side_effect=OSError("disk full")):
-            self.assertRaises(SMFileError, robot.machine.saveTrace, NAME)
+        with mock.patch("corstate.trace.os.replace", side_effect=OSError("disk full")):
+            self.assertRaises(SMFileError, robot.machine.save_trace, NAME)
         self.assertEqual((self.read(NAME), sorted(os.listdir())), (before, ["folder", NAME]))
-        self.assertEqual(robot.machine.getError().code, ErrorCode.OK)
+        self.assertEqual(robot.machine.get_error().code, ErrorCode.OK)
         self.assertIs(robot.machine.step(), Status.RUNNING)
 
-    def testSaveThatFailsInAnAction(self):
+    def test_save_that_fails_in_an_action(self):
         """Caught by the action, the step goes on. Not caught, it is an exception of the action like any other (T7, B22)."""
-        for isCaught in (True, False):
+        for is_caught in (True, False):
             robot = Robot()
 
-            def saveBadly(robot=robot, isCaught=isCaught):
+            def save_badly(robot=robot, is_caught=is_caught):
                 """Save where it is not possible.
 
                 Args:
                     robot (Robot, optional): machine. Defaults to the one of this turn.
-                    isCaught (bool, optional): whether to catch the error. Defaults to the value of this turn.
+                    is_caught (bool, optional): whether to catch the error. Defaults to the value of this turn.
 
                 """
                 try:
-                    robot.machine.saveTrace("missing/robot.jsonl")
+                    robot.machine.save_trace("missing/robot.jsonl")
                 except SMFileError:
-                    if not isCaught:
+                    if not is_caught:
                         raise
 
-            robot.addState(1, action=saveBadly)
-            robot.addTransition(0, INITIAL, 1)
-            robot.addTransition(1, 1, FINAL)
-            robot.machine.startTrace(100)
-            if isCaught:
+            robot.add_state(1, action=save_badly)
+            robot.add_transition(0, INITIAL, 1)
+            robot.add_transition(1, 1, FINAL)
+            robot.machine.start_trace(100)
+            if is_caught:
                 self.assertIs(robot.machine.start(), Status.FINISHED)
             else:
                 self.assertRaises(SMFileError, robot.machine.start)
                 self.assertIs(robot.machine.step(), Status.ERROR)
                 self.assertEqual(self.save(robot)[1][0]["events"][-1]["code"], "EXCEPTION")
 
-    def testSaveThroughLink(self):
+    def test_save_through_link(self):
         """A link stays a link, and a path can be any that Python accepts."""
-        robot = self.makeRing()
-        robot.machine.startTrace(100)
+        robot = self.make_ring()
+        robot.machine.start_trace(100)
         self.write("real.jsonl", "old")
         os.symlink("real.jsonl", NAME)
-        robot.machine.saveTrace(NAME.encode())
+        robot.machine.save_trace(NAME.encode())
         self.assertTrue(os.path.islink(NAME))
         self.assertIn("corstate_trace", self.read("real.jsonl"))
 
-    def testSaveInsideTheRecording(self):
+    def test_save_inside_the_recording(self):
         """A save at any line of the recording, as another thread may do, finds the trace before the step or after it (T7)."""
         for size in (1, 2, 3, 4, 5):
             with self.subTest(size=size):
-                robot = self.makeRing()
-                robot.machine.startTrace(size)
+                robot = self.make_ring()
+                robot.machine.start_trace(size)
                 found = []
 
-                def saveAtEachLine(frame, _event, _value, robot=robot, found=found):
-                    """Save when a line of closeStep is about to run.
+                def save_at_each_line(frame, _event, _value, robot=robot, found=found):
+                    """Save when a line of close_step is about to run.
 
                     Args:
                         frame (frame): function that runs
@@ -563,34 +563,34 @@ class TraceTest(FolderTest):
                         found (list, optional): receives the number of steps lost, and of steps in the file.
 
                     Returns:
-                        Callable: this function, to be called for the lines of closeStep, or None
+                        Callable: this function, to be called for the lines of close_step, or None
 
                     """
-                    if frame.f_code.co_name != "closeStep" or not frame.f_code.co_filename.endswith("Trace.py"):
+                    if frame.f_code.co_name != "close_step" or not frame.f_code.co_filename.endswith("trace.py"):
                         return None
                     header, steps = self.save(robot)
                     found.append((header["lost"], len(steps)))
-                    return saveAtEachLine
+                    return save_at_each_line
 
                 previous = sys.gettrace()
                 self.addCleanup(sys.settrace, previous)
                 for count in range(8):
                     found.clear()
-                    sys.settrace(saveAtEachLine)
+                    sys.settrace(save_at_each_line)
                     robot.machine.step()
                     sys.settrace(previous)
                     self.assertGreater(len(found), 5)
-                    for lostCount, stepCount in found:
-                        self.assertIn(lostCount + stepCount, (count, count + 1))
-                        self.assertLessEqual(stepCount, max(1, size // 2))
+                    for lost_count, step_count in found:
+                        self.assertIn(lost_count + step_count, (count, count + 1))
+                        self.assertLessEqual(step_count, max(1, size // 2))
 
-    def testCopyIsMadeAgain(self):
+    def test_copy_is_made_again(self):
         """A copy of the entries that a step disturbs is made again (T7)."""
 
         class DisturbedOnce(list):
             """Entries that change during the first copy."""
 
-            isDisturbed = False
+            is_disturbed = False
 
             def __iter__(self):
                 """Give the entries.
@@ -602,33 +602,33 @@ class TraceTest(FolderTest):
                     RuntimeError: the first time, as a deque does
 
                 """
-                if not self.isDisturbed:
-                    self.isDisturbed = True
+                if not self.is_disturbed:
+                    self.is_disturbed = True
                     raise RuntimeError("deque mutated during iteration")
                 return super().__iter__()
 
         room = Room(None)
         room.entries = DisturbedOnce(["entry"])
-        self.assertEqual(room.copyEntries(), ["entry"])
+        self.assertEqual(room.copy_entries(), ["entry"])
 
-    def testSaveWhileStepping(self):
+    def test_save_while_stepping(self):
         """A thread that saves in a loop gets a consistent file each time: whole lines, no hole, and the right number of lost steps (T7)."""
         for grouped in (True, False):
-            robot = self.makeRing(5)
-            robot.machine.startTrace(200, grouped)
-            problems, counts, isDone = [], [], threading.Event()
+            robot = self.make_ring(5)
+            robot.machine.start_trace(200, grouped)
+            problems, counts, is_done = [], [], threading.Event()
 
-            def saveInLoop(robot=robot, problems=problems, counts=counts, isDone=isDone):
+            def save_in_loop(robot=robot, problems=problems, counts=counts, is_done=is_done):
                 """Save until the end, and check each file.
 
                 Args:
                     robot (Robot, optional): machine. Defaults to the one of this turn, as for the others.
                     problems (list, optional): receives what is wrong.
                     counts (list, optional): receives the number of lost steps of each file.
-                    isDone (Event, optional): tells the end.
+                    is_done (Event, optional): tells the end.
 
                 """
-                while not isDone.is_set():
+                while not is_done.is_set():
                     try:
                         header, steps = self.save(robot)
                         numbers = [step["events"][-1]["enter"] for step in steps]
@@ -639,12 +639,12 @@ class TraceTest(FolderTest):
                     except Exception as error:
                         problems.append(error)
 
-            thread = threading.Thread(target=saveInLoop)
+            thread = threading.Thread(target=save_in_loop)
             thread.start()
             end = time.monotonic() + 0.5
             while not problems and (time.monotonic() < end or len(counts) < 5):
-                self.runSteps(robot, 100)
-            isDone.set()
+                self.run_steps(robot, 100)
+            is_done.set()
             thread.join()
             self.assertEqual(problems, [])
             self.assertGreater(counts[-1], 0)
@@ -653,18 +653,18 @@ class TraceTest(FolderTest):
 class ClockTest(FolderTest):
     """The real clock (T8)."""
 
-    def testTimes(self):
+    def test_times(self):
         """Times are whole microseconds since the trace was turned on, and the date is the UTC time of that moment."""
         robot = Robot()
-        robot.addState(1, action=lambda: time.sleep(0.02))
-        robot.addTransition(0, INITIAL, 1)
-        robot.addTransition(1, 1, 1, lambda: len(robot.log) < 12)
-        robot.addTransition(2, 1, FINAL)
+        robot.add_state(1, action=lambda: time.sleep(0.02))
+        robot.add_transition(0, INITIAL, 1)
+        robot.add_transition(1, 1, 1, lambda: len(robot.log) < 12)
+        robot.add_transition(2, 1, FINAL)
         before = int(time.time())
-        robot.machine.startTrace(100)
+        robot.machine.start_trace(100)
         time.sleep(0.02)
         robot.machine.start()
-        robot.machine.saveTrace(NAME)
+        robot.machine.save_trace(NAME)
         lines = [json.loads(line) for line in self.read(NAME).splitlines()]
         self.assertIn(lines[0]["date"], [time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(before + delay)) for delay in range(3)])
         self.assertTrue(20000 <= lines[1]["t"] < 1000000, lines[1])

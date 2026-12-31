@@ -1,11 +1,11 @@
 /*
- * File: test_stateMachine.c
+ * File: test_state_machine.c
  * Created Date: Tuesday, December 22nd 2026, 3:38:23 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,7 +34,7 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "machine/stateMachine.h"
+#include "machine/state_machine.h"
 #include "unity.h"
 
 /**
@@ -50,21 +50,21 @@ void tearDown(void) {}
 /**
  * A new machine is empty and has no error.
  */
-static void testCreateStateMachineInstance(void) {
-    StateMachine* sm = csCreateStateMachine("SM1");
+static void test_create_state_machine_instance(void) {
+    cs_state_machine_t* sm = cs_create_state_machine("SM1");
 
     TEST_ASSERT_NOT_NULL(sm);
-    TEST_ASSERT_EQUAL_STRING("SM1", csGetName(sm));
-    TEST_ASSERT_NOT_NULL(sm->m_states);
-    TEST_ASSERT_NOT_NULL(sm->m_transitions);
-    TEST_ASSERT_NOT_NULL(sm->m_statesStack);
-    TEST_ASSERT_NOT_NULL(sm->m_spareStack);
-    TEST_ASSERT_NULL(sm->m_data);
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csGetError(sm)->m_code);
-    TEST_ASSERT_EQUAL_INT(CS_NO_ID, csGetError(sm)->m_stateId);
-    TEST_ASSERT_EQUAL_STRING("", csGetError(sm)->m_message);
+    TEST_ASSERT_EQUAL_STRING("SM1", cs_get_name(sm));
+    TEST_ASSERT_NOT_NULL(sm->states);
+    TEST_ASSERT_NOT_NULL(sm->transitions);
+    TEST_ASSERT_NOT_NULL(sm->states_stack);
+    TEST_ASSERT_NOT_NULL(sm->spare_stack);
+    TEST_ASSERT_NULL(sm->data);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_get_error(sm)->code);
+    TEST_ASSERT_EQUAL_INT(CS_NO_ID, cs_get_error(sm)->state_id);
+    TEST_ASSERT_EQUAL_STRING("", cs_get_error(sm)->message);
 
-    csFreeStateMachine(&sm);
+    cs_free_state_machine(&sm);
 
     TEST_ASSERT_NULL(sm);
 }
@@ -72,84 +72,84 @@ static void testCreateStateMachineInstance(void) {
 /**
  * A state added is found by its ID.
  */
-static void testAddStateToSM(void) {
-    StateMachine* sm = csCreateStateMachine("SM1");
-    State* st = csCreateState(4);
+static void test_add_state_to_sm(void) {
+    cs_state_machine_t* sm = cs_create_state_machine("SM1");
+    cs_state_t* st = cs_create_state(4);
     int key = 4;
 
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csAddState(sm, st));
-    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, csAddState(sm, NULL));
-    TEST_ASSERT_EQUAL_INT(1, getDictSize(sm->m_states));
-    TEST_ASSERT_EQUAL_PTR(st, getFromDictKey(sm->m_states, &key));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_add_state(sm, st));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, cs_add_state(sm, NULL));
+    TEST_ASSERT_EQUAL_INT(1, cs_dictionary_get_size(sm->states));
+    TEST_ASSERT_EQUAL_PTR(st, cs_dictionary_get_by_key(sm->states, &key));
 
-    csFreeStateMachine(&sm);
+    cs_free_state_machine(&sm);
 }
 
 /**
  * A transition added is found by its ID.
  */
-static void testAddTransitionToSM(void) {
-    StateMachine* sm = csCreateStateMachine("SM1");
-    Transition* tr = csCreateTransition(4);
+static void test_add_transition_to_sm(void) {
+    cs_state_machine_t* sm = cs_create_state_machine("SM1");
+    cs_transition_t* tr = cs_create_transition(4);
     int key = 4;
 
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csAddTransition(sm, tr));
-    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, csAddTransition(sm, NULL));
-    TEST_ASSERT_EQUAL_INT(1, getDictSize(sm->m_transitions));
-    TEST_ASSERT_EQUAL_PTR(tr, getFromDictKey(sm->m_transitions, &key));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_add_transition(sm, tr));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_INVALID_ARGUMENT, cs_add_transition(sm, NULL));
+    TEST_ASSERT_EQUAL_INT(1, cs_dictionary_get_size(sm->transitions));
+    TEST_ASSERT_EQUAL_PTR(tr, cs_dictionary_get_by_key(sm->transitions, &key));
 
-    csFreeStateMachine(&sm);
+    cs_free_state_machine(&sm);
 }
 
 /**
  * Two machines can use the same IDs (B19).
  */
-static void testTwoMachines(void) {
-    StateMachine* sm1 = csCreateStateMachine("SM1");
-    StateMachine* sm2 = csCreateStateMachine("SM2");
-    State* st1 = csCreateState(1);
-    State* st2 = csCreateState(1);
+static void test_two_machines(void) {
+    cs_state_machine_t* sm1 = cs_create_state_machine("SM1");
+    cs_state_machine_t* sm2 = cs_create_state_machine("SM2");
+    cs_state_t* st1 = cs_create_state(1);
+    cs_state_t* st2 = cs_create_state(1);
     int key = 1;
 
-    csAddState(sm1, st1);
-    csAddState(sm2, st2);
+    cs_add_state(sm1, st1);
+    cs_add_state(sm2, st2);
 
-    TEST_ASSERT_EQUAL_PTR(st1, getFromDictKey(sm1->m_states, &key));
-    TEST_ASSERT_EQUAL_PTR(st2, getFromDictKey(sm2->m_states, &key));
+    TEST_ASSERT_EQUAL_PTR(st1, cs_dictionary_get_by_key(sm1->states, &key));
+    TEST_ASSERT_EQUAL_PTR(st2, cs_dictionary_get_by_key(sm2->states, &key));
 
-    csFreeStateMachine(&sm1);
-    csFreeStateMachine(&sm2);
+    cs_free_state_machine(&sm1);
+    cs_free_state_machine(&sm2);
 }
 
 /**
  * A state or a transition belongs to one machine, once: adding it again, to this machine or to another one, is refused, and it
  * can only be freed by removing it.
  */
-static void testOneOwner(void) {
-    StateMachine* sm1 = csCreateStateMachine("SM1");
-    StateMachine* sm2 = csCreateStateMachine("SM2");
-    State* state = csCreateState(1);
-    Transition* transition = csCreateTransition(1);
+static void test_one_owner(void) {
+    cs_state_machine_t* sm1 = cs_create_state_machine("SM1");
+    cs_state_machine_t* sm2 = cs_create_state_machine("SM2");
+    cs_state_t* state = cs_create_state(1);
+    cs_transition_t* transition = cs_create_transition(1);
 
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csAddState(sm1, state));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csAddTransition(sm1, transition));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_ALREADY_ADDED, csAddState(sm1, state));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_ALREADY_ADDED, csAddState(sm2, state));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_ALREADY_ADDED, csAddTransition(sm1, transition));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_ALREADY_ADDED, csAddTransition(sm2, transition));
-    TEST_ASSERT_EQUAL_INT(1, getDictSize(sm1->m_states));
-    TEST_ASSERT_EQUAL_INT(1, getDictSize(sm1->m_transitions));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_add_state(sm1, state));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_add_transition(sm1, transition));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_ALREADY_ADDED, cs_add_state(sm1, state));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_ALREADY_ADDED, cs_add_state(sm2, state));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_ALREADY_ADDED, cs_add_transition(sm1, transition));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_ALREADY_ADDED, cs_add_transition(sm2, transition));
+    TEST_ASSERT_EQUAL_INT(1, cs_dictionary_get_size(sm1->states));
+    TEST_ASSERT_EQUAL_INT(1, cs_dictionary_get_size(sm1->transitions));
 
-    csFreeState(&state);
-    csFreeTransition(&transition);
-    TEST_ASSERT_EQUAL_PTR(state, findState(sm1, 1));
-    TEST_ASSERT_EQUAL_INT(1, csGetTrID(transition));
+    cs_free_state(&state);
+    cs_free_transition(&transition);
+    TEST_ASSERT_EQUAL_PTR(state, cs_state_machine_find_state(sm1, 1));
+    TEST_ASSERT_EQUAL_INT(1, cs_get_tr_id(transition));
 
-    csRemoveState(sm1, 1);
-    csRemoveTransition(sm1, 1);
-    TEST_ASSERT_EQUAL_INT(0, getDictSize(sm1->m_states));
-    csFreeStateMachine(&sm1);
-    csFreeStateMachine(&sm2);
+    cs_remove_state(sm1, 1);
+    cs_remove_transition(sm1, 1);
+    TEST_ASSERT_EQUAL_INT(0, cs_dictionary_get_size(sm1->states));
+    cs_free_state_machine(&sm1);
+    cs_free_state_machine(&sm2);
 }
 
 /**
@@ -159,11 +159,11 @@ static void testOneOwner(void) {
 int main(void) {
     UNITY_BEGIN();
 
-    RUN_TEST(testCreateStateMachineInstance);
-    RUN_TEST(testAddStateToSM);
-    RUN_TEST(testAddTransitionToSM);
-    RUN_TEST(testTwoMachines);
-    RUN_TEST(testOneOwner);
+    RUN_TEST(test_create_state_machine_instance);
+    RUN_TEST(test_add_state_to_sm);
+    RUN_TEST(test_add_transition_to_sm);
+    RUN_TEST(test_two_machines);
+    RUN_TEST(test_one_owner);
 
     return UNITY_END();
 }

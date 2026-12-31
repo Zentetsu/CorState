@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -40,7 +40,7 @@
 #include <string>
 
 /* VARIABLE DEFINITION */
-extern std::string configPath;
+extern std::string config_path;
 
 /* STATE DEFINITION */
 

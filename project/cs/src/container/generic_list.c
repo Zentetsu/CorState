@@ -1,11 +1,11 @@
 /*
- * File: genericList.c
+ * File: generic_list.c
  * Created Date: Friday, December 20th 2024, 2:21:58 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,7 +34,7 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "container/genericList.h"
+#include "container/generic_list.h"
 
 /**
  * Get the node that comes before an index.
@@ -42,11 +42,11 @@
  * @param index The index, inside the list.
  * @return The node, or NULL for the first index.
  */
-static NodeList* getNodeBefore(const List* list, int index) {
-    NodeList* node = NULL;
+static cs_node_list_t* get_node_before(const cs_list_t* list, int index) {
+    cs_node_list_t* node = NULL;
 
     for (int i = 0; i < index; i++) {
-        node = node == NULL ? list->m_head : node->m_next;
+        node = node == NULL ? list->head : node->next;
     }
 
     return node;
@@ -57,17 +57,17 @@ static NodeList* getNodeBefore(const List* list, int index) {
  * @param list The list.
  * @param node The node, in no list.
  */
-static void appendNode(List* list, NodeList* node) {
-    node->m_next = NULL;
+static void append_node(cs_list_t* list, cs_node_list_t* node) {
+    node->next = NULL;
 
-    if (list->m_head == NULL) {
-        list->m_head = node;
+    if (list->head == NULL) {
+        list->head = node;
     } else {
-        list->m_tail->m_next = node;
+        list->tail->next = node;
     }
 
-    list->m_tail = node;
-    list->m_size++;
+    list->tail = node;
+    list->size++;
 }
 
 /**
@@ -76,105 +76,105 @@ static void appendNode(List* list, NodeList* node) {
  * @param prev The node before the one to take, or NULL to take the first one.
  * @return The node taken.
  */
-static NodeList* takeNodeAfter(List* list, NodeList* prev) {
-    NodeList* node = prev == NULL ? list->m_head : prev->m_next;
+static cs_node_list_t* take_node_after(cs_list_t* list, cs_node_list_t* prev) {
+    cs_node_list_t* node = prev == NULL ? list->head : prev->next;
 
     if (prev == NULL) {
-        list->m_head = node->m_next;
+        list->head = node->next;
     } else {
-        prev->m_next = node->m_next;
+        prev->next = node->next;
     }
 
-    if (list->m_tail == node) {
-        list->m_tail = prev;
+    if (list->tail == node) {
+        list->tail = prev;
     }
 
-    list->m_size--;
+    list->size--;
 
     return node;
 }
 
-List* createList(int type) {
-    List* list = (List*)malloc(sizeof(List));
+cs_list_t* cs_generic_list_create(int type) {
+    cs_list_t* list = (cs_list_t*)malloc(sizeof(cs_list_t));
 
     if (list == NULL) {
         return NULL;
     }
 
-    list->m_head = NULL;
-    list->m_tail = NULL;
-    list->m_size = 0;
-    list->m_type = type;
+    list->head = NULL;
+    list->tail = NULL;
+    list->size = 0;
+    list->type = type;
 
     return list;
 }
 
-int getListSize(List* list) { return list->m_size; }
+int cs_generic_list_get_size(cs_list_t* list) { return list->size; }
 
-bool addToList(List* list, void* data) {
-    NodeList* node = (NodeList*)malloc(sizeof(NodeList));
+bool cs_generic_list_add(cs_list_t* list, void* data) {
+    cs_node_list_t* node = (cs_node_list_t*)malloc(sizeof(cs_node_list_t));
 
     if (node == NULL) {
         return false;
     }
 
-    node->m_data = data;
-    appendNode(list, node);
+    node->data = data;
+    append_node(list, node);
 
     return true;
 }
 
-bool insertToList(List* list, void* data, int index) {
-    if (index < 0 || index > list->m_size) {
+bool cs_generic_list_insert(cs_list_t* list, void* data, int index) {
+    if (index < 0 || index > list->size) {
         return false;
     }
 
-    if (index == list->m_size) {
-        return addToList(list, data);
+    if (index == list->size) {
+        return cs_generic_list_add(list, data);
     }
 
-    NodeList* node = (NodeList*)malloc(sizeof(NodeList));
+    cs_node_list_t* node = (cs_node_list_t*)malloc(sizeof(cs_node_list_t));
 
     if (node == NULL) {
         return false;
     }
 
-    NodeList* prev = getNodeBefore(list, index);
+    cs_node_list_t* prev = get_node_before(list, index);
 
-    node->m_data = data;
+    node->data = data;
 
     if (prev == NULL) {
-        node->m_next = list->m_head;
-        list->m_head = node;
+        node->next = list->head;
+        list->head = node;
     } else {
-        node->m_next = prev->m_next;
-        prev->m_next = node;
+        node->next = prev->next;
+        prev->next = node;
     }
 
-    list->m_size++;
+    list->size++;
 
     return true;
 }
 
-void removeFromListIndex(List* list, int index) {
-    if (index < 0 || index >= list->m_size) {
+void cs_generic_list_remove_by_index(cs_list_t* list, int index) {
+    if (index < 0 || index >= list->size) {
         return;
     }
 
-    free(takeNodeAfter(list, getNodeBefore(list, index)));
+    free(take_node_after(list, get_node_before(list, index)));
 }
 
-void removeFromListData(List* list, void* data, int type) {
-    EqFunc eqfct = eqTest(type);
-    NodeList* prev = NULL;
+void cs_generic_list_remove_by_data(cs_list_t* list, void* data, int type) {
+    cs_eq_func_t eqfct = cs_data_type_eq_test(type);
+    cs_node_list_t* prev = NULL;
 
     if (eqfct == NULL) {
         return;
     }
 
-    for (NodeList* node = list->m_head; node != NULL; node = node->m_next) {
-        if (eqfct(node->m_data, data)) {
-            free(takeNodeAfter(list, prev));
+    for (cs_node_list_t* node = list->head; node != NULL; node = node->next) {
+        if (eqfct(node->data, data)) {
+            free(take_node_after(list, prev));
 
             return;
         }
@@ -183,60 +183,60 @@ void removeFromListData(List* list, void* data, int type) {
     }
 }
 
-void* popLastFromList(List* list) {
-    if (list->m_size == 0) {
+void* cs_generic_list_pop_last(cs_list_t* list) {
+    if (list->size == 0) {
         return NULL;
     }
 
-    NodeList* node = takeNodeAfter(list, getNodeBefore(list, list->m_size - 1));
-    void* data = node->m_data;
+    cs_node_list_t* node = take_node_after(list, get_node_before(list, list->size - 1));
+    void* data = node->data;
 
     free(node);
 
     return data;
 }
 
-void* getFromList(List* list, int index) {
-    if (index < 0 || index >= list->m_size) {
+void* cs_generic_list_get(cs_list_t* list, int index) {
+    if (index < 0 || index >= list->size) {
         return NULL;
     }
 
-    NodeList* node = list->m_head;
+    cs_node_list_t* node = list->head;
 
     for (int i = 0; i < index; i++) {
-        node = node->m_next;
+        node = node->next;
     }
 
-    return node->m_data;
+    return node->data;
 }
 
-char inList(List* list, void* data) {
-    NodeList* node = list->m_head;
+char cs_generic_list_contains(cs_list_t* list, void* data) {
+    cs_node_list_t* node = list->head;
 
     while (node != NULL) {
-        switch (list->m_type) {
-            case T_INT:
-                if (*(int*)node->m_data == *(int*)data) {
+        switch (list->type) {
+            case CS_DATA_TYPE_T_INT:
+                if (*(int*)node->data == *(int*)data) {
                     return 1;
                 }
                 break;
-            case T_FLOAT:
-                if (*(float*)node->m_data == *(float*)data) {
+            case CS_DATA_TYPE_T_FLOAT:
+                if (*(float*)node->data == *(float*)data) {
                     return 1;
                 }
                 break;
-            case T_DOUBLE:
-                if (*(double*)node->m_data == *(double*)data) {
+            case CS_DATA_TYPE_T_DOUBLE:
+                if (*(double*)node->data == *(double*)data) {
                     return 1;
                 }
                 break;
-            case T_STRING:
-                if (strcmp((char*)node->m_data, (char*)data) == 0) {
+            case CS_DATA_TYPE_T_STRING:
+                if (strcmp((char*)node->data, (char*)data) == 0) {
                     return 1;
                 }
                 break;
-            case T_CHAR:
-                if (*(char*)node->m_data == *(char*)data) {
+            case CS_DATA_TYPE_T_CHAR:
+                if (*(char*)node->data == *(char*)data) {
                     return 1;
                 }
                 break;
@@ -245,29 +245,29 @@ char inList(List* list, void* data) {
                 break;
         }
 
-        node = node->m_next;
+        node = node->next;
     }
 
     return 0;
 }
 
-void freeList(List** list) {
+void cs_generic_list_free(cs_list_t** list) {
     if (*list == NULL) {
         return;
     }
 
-    NodeList* node = (*list)->m_head;
+    cs_node_list_t* node = (*list)->head;
 
     while (node != NULL) {
-        NodeList* temp = node;
-        node = node->m_next;
+        cs_node_list_t* temp = node;
+        node = node->next;
 
-        switch ((*list)->m_type) {
-            case T_LIST:
-                freeList((List**)&temp->m_data);
+        switch ((*list)->type) {
+            case CS_DATA_TYPE_T_LIST:
+                cs_generic_list_free((cs_list_t**)&temp->data);
                 break;
-            case T_DICT:
-                freeDict((Dict**)&temp->m_data);
+            case CS_DATA_TYPE_T_DICT:
+                cs_dictionary_free((cs_dict_t**)&temp->data);
                 break;
             default:
                 break;
@@ -280,71 +280,71 @@ void freeList(List** list) {
     *list = NULL;
 }
 
-void printList(List* list, char end) {
-    NodeList* node = list->m_head;
+void cs_generic_list_print(cs_list_t* list, char end) {
+    cs_node_list_t* node = list->head;
 
     printf("[");
     while (node != NULL) {
-        switch (list->m_type) {
-            case T_INT:
-                printf("%d", *(int*)node->m_data);
+        switch (list->type) {
+            case CS_DATA_TYPE_T_INT:
+                printf("%d", *(int*)node->data);
                 break;
-            case T_FLOAT:
-                printf("%f", *(float*)node->m_data);
+            case CS_DATA_TYPE_T_FLOAT:
+                printf("%f", *(float*)node->data);
                 break;
-            case T_DOUBLE:
-                printf("%f", *(double*)node->m_data);
+            case CS_DATA_TYPE_T_DOUBLE:
+                printf("%f", *(double*)node->data);
                 break;
-            case T_STRING:
-                printf("%s", (char*)node->m_data);
+            case CS_DATA_TYPE_T_STRING:
+                printf("%s", (char*)node->data);
                 break;
-            case T_CHAR:
-                printf("%c", *(char*)node->m_data);
+            case CS_DATA_TYPE_T_CHAR:
+                printf("%c", *(char*)node->data);
                 break;
-            case T_DICT:
-                printDict(node->m_data, (char)NO_CHAR);
+            case CS_DATA_TYPE_T_DICT:
+                cs_dictionary_print(node->data, (char)CS_DATA_TYPE_NO_CHAR);
                 break;
-            case T_LIST:
-                printList(node->m_data, (char)NO_CHAR);
+            case CS_DATA_TYPE_T_LIST:
+                cs_generic_list_print(node->data, (char)CS_DATA_TYPE_NO_CHAR);
                 break;
             default:
                 break;
         }
 
-        node = node->m_next;
+        node = node->next;
 
         if (node != NULL) {
             printf(", ");
         }
     }
 
-    if (end != (char)NO_CHAR) {
+    if (end != (char)CS_DATA_TYPE_NO_CHAR) {
         printf("]%c", end);
     } else {
         printf("]");
     }
 }
 
-bool pushFromSpare(List* list, List* spare, void* data) {
-    if (spare->m_size == 0) {
+bool cs_generic_list_push_from_spare(cs_list_t* list, cs_list_t* spare, void* data) {
+    if (spare->size == 0) {
         return false;
     }
 
-    NodeList* node = takeNodeAfter(spare, NULL);
+    cs_node_list_t* node = take_node_after(spare, NULL);
 
-    node->m_data = data;
-    appendNode(list, node);
+    node->data = data;
+    append_node(list, node);
 
     return true;
 }
 
-void popLastToSpare(List* list, List* spare) {
-    if (list->m_size == 0) {
+void cs_generic_list_pop_last_to_spare(cs_list_t* list, cs_list_t* spare) {
+    if (list->size == 0) {
         return;
     }
 
-    NodeList* node = takeNodeAfter(list, getNodeBefore(list, list->m_size - 1));
+    cs_node_list_t* node = take_node_after(list, get_node_before(list, list->size - 1));
 
-    node->m_data = NULL;
-    appendNode(spare, node);
+    node->data = NULL;
+    append_node(spare, node);
 }

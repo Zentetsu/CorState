@@ -23,7 +23,7 @@ Version 2 of the C library is a rewrite, with a new API. See [docs/BEHAVIOR.md](
 > cmake -B build # CONDA ENV add: -DCMAKE_INSTALL_PREFIX=$CONDA_PREFIX
 > cmake --build build && cmake --install build
 ```
-Add ``-DBUILD_TESTS=ON`` for the tests, and ``-DBUILD_TOOLS=OFF`` to leave out the command `generateStateMachine`.
+Add ``-DBUILD_TESTS=ON`` for the tests, and ``-DBUILD_TOOLS=OFF`` to leave out the command `cs_generate`.
 The builds with sanitizers and with other compilers are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#build).
 
 In the terminal of macOS (zsh), leave out the `#` and what follows it when you copy a command, or run `setopt interactivecomments` first.
@@ -53,24 +53,24 @@ CS_ACTION(move) { puts("move"); }
 CS_EVALUATION(always) { return 1; }
 
 int main(void) {
-    StateMachine* sm = csCreateStateMachine("robot");
+    cs_state_machine_t* sm = cs_create_state_machine("robot");
 
-    if (csLoadJSONFile(sm, "robot.json", false) != CS_ERR_OK) {
-        fprintf(stderr, "%s\n", csGetError(sm)->m_message);
-        csFreeStateMachine(&sm);
+    if (cs_load_json_file(sm, "robot.json", false) != CS_ERR_OK) {
+        fprintf(stderr, "%s\n", cs_get_error(sm)->message);
+        cs_free_state_machine(&sm);
         return 1;
     }
 
-    CsStatus status = CS_STATUS_RUNNING;
+    cs_status_t status = CS_STATUS_RUNNING;
     while (status == CS_STATUS_RUNNING) {
-        status = csStep(sm);
+        status = cs_step(sm);
     }
 
     if (status == CS_STATUS_ERROR) {
-        fprintf(stderr, "%s\n", csGetError(sm)->m_message);
+        fprintf(stderr, "%s\n", cs_get_error(sm)->message);
     }
 
-    csFreeStateMachine(&sm);
+    cs_free_state_machine(&sm);
     return status == CS_STATUS_FINISHED ? 0 : 1;
 }
 ```
@@ -98,19 +98,19 @@ A function written without its macro is not found. These functions must not be `
 symbols: the CMake target arranges it, otherwise pass `-rdynamic` when linking. A function that is not found is a refusal, and the
 message lists them all. To move code written before the macros, see [below](#convert-functions-written-before-the-macros).
 
-The macros give the function the symbol `csAction_move` or `csEvaluation_always`. So nothing can be mistaken for it, not even a
+The macros give the function the symbol `cs_action_move` or `cs_evaluation_always`. So nothing can be mistaken for it, not even a
 function of the C library with the same name, and a function written by hand under this symbol is found too
-(`void csAction_move(void)`, in `extern "C"` for C++). A label gives it too, but not the same one on each system:
-`void move() asm("csAction_move");` on Linux, `void move() asm("_csAction_move");` on macOS. Each is missing on the other system, and
+(`void cs_action_move(void)`, in `extern "C"` for C++). A label gives it too, but not the same one on each system:
+`void move() asm("cs_action_move");` on Linux, `void move() asm("_cs_action_move");` on macOS. Each is missing on the other system, and
 [`--check`](#create-the-missing-functions) tells it. The macros are the portable way. Two sources of a program cannot both
 define the action `move`: the linker refuses it.
 
-`csStart(sm)` makes all the steps in one call. `csStop(sm)` ends the machine from another thread, from a signal handler or
+`cs_start(sm)` makes all the steps in one call. `cs_stop(sm)` ends the machine from another thread, from a signal handler or
 from an action: the function that is running finishes, and nothing more is called. A request is never lost: made while the
 machine does not run, it ends the next start.
 
-An action, an evaluation or the report handler can run another machine, but not its own: `csStep`, `csStart` and every function
-that changes the machine do nothing there, and `csGetError(sm)` tells it with `CS_ERR_NESTED_CALL`.
+An action, an evaluation or the report handler can run another machine, but not its own: `cs_step`, `cs_start` and every function
+that changes the machine do nothing there, and `cs_get_error(sm)` tells it with `CS_ERR_NESTED_CALL`.
 
 #### The same in C++
 The macros are the same. `robot.json` is the file above.
@@ -123,24 +123,24 @@ CS_ACTION(move) { std::cout << "move" << std::endl; }
 CS_EVALUATION(always) { return 1; }
 
 int main() {
-    StateMachine* sm = csCreateStateMachine("robot");
+    cs_state_machine_t* sm = cs_create_state_machine("robot");
 
-    if (csLoadJSONFile(sm, "robot.json", false) != CS_ERR_OK) {
-        std::cerr << csGetError(sm)->m_message << std::endl;
-        csFreeStateMachine(&sm);
+    if (cs_load_json_file(sm, "robot.json", false) != CS_ERR_OK) {
+        std::cerr << cs_get_error(sm)->message << std::endl;
+        cs_free_state_machine(&sm);
         return 1;
     }
 
-    CsStatus status = CS_STATUS_RUNNING;
+    cs_status_t status = CS_STATUS_RUNNING;
     while (status == CS_STATUS_RUNNING) {
-        status = csStep(sm);
+        status = cs_step(sm);
     }
 
     if (status == CS_STATUS_ERROR) {
-        std::cerr << csGetError(sm)->m_message << std::endl;
+        std::cerr << cs_get_error(sm)->message << std::endl;
     }
 
-    csFreeStateMachine(&sm);
+    cs_free_state_machine(&sm);
     return status == CS_STATUS_FINISHED ? 0 : 1;
 }
 ```
@@ -155,27 +155,27 @@ static void move(void) { puts("move"); }
 static int always(void) { return 1; }
 
 int main(void) {
-    StateMachine* sm = csCreateStateMachine("robot");
-    State* state = csCreateState(1);
-    Transition* first = csCreateTransition(0);
-    Transition* last = csCreateTransition(1);
+    cs_state_machine_t* sm = cs_create_state_machine("robot");
+    cs_state_t* state = cs_create_state(1);
+    cs_transition_t* first = cs_create_transition(0);
+    cs_transition_t* last = cs_create_transition(1);
 
-    csSetStName(state, "move");
-    csSetStAction(state, move);
-    csSetTrInOutID(first, CS_INITIAL, 1);
-    csSetEvaluation(first, always);
-    csSetTrInOutID(last, 1, CS_FINAL);
-    csSetEvaluation(last, always);
+    cs_set_st_name(state, "move");
+    cs_set_st_action(state, move);
+    cs_set_tr_in_out_id(first, CS_INITIAL, 1);
+    cs_set_evaluation(first, always);
+    cs_set_tr_in_out_id(last, 1, CS_FINAL);
+    cs_set_evaluation(last, always);
 
-    csAddState(sm, state);
-    csAddTransition(sm, first);
-    csAddTransition(sm, last);
+    cs_add_state(sm, state);
+    cs_add_transition(sm, first);
+    cs_add_transition(sm, last);
 
-    if (csCheckStateMachineIntegrity(sm, false) != CS_ERR_OK || csStart(sm) != CS_STATUS_FINISHED) {
-        fprintf(stderr, "%s\n", csGetError(sm)->m_message);
+    if (cs_check_state_machine_integrity(sm, false) != CS_ERR_OK || cs_start(sm) != CS_STATUS_FINISHED) {
+        fprintf(stderr, "%s\n", cs_get_error(sm)->message);
     }
 
-    csFreeStateMachine(&sm);
+    cs_free_state_machine(&sm);
     return 0;
 }
 ```
@@ -190,57 +190,57 @@ C++, with the functions and the file `robot.json` above:
 #include <stdio.h>
 
 int main(void) {
-    StateMachine* sm = csCreateStateMachine("robot");
+    cs_state_machine_t* sm = cs_create_state_machine("robot");
 
-    if (csLoadJSONFile(sm, "robot.json", false) != CS_ERR_OK || csStartTrace(sm, 10000, true) != CS_ERR_OK) {
-        csFreeStateMachine(&sm);
+    if (cs_load_json_file(sm, "robot.json", false) != CS_ERR_OK || cs_start_trace(sm, 10000, true) != CS_ERR_OK) {
+        cs_free_state_machine(&sm);
         return 1;
     }
 
-    csStart(sm);
+    cs_start(sm);
 
-    if (csSaveTrace(sm, "robot.trace.jsonl") != CS_ERR_OK) {
+    if (cs_save_trace(sm, "robot.trace.jsonl") != CS_ERR_OK) {
         fputs("the trace was not saved\n", stderr);
     }
 
-    csStopTrace(sm);
-    csFreeStateMachine(&sm);
+    cs_stop_trace(sm);
+    cs_free_state_machine(&sm);
     return 0;
 }
 ```
-- `csStartTrace(sm, size, grouped)` turns the trace on, with room for `size` events, and takes 64 bytes for each. A step has 2 events
+- `cs_start_trace(sm, size, grouped)` turns the trace on, with room for `size` events, and takes 64 bytes for each. A step has 2 events
   most of the time: the transition and the state. The steps take no memory. When the room is full, the oldest steps are lost,
   and the file says how many.
 - With `grouped`, a step that does the same as the one before it is only counted: a state that waits on its self-loop takes one line,
   with the number of steps and the shortest and the longest time between two of them. Without it, each step is recorded with its own
   time, for short runs.
-- `csSaveTrace(sm, path)` writes what is recorded so far, and the machine goes on. It can be called at any time, from an action or from another
+- `cs_save_trace(sm, path)` writes what is recorded so far, and the machine goes on. It can be called at any time, from an action or from another
   thread, but not from a signal handler. The steps never wait for it. On an error the file that was there does not change, and only the
-  value returned tells it, not `csGetError`.
-- `csStopTrace(sm)` turns the trace off and forgets it, as freeing the machine does.
+  value returned tells it, not `cs_get_error`.
+- `cs_stop_trace(sm)` turns the trace off and forgets it, as freeing the machine does.
 
 **What is not saved is lost if the program crashes.** Save from time to time, for example in another thread, when that matters. Starting
 the machine again goes on in the same trace; changing it, or loading, empties the trace. The file has one JSON object per line, first the machine
 and then the steps, with times in microseconds. [docs/BEHAVIOR.md](docs/BEHAVIOR.md#the-trace-file) describes it.
 
 #### Create the missing functions
-When a machine names functions that your code does not have yet, `generateStateMachine` creates them. Run it from the folder of
+When a machine names functions that your code does not have yet, `cs_generate` creates them. Run it from the folder of
 your project after changing the machine; loading a machine never writes anything.
 ```console
-> generateStateMachine robot.json          # creates them
-> generateStateMachine --check robot.json  # tells whether the machine will find its functions, and writes nothing
-> generateStateMachine --convert robot.json  # rewrites functions of before the macros, see below
+> cs_generate robot.json          # creates them
+> cs_generate --check robot.json  # tells whether the machine will find its functions, and writes nothing
+> cs_generate --convert robot.json  # rewrites functions of before the macros, see below
 ```
 The key `path` of the machine gives the header and the source, from the current folder: `"path": ["robot.hpp", "robot.cpp"]`.
 The first must end with `.h`, `.hpp`, `.hh` or `.hxx`, the second with `.c`, `.cpp`, `.cc` or `.cxx`. A path that leaves the current
 folder, also through a link, is refused: a machine that you received could name any file. If you trust it, add `--allow-outside`.
 They are in C++ when one of them ends with `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh` or `.hxx`, and in C otherwise.
 
-**The system.** A label written by hand, such as `asm("csAction_move")`, is right for one system only. The command judges it for the
+**The system.** A label written by hand, such as `asm("cs_action_move")`, is right for one system only. The command judges it for the
 system that it runs on. If the code is for the other one, add `--system linux` or `--system macos`, with any of the three uses; any other value is
 an error of the command line. So if you write on a Mac the code of a robot that runs Linux:
 ```console
-> generateStateMachine --check --system linux robot.json
+> cs_generate --check --system linux robot.json
 ```
 Nothing else depends on it: the command writes the macros, which are the same on every system. To write one label for both by hand, put the
 underscore in a macro, or better use `CS_ACTION` and `CS_EVALUATION`, which do it for you:
@@ -251,7 +251,7 @@ underscore in a macro, or better use `CS_ACTION` and `CS_EVALUATION`, which do i
 #define UNDERSCORE ""
 #endif
 
-void move(void) asm(UNDERSCORE "csAction_move");
+void move(void) asm(UNDERSCORE "cs_action_move");
 ```
 
 | | C and C++ |
@@ -290,7 +290,7 @@ header, `double speed = 0.5;` in the source. After that, the value is the one of
 `--check` prints one line for each function that would not be found when the machine is loaded: its name, a tab, and the
 reason.
 ```console
-> generateStateMachine --check robot.json
+> cs_generate --check robot.json
 cleanTracker	missing
 readConfig	static
 initCamera	old form
@@ -301,12 +301,12 @@ speed	variable
 |---|---|
 | `missing` | the command can create it |
 | `old form` | the function has only its plain name, as before the macros: `void f(void);`, `extern "C" void f();` or `void f() asm("f");`, and for macOS also `void f() asm("_f");` |
-| `label of another system` | its label, written by hand, is the right one for the other system only: `asm("csAction_f")` when the code is for macOS, or `asm("_csAction_f")` when it is for Linux. The command leaves it to you |
+| `label of another system` | its label, written by hand, is the right one for the other system only: `asm("cs_action_f")` when the code is for macOS, or `asm("_cs_action_f")` when it is for Linux. The command leaves it to you |
 | `wrong macro` | an action written with `CS_EVALUATION`, or an evaluation with `CS_ACTION` |
 | `declared but not defined` | a source declares it, and no file defines it |
 | `static` | only its own file can use it |
 | `inline` | the compiler does not have to create it |
-| `needs extern "C" or an asm label` | written by hand as `csAction_f` in C++, which gives it another symbol |
+| `needs extern "C" or an asm label` | written by hand as `cs_action_f` in C++, which gives it another symbol |
 
 The command creates the missing ones only. The others are your code: it names them on the error output, and changes nothing. When the
 reason comes from a file of `sources`, a message there names this file.
@@ -326,8 +326,8 @@ as `my speed`, `int` or the one of a function of the machine, is only told on th
 #### Convert functions written before the macros
 `--convert` rewrites the functions that the machine names, in the files of `path` and of `sources`, and only those. Look at the changes first:
 ```console
-> generateStateMachine --convert --dry-run robot.json  # prints a diff, and writes nothing
-> generateStateMachine --convert robot.json
+> cs_generate --convert --dry-run robot.json  # prints a diff, and writes nothing
+> cs_generate --convert robot.json
 ```
 ```diff
  /* STATE DEFINITION */
@@ -354,15 +354,15 @@ the same tests. [python/ARCHITECTURE.md](python/ARCHITECTURE.md) tells how it is
 
 #### Load a machine from a file, in Python
 ```python
-from CorState import StateMachine, Status
+from corstate import StateMachine, Status
 
 machine = StateMachine("robot")
-machine.loadJSON("robot.json")
+machine.load_json("robot.json")
 
 while machine.step() is Status.RUNNING:
     pass
 
-print(machine.getError().message or "finished")
+print(machine.get_error().message or "finished")
 ```
 The key `path` of the machine names the Python file that holds the functions, from the current folder: `"path": "robot.py"`.
 ```python
@@ -377,45 +377,45 @@ This file is imported once: your program gets the same functions and the same va
 or that cannot be called, is a refusal, and the message lists them all. Loading never writes anything.
 
 - `machine.start()` makes all the steps in one call, and raises `SMBlockedError` when no transition is possible.
-- `machine.step()` makes one step, and returns `Status.RUNNING`, `Status.FINISHED` or `Status.ERROR`. `machine.getError()` gives the `code`,
-  the `stateId` and the `message`.
-- `machine.stop()` ends the machine from another thread, from a signal handler or from an action, as `csStop` does.
-- `machine.setReportHandler(handler)` calls `handler(machine, event)` for each transition, state entered, inner machine finished, end and error.
-- `machine.loadJSON(path, strict=True)` wants exactly one final transition.
+- `machine.step()` makes one step, and returns `Status.RUNNING`, `Status.FINISHED` or `Status.ERROR`. `machine.get_error()` gives the `code`,
+  the `state_id` and the `message`.
+- `machine.stop()` ends the machine from another thread, from a signal handler or from an action, as `cs_stop` does.
+- `machine.set_report_handler(handler)` calls `handler(machine, event)` for each transition, state entered, inner machine finished, end and error.
+- `machine.load_json(path, strict=True)` wants exactly one final transition.
 - An exception raised by one of your functions reaches the caller of `step()` or `start()`. The machine is then in error, and can be started again.
 - An action, an evaluation or the handler can run another machine, but not its own: this raises `SMNestedCallError`.
 
-Every exception of the package is a `CorState.SMError`, with the same three values as `getError()`. The codes are those of C.
+Every exception of the package is a `corstate.SMError`, with the same three values as `get_error()`. The codes are those of C.
 
 #### Build a machine by hand, in Python
 ```python
-from CorState import FINAL, INITIAL, State, StateMachine, Transition
+from corstate import FINAL, INITIAL, State, StateMachine, Transition
 
 state = State(1)
-state.setName("move")
-state.addAction(lambda: print("move"))
+state.set_name("move")
+state.add_action(lambda: print("move"))
 
 first = Transition(0)
-first.setInOutID(INITIAL, 1)
-first.addEvaluation(lambda: True)
+first.set_in_out_id(INITIAL, 1)
+first.add_evaluation(lambda: True)
 
 last = Transition(1)
-last.setInOutID(1, FINAL)
-last.addEvaluation(lambda: True)
+last.set_in_out_id(1, FINAL)
+last.add_evaluation(lambda: True)
 
 machine = StateMachine("robot")
-machine.addState(state)
-machine.addTransition(first)
-machine.addTransition(last)
+machine.add_state(state)
+machine.add_transition(first)
+machine.add_transition(last)
 machine.start()
 ```
 
 #### Create the missing functions, in Python
 ```console
-> python3 -m CorState.generate robot.json          # creates them
-> python3 -m CorState.generate --check robot.json  # tells whether the machine will find its functions, and writes nothing
+> python3 -m corstate.generate robot.json          # creates them
+> python3 -m corstate.generate --check robot.json  # tells whether the machine will find its functions, and writes nothing
 ```
-It is the counterpart of [`generateStateMachine`](#create-the-missing-functions), with the same exit codes and the same option
+It is the counterpart of [`cs_generate`](#create-the-missing-functions), with the same exit codes and the same option
 `--allow-outside`. The functions are added at the end of the file, or before `if __name__ == "__main__":`; the rest of the file does not
 change. An action does nothing, and an evaluation returns `False`, so the machine stops there with an error instead of running on.
 
@@ -430,19 +430,19 @@ name is given to something else. It then lists the missing variables, as `name<T
 loading does not need them. The Python file is read but not run, so an exception that it raises when it is imported is not seen.
 
 #### Record a run, in Python
-A machine can record what it does, for the designer to replay it on the drawing: call `machine.startTrace(10000)` before the run, with
-the number of events to keep, and `machine.saveTrace("robot.trace.jsonl")` when you want the file. When the room is used up the oldest
+A machine can record what it does, for the designer to replay it on the drawing: call `machine.start_trace(10000)` before the run, with
+the number of events to keep, and `machine.save_trace("robot.trace.jsonl")` when you want the file. When the room is used up the oldest
 steps are dropped, so the end of the run is always kept. Equal steps in a row are counted together, unless you give `grouped=False`.
 
-`saveTrace` can be called at any time, also from an action or from another thread, and a step never waits for it. If the file cannot be
+`save_trace` can be called at any time, also from an action or from another thread, and a step never waits for it. If the file cannot be
 written it raises `SMFileError`, which does not stop the machine unless an action lets it through. Put it in a `finally` to keep the
 trace of a run that is blocked or raises.
 
 #### From version 0.1
 - A machine that is blocked raises an exception in `start()`, instead of printing `ERROR`.
-- `loadJSON` no longer creates the missing functions: use the command above.
-- Leaving a state before its inner machine has finished needs `"interrupt": true` on the transition, or `setInterrupt(True)`.
-- `removeState(state_id)` and `removeTransition(transition_id)` take `stateId` and `transitionId`.
+- The package is imported as `corstate`, and its methods are in `snake_case`: `load_json` instead of `loadJSON`. [docs/MIGRATION.md](docs/MIGRATION.md#python) lists the names.
+- `load_json` no longer creates the missing functions: use the command above.
+- Leaving a state before its inner machine has finished needs `"interrupt": true` on the transition, or `set_interrupt(True)`.
 
 ### More
 [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](http://www.gnu.org/licenses/gpl-3.0)

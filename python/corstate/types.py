@@ -1,11 +1,11 @@
 """
-File: Types.py
+File: types.py
 Created Date: Tuesday, December 22nd 2026, 9:04:11 pm
 Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -58,11 +58,11 @@ class Status(Enum):
 class EventType(Enum):
     """What a machine reports while it runs (B17).
 
-    TRANSITION: transitionId is taken, from the state stateId (None for the initial one).
-    STATE_ENTERED: stateId is entered, its action runs next unless a stop is requested.
-    INNER_FINISHED: the inner machine of stateId reached its exit.
+    TRANSITION: transition_id is taken, from the state state_id (None for the initial one).
+    STATE_ENTERED: state_id is entered, its action runs next unless a stop is requested.
+    INNER_FINISHED: the inner machine of state_id reached its exit.
     END: the machine is finished, by a final transition or by a stop request.
-    ERROR: the machine is blocked in stateId; getError gives the detail.
+    ERROR: the machine is blocked in state_id; get_error gives the detail.
     """
 
     TRANSITION = 0
@@ -77,11 +77,11 @@ class Event:
     """One report. An ID that has no meaning for the type is None."""
 
     type: EventType
-    transitionId: Optional[int] = None
-    stateId: Optional[int] = None
+    transition_id: Optional[int] = None
+    state_id: Optional[int] = None
 
 
-def isWhole(value: object) -> bool:
+def is_whole(value: object) -> bool:
     """Check whether a value is a whole number. True and False are not, although Python counts them as numbers.
 
     Args:
@@ -94,7 +94,7 @@ def isWhole(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def isID(value: object) -> bool:
+def is_id(value: object) -> bool:
     """Check whether a value can be the ID of a state or of a transition (B14).
 
     Args:
@@ -104,10 +104,10 @@ def isID(value: object) -> bool:
         bool: whether it is a whole number from 0 to MAX_ID
 
     """
-    return isWhole(value) and 0 <= value <= MAX_ID
+    return is_whole(value) and 0 <= value <= MAX_ID
 
 
-def readNumber(value: object) -> object:
+def read_number(value: object) -> object:
     """Read a number of a file, where only the value counts: 1.0 is 1.
 
     Args:

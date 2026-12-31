@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -52,26 +52,26 @@
  * @param extensions The extensions, each between two spaces.
  * @return Whether it does.
  */
-static bool hasExtension(const char* path, const char* extensions) {
-    const char* extension = strrchr(getFileName(path), '.');
-    char* wanted = formatText(" %s ", extension != NULL ? extension : ".");
-    bool isFound = strstr(extensions, wanted) != NULL;
+static bool has_extension(const char* path, const char* extensions) {
+    const char* extension = strrchr(csg_util_get_file_name(path), '.');
+    char* wanted = csg_util_format_text(" %s ", extension != NULL ? extension : ".");
+    bool is_found = strstr(extensions, wanted) != NULL;
 
     free(wanted);
 
-    return isFound;
+    return is_found;
 }
 
-bool hasCodeExtension(const char* path, bool isHeader) { return hasExtension(path, isHeader ? " .h .hpp .hh .hxx " : " .c .cpp .cc .cxx "); }
+bool csg_paths_has_code_extension(const char* path, bool is_header) { return has_extension(path, is_header ? " .h .hpp .hh .hxx " : " .c .cpp .cc .cxx "); }
 
-bool isCppPath(const char* path) { return hasExtension(path, " .cpp .cc .cxx .hpp .hh .hxx "); }
+bool csg_paths_is_cpp_path(const char* path) { return has_extension(path, " .cpp .cc .cxx .hpp .hh .hxx "); }
 
 /**
  * Remove the last part of a path, with the slashes before it.
  * @param path The path, changed: it is "." when nothing is left, and "/" at the root.
  */
-static void removeLastPart(char* path) {
-    size_t length = (size_t)(getFileName(path) - path);
+static void remove_last_part(char* path) {
+    size_t length = (size_t)(csg_util_get_file_name(path) - path);
 
     while (length > 1 && path[length - 1] == '/') {
         length--;
@@ -90,22 +90,22 @@ static void removeLastPart(char* path) {
  * @param path The path, not empty.
  * @return The path, to free, or NULL when nothing can be told.
  */
-static char* resolvePath(const char* path) {
-    char* existing = copyText(path, strlen(path));
-    char* missing = copyText("", 0);
+static char* resolve_path(const char* path) {
+    char* existing = csg_util_copy_text(path, strlen(path));
+    char* missing = csg_util_copy_text("", 0);
     char* folder = realpath(existing, NULL);
     char* resolved = NULL;
 
-    while (folder == NULL && errno == ENOENT && strcmp(getFileName(existing), "..") != 0 && strcmp(existing, ".") != 0) {
-        char* longer = formatText("/%s%s", getFileName(existing), missing);
+    while (folder == NULL && errno == ENOENT && strcmp(csg_util_get_file_name(existing), "..") != 0 && strcmp(existing, ".") != 0) {
+        char* longer = csg_util_format_text("/%s%s", csg_util_get_file_name(existing), missing);
         free(missing);
         missing = longer;
-        removeLastPart(existing);
+        remove_last_part(existing);
         folder = realpath(existing, NULL);
     }
 
     if (folder != NULL) {
-        resolved = formatText("%s%s", strcmp(folder, "/") == 0 && *missing != '\0' ? "" : folder, missing);
+        resolved = csg_util_format_text("%s%s", strcmp(folder, "/") == 0 && *missing != '\0' ? "" : folder, missing);
     }
 
     free(folder);
@@ -115,36 +115,36 @@ static char* resolvePath(const char* path) {
     return resolved;
 }
 
-bool isInCurrentFolder(const char* path) {
+bool csg_paths_is_in_current_folder(const char* path) {
     char* folder = realpath(".", NULL);
-    char* resolved = resolvePath(path);
-    bool isInside = *path != '/' && folder != NULL && resolved != NULL;
+    char* resolved = resolve_path(path);
+    bool is_inside = *path != '/' && folder != NULL && resolved != NULL;
 
-    if (isInside && strcmp(folder, "/") != 0) {
+    if (is_inside && strcmp(folder, "/") != 0) {
         size_t length = strlen(folder);
-        isInside = strncmp(resolved, folder, length) == 0 && resolved[length] == '/';
+        is_inside = strncmp(resolved, folder, length) == 0 && resolved[length] == '/';
     }
 
     free(folder);
     free(resolved);
 
-    return isInside;
+    return is_inside;
 }
 
-bool isSameFile(const char* first, const char* second) {
-    struct stat firstStatus;
-    struct stat secondStatus;
+bool csg_paths_is_same_file(const char* first, const char* second) {
+    struct stat first_status;
+    struct stat second_status;
 
-    if (stat(first, &firstStatus) == 0 && stat(second, &secondStatus) == 0) {
-        return firstStatus.st_dev == secondStatus.st_dev && firstStatus.st_ino == secondStatus.st_ino;
+    if (stat(first, &first_status) == 0 && stat(second, &second_status) == 0) {
+        return first_status.st_dev == second_status.st_dev && first_status.st_ino == second_status.st_ino;
     }
 
-    char* firstPath = resolvePath(first);
-    char* secondPath = resolvePath(second);
-    bool isSame = firstPath != NULL && secondPath != NULL ? strcmp(firstPath, secondPath) == 0 : strcmp(first, second) == 0;
+    char* first_path = resolve_path(first);
+    char* second_path = resolve_path(second);
+    bool is_same = first_path != NULL && second_path != NULL ? strcmp(first_path, second_path) == 0 : strcmp(first, second) == 0;
 
-    free(firstPath);
-    free(secondPath);
+    free(first_path);
+    free(second_path);
 
-    return isSame;
+    return is_same;
 }

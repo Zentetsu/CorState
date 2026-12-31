@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -36,6 +36,6 @@
 
 #include "inline.hpp"
 
-inline void csAction_answerAction() {}
+inline void cs_action_answerAction() {}
 
 CS_EVALUATION(answerEvaluation) { return 1; }

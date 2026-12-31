@@ -1,11 +1,11 @@
 """
-File: Report.py
+File: report.py
 Created Date: Tuesday, December 22nd 2026, 9:04:11 pm
 Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -39,9 +39,9 @@ Date      	By	Comments
 
 from typing import Callable, Optional
 
-from .CorStateError import ErrorCode, ErrorDetail, SMArgumentError
-from .Trace import Trace
-from .Types import Event, EventType
+from .corstate_error import ErrorCode, ErrorDetail, SMArgumentError
+from .trace import Trace
+from .types import Event, EventType
 
 
 class Report:
@@ -54,12 +54,12 @@ class Report:
             machine (object): machine, given to the handler with each event
 
         """
-        self.__machine = machine
-        self.__handler = None
-        self.__trace = None
-        self.__error = ErrorDetail()
+        self._machine = machine
+        self._handler = None
+        self._trace = None
+        self._error = ErrorDetail()
 
-    def setHandler(self, handler: Optional[Callable[[object, Event], object]]) -> None:
+    def set_handler(self, handler: Optional[Callable[[object, Event], object]]) -> None:
         """Set the function that receives the events.
 
         Args:
@@ -72,94 +72,94 @@ class Report:
         if handler is not None and not callable(handler):
             raise SMArgumentError(ErrorCode.INVALID_ARGUMENT, f"a report handler must be a function, and not {handler!r}")
 
-        self.__handler = handler
+        self._handler = handler
 
-    def send(self, eventType: EventType, transitionId: Optional[int] = None, stateId: Optional[int] = None) -> None:
+    def send(self, event_type: EventType, transition_id: Optional[int] = None, state_id: Optional[int] = None) -> None:
         """Give an event to the trace, then to the handler, if there are.
 
         Args:
-            eventType (EventType): what happens
-            transitionId (int, optional): transition concerned. Defaults to None.
-            stateId (int, optional): state concerned. Defaults to None.
+            event_type (EventType): what happens
+            transition_id (int, optional): transition concerned. Defaults to None.
+            state_id (int, optional): state concerned. Defaults to None.
 
         """
-        if self.__trace is not None:
-            if eventType is EventType.TRANSITION:
-                self.__trace.addEvent("transition", transitionId)
-            elif eventType is EventType.STATE_ENTERED:
-                self.__trace.addEvent("enter", stateId)
-            elif eventType is EventType.INNER_FINISHED:
-                self.__trace.addEvent("inner", stateId)
-            elif eventType is EventType.END:
-                self.__trace.addEvent("end", True)
+        if self._trace is not None:
+            if event_type is EventType.TRANSITION:
+                self._trace.add_event("transition", transition_id)
+            elif event_type is EventType.STATE_ENTERED:
+                self._trace.add_event("enter", state_id)
+            elif event_type is EventType.INNER_FINISHED:
+                self._trace.add_event("inner", state_id)
+            elif event_type is EventType.END:
+                self._trace.add_event("end", True)
             else:
-                self.__trace.addEvent("error", self.__error)
+                self._trace.add_event("error", self._error)
 
-        if self.__handler is not None:
-            self.__handler(self.__machine, Event(eventType, transitionId, stateId))
+        if self._handler is not None:
+            self._handler(self._machine, Event(event_type, transition_id, state_id))
 
-    def setTrace(self, trace: Optional[Trace]) -> None:
+    def set_trace(self, trace: Optional[Trace]) -> None:
         """Set where the steps are recorded.
 
         Args:
             trace (Trace): trace, or None for none
 
         """
-        self.__trace = trace
+        self._trace = trace
 
-    def getTrace(self) -> Optional[Trace]:
+    def get_trace(self) -> Optional[Trace]:
         """Return the trace.
 
         Returns:
             Trace: trace, or None
 
         """
-        return self.__trace
+        return self._trace
 
-    def openStep(self, isStart: bool) -> None:
+    def open_step(self, is_start: bool) -> None:
         """Tell the trace that a step begins.
 
         Args:
-            isStart (bool): whether it is the first one of a run
+            is_start (bool): whether it is the first one of a run
 
         """
-        if self.__trace is not None:
-            self.__trace.openStep(isStart)
+        if self._trace is not None:
+            self._trace.open_step(is_start)
 
-    def closeStep(self) -> None:
+    def close_step(self) -> None:
         """Tell the trace that the step is complete."""
-        if self.__trace is not None:
-            self.__trace.closeStep()
+        if self._trace is not None:
+            self._trace.close_step()
 
-    def setException(self, error: ErrorDetail) -> None:
+    def set_exception(self, error: ErrorDetail) -> None:
         """Set the error of an exception that leaves a step (B22). The trace records it; the handler does not get it.
 
         Args:
             error (ErrorDetail): detail
 
         """
-        self.setError(error)
-        if self.__trace is not None:
-            self.__trace.addEvent("error", error)
+        self.set_error(error)
+        if self._trace is not None:
+            self._trace.add_event("error", error)
 
-    def setError(self, error: ErrorDetail) -> None:
+    def set_error(self, error: ErrorDetail) -> None:
         """Set the last error.
 
         Args:
             error (ErrorDetail): detail
 
         """
-        self.__error = error
+        self._error = error
 
-    def clearError(self) -> None:
+    def clear_error(self) -> None:
         """Forget the last error."""
-        self.__error = ErrorDetail()
+        self._error = ErrorDetail()
 
-    def getError(self) -> ErrorDetail:
+    def get_error(self) -> ErrorDetail:
         """Return the last error.
 
         Returns:
             ErrorDetail: detail, whose code is ErrorCode.OK when there is none
 
         """
-        return self.__error
+        return self._error

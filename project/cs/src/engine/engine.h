@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,10 +34,10 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef ENGINE_H
-#define ENGINE_H
+#ifndef CS_ENGINE_H
+#define CS_ENGINE_H
 
-#include "machine/stateMachine.h"
+#include "machine/state_machine.h"
 
 /**
  * Call the evaluations of the candidate transitions, in the exact order of a step, until one is true (B4 to B7, D2). A
@@ -45,7 +45,7 @@
  * @param sm The state machine.
  * @return The transition to take, or NULL when none is possible.
  */
-const Transition* selectTransition(StateMachine* sm);
+const cs_transition_t* cs_engine_select_transition(cs_state_machine_t* sm);
 
 /**
  * Take a transition: leave and enter the levels it crosses, and run the actions of the states entered (B7 to B12). A
@@ -54,13 +54,13 @@ const Transition* selectTransition(StateMachine* sm);
  * @param transition The transition.
  * @return CS_STATUS_RUNNING, or CS_STATUS_FINISHED after a final transition or a stop request.
  */
-CsStatus takeTransition(StateMachine* sm, const Transition* transition);
+cs_status_t cs_engine_take_transition(cs_state_machine_t* sm, const cs_transition_t* transition);
 
 /**
  * Make a state the innermost active one, report it, and run its action (B3), unless a stop was requested meanwhile (B16).
  * @param sm The state machine.
  * @param state The state.
  */
-void enterState(StateMachine* sm, const State* state);
+void cs_engine_enter_state(cs_state_machine_t* sm, const cs_state_t* state);
 
-#endif /* ENGINE_H */
+#endif /* CS_ENGINE_H */

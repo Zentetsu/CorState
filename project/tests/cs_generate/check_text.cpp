@@ -1,11 +1,11 @@
 /*
- * File: checkText.cpp
+ * File: check_text.cpp
  * Created Date: Tuesday, December 22nd 2026, 6:10:00 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -48,7 +48,7 @@ static const unsigned char expected[] = {0x22, 0x71, 0x75, 0x6F, 0x74, 0x65, 0x7
                                          0x20, 0xC3, 0xA9, 0x20, 0xE2, 0x98, 0x83, 0x20, 0xF0, 0x9F, 0xA4, 0x96, 0x20, 0x2A, 0x2F, 0x20, 0x2F, 0x2F, 0x20, 0x65, 0x6E, 0x64};
 
 /**
- * Compare a text of a machine file, once written by generateStateMachine and compiled, with the bytes it had.
+ * Compare a text of a machine file, once written by cs_generate and compiled, with the bytes it had.
  * @return 0 when they are the same.
  */
 int main(void) {

@@ -1,11 +1,11 @@
 /*
- * File: loadGenerated.c
+ * File: load_generated.c
  * Created Date: Tuesday, December 22nd 2026, 4:47:17 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -39,17 +39,17 @@
 #include "corstate/corstate.h"
 
 /**
- * Load a machine whose functions were all created by generateStateMachine and compiled in this program. Untouched, they block
+ * Load a machine whose functions were all created by cs_generate and compiled in this program. Untouched, they block
  * the machine at once, since every evaluation is false (D1).
  * @return 0 on success.
  */
 int main(void) {
-    StateMachine* sm = csCreateStateMachine("generated");
-    CsError error = csLoadJSONFile(sm, CS_TEST_MACHINE, false);
-    bool isRight = error == CS_ERR_OK && csStart(sm) == CS_STATUS_ERROR && csGetError(sm)->m_code == CS_ERR_BLOCKED;
+    cs_state_machine_t* sm = cs_create_state_machine("generated");
+    cs_err_t error = cs_load_json_file(sm, CS_TEST_MACHINE, false);
+    bool is_right = error == CS_ERR_OK && cs_start(sm) == CS_STATUS_ERROR && cs_get_error(sm)->code == CS_ERR_BLOCKED;
 
-    printf("loading: 0x%x, then: %s\n", (unsigned)error, csGetError(sm)->m_message);
-    csFreeStateMachine(&sm);
+    printf("loading: 0x%x, then: %s\n", (unsigned)error, cs_get_error(sm)->message);
+    cs_free_state_machine(&sm);
 
-    return isRight ? 0 : 1;
+    return is_right ? 0 : 1;
 }

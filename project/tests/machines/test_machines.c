@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -46,12 +46,12 @@
 #define ROUND_COUNT 50
 
 /* What a thread does, and what it found. */
-typedef struct Worker {
-    int m_id;
-    int m_errorCount;
-} Worker;
+typedef struct {
+    int id;
+    int error_count;
+} worker_t;
 
-static atomic_int callCount;
+static atomic_int call_count;
 
 /**
  * Nothing to prepare before a test.
@@ -66,7 +66,7 @@ void tearDown(void) {}
 /**
  * The action that the file names, shared by every machine.
  */
-CS_ACTION(memoryAction) { atomic_fetch_add_explicit(&callCount, 1, memory_order_relaxed); }
+CS_ACTION(memoryAction) { atomic_fetch_add_explicit(&call_count, 1, memory_order_relaxed); }
 
 /**
  * The evaluation that the file names.
@@ -86,17 +86,17 @@ CS_EVALUATION(memoryNever) { return 0; }
  * @param id The ID of the state.
  * @return The machine, not started.
  */
-static StateMachine* createBlocked(const char* name, int id) {
-    StateMachine* sm = csCreateStateMachine(name);
-    State* state = csCreateState(id);
-    Transition* transition = csCreateTransition(0);
+static cs_state_machine_t* create_blocked(const char* name, int id) {
+    cs_state_machine_t* sm = cs_create_state_machine(name);
+    cs_state_t* state = cs_create_state(id);
+    cs_transition_t* transition = cs_create_transition(0);
 
-    csSetStName(state, name);
-    csSetStAction(state, memoryAction);
-    csSetTrInOutID(transition, CS_INITIAL, id);
-    csSetEvaluation(transition, memoryAlways);
-    csAddState(sm, state);
-    csAddTransition(sm, transition);
+    cs_set_st_name(state, name);
+    cs_set_st_action(state, memoryAction);
+    cs_set_tr_in_out_id(transition, CS_INITIAL, id);
+    cs_set_evaluation(transition, memoryAlways);
+    cs_add_state(sm, state);
+    cs_add_transition(sm, transition);
 
     return sm;
 }
@@ -105,44 +105,44 @@ static StateMachine* createBlocked(const char* name, int id) {
  * The error of a machine, text included, does not change when another machine has one: while loading, checking and running
  * (B19).
  */
-static void testErrorsApart(void) {
-    StateMachine* first = createBlocked("first", 1);
-    StateMachine* second = createBlocked("second", 2);
-    StateMachine* third = csCreateStateMachine("third");
+static void test_errors_apart(void) {
+    cs_state_machine_t* first = create_blocked("first", 1);
+    cs_state_machine_t* second = create_blocked("second", 2);
+    cs_state_machine_t* third = cs_create_state_machine("third");
 
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csCheckStateMachineIntegrity(first, false));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csCheckStateMachineIntegrity(second, false));
-    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, csStart(first));
-    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, csStart(second));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_FILE_NOT_READ, csLoadJSONFile(third, "/third/file.json", false));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_check_state_machine_integrity(first, false));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_check_state_machine_integrity(second, false));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, cs_start(first));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, cs_start(second));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_FILE_NOT_READ, cs_load_json_file(third, "/third/file.json", false));
 
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_BLOCKED, csGetError(first)->m_code);
-    TEST_ASSERT_EQUAL_INT(1, csGetError(first)->m_stateId);
-    TEST_ASSERT_EQUAL_STRING("state 1 (first) is blocked: none of its transitions is possible", csGetError(first)->m_message);
-    TEST_ASSERT_EQUAL_INT(2, csGetError(second)->m_stateId);
-    TEST_ASSERT_EQUAL_STRING("state 2 (second) is blocked: none of its transitions is possible", csGetError(second)->m_message);
-    TEST_ASSERT_EQUAL_STRING("/third/file.json cannot be opened", csGetError(third)->m_message);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_BLOCKED, cs_get_error(first)->code);
+    TEST_ASSERT_EQUAL_INT(1, cs_get_error(first)->state_id);
+    TEST_ASSERT_EQUAL_STRING("state 1 (first) is blocked: none of its transitions is possible", cs_get_error(first)->message);
+    TEST_ASSERT_EQUAL_INT(2, cs_get_error(second)->state_id);
+    TEST_ASSERT_EQUAL_STRING("state 2 (second) is blocked: none of its transitions is possible", cs_get_error(second)->message);
+    TEST_ASSERT_EQUAL_STRING("/third/file.json cannot be opened", cs_get_error(third)->message);
 
-    csFreeStateMachine(&first);
-    csFreeStateMachine(&second);
-    csFreeStateMachine(&third);
+    cs_free_state_machine(&first);
+    cs_free_state_machine(&second);
+    cs_free_state_machine(&third);
 }
 
 /**
  * Load a file that is accepted, run it to its blocked state, and check its error.
  * @return The number of things that are wrong.
  */
-static int runRightFile(void) {
-    StateMachine* sm = csCreateStateMachine("right");
-    int errorCount = csLoadJSONFile(sm, CS_TEST_DATA_DIR "/everything.json", false) != CS_ERR_OK;
+static int run_right_file(void) {
+    cs_state_machine_t* sm = cs_create_state_machine("right");
+    int error_count = cs_load_json_file(sm, CS_TEST_DATA_DIR "/everything.json", false) != CS_ERR_OK;
 
-    errorCount += csStart(sm) != CS_STATUS_ERROR;
-    errorCount += csGetError(sm)->m_stateId != 5 || strstr(csGetError(sm)->m_message, "the_state_with_the_longest_name") == NULL;
-    csStop(sm);
-    errorCount += csStart(sm) != CS_STATUS_FINISHED;
-    csFreeStateMachine(&sm);
+    error_count += cs_start(sm) != CS_STATUS_ERROR;
+    error_count += cs_get_error(sm)->state_id != 5 || strstr(cs_get_error(sm)->message, "the_state_with_the_longest_name") == NULL;
+    cs_stop(sm);
+    error_count += cs_start(sm) != CS_STATUS_FINISHED;
+    cs_free_state_machine(&sm);
 
-    return errorCount;
+    return error_count;
 }
 
 /**
@@ -150,29 +150,29 @@ static int runRightFile(void) {
  * @param id A number that no other thread has, which appears in the texts.
  * @return The number of things that are wrong.
  */
-static int runWrongFiles(int id) {
-    StateMachine* sm = csCreateStateMachine("wrong");
-    StateMachine* blocked = NULL;
+static int run_wrong_files(int id) {
+    cs_state_machine_t* sm = cs_create_state_machine("wrong");
+    cs_state_machine_t* blocked = NULL;
     char name[64];
-    int errorCount = 0;
+    int error_count = 0;
 
-    errorCount += csLoadJSONFile(sm, CS_TEST_DATA_DIR "/test_1.c", false) != CS_ERR_INVALID_JSON;
-    errorCount += strstr(csGetError(sm)->m_message, "test_1.c is not strict JSON, line 1, column 1: ") == NULL;
-    errorCount += csLoadJSONFile(sm, CS_TEST_DATA_DIR "/test_1.json", false) != CS_ERR_MISSING_FUNCTION;
-    errorCount += strstr(csGetError(sm)->m_message, "fa11 (csAction_fa11), fa12 (csAction_fa12)") == NULL;
+    error_count += cs_load_json_file(sm, CS_TEST_DATA_DIR "/test_1.c", false) != CS_ERR_INVALID_JSON;
+    error_count += strstr(cs_get_error(sm)->message, "test_1.c is not strict JSON, line 1, column 1: ") == NULL;
+    error_count += cs_load_json_file(sm, CS_TEST_DATA_DIR "/test_1.json", false) != CS_ERR_MISSING_FUNCTION;
+    error_count += strstr(cs_get_error(sm)->message, "fa11 (cs_action_fa11), fa12 (cs_action_fa12)") == NULL;
 
     snprintf(name, sizeof(name), "/nothing/%d.json", id);
-    errorCount += csLoadJSONFile(sm, name, false) != CS_ERR_FILE_NOT_READ;
+    error_count += cs_load_json_file(sm, name, false) != CS_ERR_FILE_NOT_READ;
 
-    blocked = createBlocked(name, id);
-    errorCount += csCheckStateMachineIntegrity(blocked, false) != CS_ERR_OK || csStart(blocked) != CS_STATUS_ERROR;
-    errorCount += csGetError(blocked)->m_stateId != id || strstr(csGetError(blocked)->m_message, name) == NULL;
-    errorCount += strstr(csGetError(sm)->m_message, name) == NULL;
+    blocked = create_blocked(name, id);
+    error_count += cs_check_state_machine_integrity(blocked, false) != CS_ERR_OK || cs_start(blocked) != CS_STATUS_ERROR;
+    error_count += cs_get_error(blocked)->state_id != id || strstr(cs_get_error(blocked)->message, name) == NULL;
+    error_count += strstr(cs_get_error(sm)->message, name) == NULL;
 
-    csFreeStateMachine(&blocked);
-    csFreeStateMachine(&sm);
+    cs_free_state_machine(&blocked);
+    cs_free_state_machine(&sm);
 
-    return errorCount;
+    return error_count;
 }
 
 /**
@@ -181,11 +181,11 @@ static int runWrongFiles(int id) {
  * @return NULL.
  */
 static void* work(void* argument) {
-    Worker* worker = (Worker*)argument;
+    worker_t* worker = (worker_t*)argument;
 
     for (int i = 0; i < ROUND_COUNT; i++) {
-        worker->m_errorCount += runRightFile();
-        worker->m_errorCount += runWrongFiles(worker->m_id);
+        worker->error_count += run_right_file();
+        worker->error_count += run_wrong_files(worker->id);
     }
 
     return NULL;
@@ -194,13 +194,13 @@ static void* work(void* argument) {
 /**
  * Several threads load, check and run their own machines at the same time (B19). ThreadSanitizer tells what they share.
  */
-static void testThreads(void) {
+static void test_threads(void) {
     pthread_t threads[THREAD_COUNT];
-    Worker workers[THREAD_COUNT];
+    worker_t workers[THREAD_COUNT];
 
     for (int i = 0; i < THREAD_COUNT; i++) {
-        workers[i].m_id = 1000 + i;
-        workers[i].m_errorCount = 0;
+        workers[i].id = 1000 + i;
+        workers[i].error_count = 0;
         TEST_ASSERT_EQUAL_INT(0, pthread_create(&threads[i], NULL, work, &workers[i]));
     }
 
@@ -209,9 +209,9 @@ static void testThreads(void) {
     }
 
     for (int i = 0; i < THREAD_COUNT; i++) {
-        TEST_ASSERT_EQUAL_INT(0, workers[i].m_errorCount);
+        TEST_ASSERT_EQUAL_INT(0, workers[i].error_count);
     }
-    TEST_ASSERT_TRUE(atomic_load(&callCount) > 0);
+    TEST_ASSERT_TRUE(atomic_load(&call_count) > 0);
 }
 
 /**
@@ -221,8 +221,8 @@ static void testThreads(void) {
 int main(void) {
     UNITY_BEGIN();
 
-    RUN_TEST(testErrorsApart);
-    RUN_TEST(testThreads);
+    RUN_TEST(test_errors_apart);
+    RUN_TEST(test_threads);
 
     return UNITY_END();
 }

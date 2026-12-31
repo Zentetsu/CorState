@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -42,7 +42,7 @@
 /**
  * An action that is found by its name.
  */
-extern "C" void csAction_answerAction();
+extern "C" void cs_action_answerAction();
 
 /**
  * The evaluation of every transition.

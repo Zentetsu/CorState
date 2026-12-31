@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -46,48 +46,48 @@
 #define NO_PLACE SIZE_MAX
 
 /* Lines to add at one place. */
-typedef struct Insertion {
-    size_t m_offset;
-    const char* m_title; /* the comment that starts the section, or NULL when the file has it */
-    const char* m_text;
-    bool m_isAttached; /* no empty line before it: it follows the comment of its section, or another #include */
-} Insertion;
+typedef struct {
+    size_t offset;
+    const char* title; /* the comment that starts the section, or NULL when the file has it */
+    const char* text;
+    bool is_attached; /* no empty line before it: it follows the comment of its section, or another #include */
+} insertion_t;
 
-char* addLine(char* text, const char* line) {
-    char* longer = text != NULL ? formatText("%s\n%s\n", text, line) : formatText("%s\n", line);
+char* csg_completion_add_line(char* text, const char* line) {
+    char* longer = text != NULL ? csg_util_format_text("%s\n%s\n", text, line) : csg_util_format_text("%s\n", line);
 
     free(text);
 
     return longer;
 }
 
-Region findRegion(const Scan* scan, size_t size) {
-    const Directive* directives = scan->m_directives;
-    size_t count = scan->m_directiveCount;
-    Region whole = {0, size, 0};
+cs_region_t csg_completion_find_region(const cs_scan_t* scan, size_t size) {
+    const cs_directive_t* directives = scan->directives;
+    size_t count = scan->directive_count;
+    cs_region_t whole = {0, size, 0};
     size_t first = 0;
 
-    while (first < count && strcmp(directives[first].m_keyword, "pragma") == 0) {
+    while (first < count && strcmp(directives[first].keyword, "pragma") == 0) {
         first++;
     }
 
-    if (count < first + 3 || strncmp(directives[first].m_keyword, "if", 2) != 0 || strcmp(directives[first + 1].m_keyword, "define") != 0) {
+    if (count < first + 3 || strncmp(directives[first].keyword, "if", 2) != 0 || strcmp(directives[first + 1].keyword, "define") != 0) {
         return whole;
     }
 
-    char* name = copyText(directives[first + 1].m_argument, strcspn(directives[first + 1].m_argument, " \t(/"));
-    bool isGuard = *name != '\0' && strstr(directives[first].m_argument, name) != NULL && strcmp(directives[first].m_keyword, "ifdef") != 0;
+    char* name = csg_util_copy_text(directives[first + 1].argument, strcspn(directives[first + 1].argument, " \t(/"));
+    bool is_guard = *name != '\0' && strstr(directives[first].argument, name) != NULL && strcmp(directives[first].keyword, "ifdef") != 0;
     free(name);
 
     for (size_t i = first + 1; i < count; i++) {
-        isGuard = isGuard && (directives[i].m_depth == 0) == (i == count - 1);
+        is_guard = is_guard && (directives[i].depth == 0) == (i == count - 1);
     }
 
-    if (!isGuard || scan->m_firstCode < directives[first + 1].m_end || scan->m_lastCode > directives[count - 1].m_start) {
+    if (!is_guard || scan->first_code < directives[first + 1].end || scan->last_code > directives[count - 1].start) {
         return whole;
     }
 
-    Region inside = {directives[first + 1].m_end, directives[count - 1].m_start, 1};
+    cs_region_t inside = {directives[first + 1].end, directives[count - 1].start, 1};
 
     return inside;
 }
@@ -100,12 +100,12 @@ Region findRegion(const Scan* scan, size_t size) {
  * @param end The end of the part.
  * @return The start of the line, or NO_PLACE.
  */
-static size_t findFirstLine(const Scan* scan, size_t start, const Region* region, size_t end) {
-    for (size_t i = 0; i < scan->m_freeLineCount; i++) {
-        const FreeLine* line = &scan->m_freeLines[i];
+static size_t find_first_line(const cs_scan_t* scan, size_t start, const cs_region_t* region, size_t end) {
+    for (size_t i = 0; i < scan->free_line_count; i++) {
+        const cs_free_line_t* line = &scan->free_lines[i];
 
-        if (line->m_depth == region->m_depth && line->m_offset >= start && line->m_offset <= end) {
-            return line->m_offset;
+        if (line->depth == region->depth && line->offset >= start && line->offset <= end) {
+            return line->offset;
         }
     }
 
@@ -118,12 +118,12 @@ static size_t findFirstLine(const Scan* scan, size_t start, const Region* region
  * @param region The region.
  * @return The start of the line, or NO_PLACE.
  */
-static size_t findLastLine(const Scan* scan, const Region* region) {
-    for (size_t i = scan->m_freeLineCount; i > 0; i--) {
-        const FreeLine* line = &scan->m_freeLines[i - 1];
+static size_t find_last_line(const cs_scan_t* scan, const cs_region_t* region) {
+    for (size_t i = scan->free_line_count; i > 0; i--) {
+        const cs_free_line_t* line = &scan->free_lines[i - 1];
 
-        if (line->m_depth == region->m_depth && line->m_offset >= region->m_start && line->m_offset <= region->m_end) {
-            return line->m_offset;
+        if (line->depth == region->depth && line->offset >= region->start && line->offset <= region->end) {
+            return line->offset;
         }
     }
 
@@ -137,26 +137,26 @@ static size_t findLastLine(const Scan* scan, const Region* region) {
  * @param section The section.
  * @param insertion Receives the place, or NO_PLACE when the file has no such section.
  */
-static void findInSection(const Scan* scan, const Region* region, Section section, Insertion* insertion) {
-    insertion->m_offset = NO_PLACE;
+static void find_in_section(const cs_scan_t* scan, const cs_region_t* region, cs_section_t section, insertion_t* insertion) {
+    insertion->offset = NO_PLACE;
 
-    for (size_t i = 0; i < scan->m_markerCount && insertion->m_offset == NO_PLACE; i++) {
-        const Marker* marker = &scan->m_markers[i];
-        size_t end = i + 1 < scan->m_markerCount ? scan->m_markers[i + 1].m_start : region->m_end;
+    for (size_t i = 0; i < scan->marker_count && insertion->offset == NO_PLACE; i++) {
+        const cs_marker_t* marker = &scan->markers[i];
+        size_t end = i + 1 < scan->marker_count ? scan->markers[i + 1].start : region->end;
 
-        if (marker->m_section != section || marker->m_start < region->m_start || marker->m_end > region->m_end) {
+        if (marker->section != section || marker->start < region->start || marker->end > region->end) {
             continue;
         }
 
-        insertion->m_offset = findFirstLine(scan, marker->m_end, region, end);
-        insertion->m_isAttached = true;
+        insertion->offset = find_first_line(scan, marker->end, region, end);
+        insertion->is_attached = true;
 
-        for (size_t j = 0; j < scan->m_itemCount; j++) {
-            size_t place = scan->m_itemEnds[j] > marker->m_end ? findFirstLine(scan, scan->m_itemEnds[j], region, end) : NO_PLACE;
+        for (size_t j = 0; j < scan->item_count; j++) {
+            size_t place = scan->item_ends[j] > marker->end ? find_first_line(scan, scan->item_ends[j], region, end) : NO_PLACE;
 
             if (place != NO_PLACE) {
-                insertion->m_offset = place;
-                insertion->m_isAttached = false;
+                insertion->offset = place;
+                insertion->is_attached = false;
             }
         }
     }
@@ -169,19 +169,19 @@ static void findInSection(const Scan* scan, const Region* region, Section sectio
  * @param region The region of the declarations.
  * @param insertion Receives the place, or NO_PLACE.
  */
-static void findIncludePlace(const Scan* scan, const Region* region, Insertion* insertion) {
-    insertion->m_offset = findFirstLine(scan, region->m_start, region, region->m_end);
+static void find_include_place(const cs_scan_t* scan, const cs_region_t* region, insertion_t* insertion) {
+    insertion->offset = find_first_line(scan, region->start, region, region->end);
 
-    for (size_t i = 0; i < scan->m_directiveCount; i++) {
-        const Directive* directive = &scan->m_directives[i];
+    for (size_t i = 0; i < scan->directive_count; i++) {
+        const cs_directive_t* directive = &scan->directives[i];
         size_t place = NO_PLACE;
 
-        if (directive->m_start < scan->m_firstCode && directive->m_depth == region->m_depth && directive->m_end >= region->m_start) {
-            place = findFirstLine(scan, directive->m_end, region, region->m_end);
+        if (directive->start < scan->first_code && directive->depth == region->depth && directive->end >= region->start) {
+            place = find_first_line(scan, directive->end, region, region->end);
         }
         if (place != NO_PLACE) {
-            insertion->m_offset = place;
-            insertion->m_isAttached = strcmp(directive->m_keyword, "include") == 0;
+            insertion->offset = place;
+            insertion->is_attached = strcmp(directive->keyword, "include") == 0;
         }
     }
 }
@@ -192,7 +192,7 @@ static void findIncludePlace(const Scan* scan, const Region* region, Insertion* 
  * @param size Its size.
  * @return Whether it does.
  */
-static bool endsWithEmptyLine(const char* text, size_t size) {
+static bool ends_with_empty_line(const char* text, size_t size) {
     while (size > 0 && text[size - 1] != '\n') {
         if (strchr(" \t\r", text[size - 1]) == NULL) {
             return false;
@@ -219,7 +219,7 @@ static bool endsWithEmptyLine(const char* text, size_t size) {
  * @param text The lines.
  * @param newline The newline of the file.
  */
-static void writeLines(FILE* stream, const char* text, const char* newline) {
+static void write_lines(FILE* stream, const char* text, const char* newline) {
     for (; *text != '\0'; text++) {
         if (*text == '\n') {
             fputs(newline, stream);
@@ -236,23 +236,23 @@ static void writeLines(FILE* stream, const char* text, const char* newline) {
  * @param insertion The insertion.
  * @param newline The newline of the file.
  */
-static void writeInsertion(FILE* stream, const TextFile* file, const Insertion* insertion, const char* newline) {
-    const char* after = file->m_text + insertion->m_offset;
+static void write_insertion(FILE* stream, const cs_text_file_t* file, const insertion_t* insertion, const char* newline) {
+    const char* after = file->text + insertion->offset;
 
     fflush(stream);
 
-    if (file->m_newSize > 0 && file->m_newText[file->m_newSize - 1] != '\n') {
+    if (file->new_size > 0 && file->new_text[file->new_size - 1] != '\n') {
         fputs(newline, stream);
         fflush(stream);
     }
-    if (!insertion->m_isAttached && !endsWithEmptyLine(file->m_newText, file->m_newSize)) {
+    if (!insertion->is_attached && !ends_with_empty_line(file->new_text, file->new_size)) {
         fputs(newline, stream);
     }
-    if (insertion->m_title != NULL) {
-        fprintf(stream, "/* %s */%s", insertion->m_title, newline);
+    if (insertion->title != NULL) {
+        fprintf(stream, "/* %s */%s", insertion->title, newline);
     }
 
-    writeLines(stream, insertion->m_text, newline);
+    write_lines(stream, insertion->text, newline);
 
     if (*after != '\0' && after[strspn(after, " \t\r")] != '\n') {
         fputs(newline, stream);
@@ -265,27 +265,27 @@ static void writeInsertion(FILE* stream, const TextFile* file, const Insertion* 
  * @param insertions The insertions, in the order of the file.
  * @param count Their number.
  */
-static void writeNewText(TextFile* file, const Insertion* insertions, size_t count) {
-    const char* firstNewline = strchr(file->m_text, '\n');
-    const char* newline = firstNewline != NULL && firstNewline > file->m_text && firstNewline[-1] == '\r' ? "\r\n" : "\n";
-    FILE* stream = open_memstream(&file->m_newText, &file->m_newSize);
+static void write_new_text(cs_text_file_t* file, const insertion_t* insertions, size_t count) {
+    const char* first_newline = strchr(file->text, '\n');
+    const char* newline = first_newline != NULL && first_newline > file->text && first_newline[-1] == '\r' ? "\r\n" : "\n";
+    FILE* stream = open_memstream(&file->new_text, &file->new_size);
     size_t written = 0;
 
     if (stream == NULL) {
-        printMessage("no memory");
+        csg_util_print_message("no memory");
         exit(EXIT_BAD_SOURCE);
     }
 
     for (size_t i = 0; i < count; i++) {
-        fwrite(file->m_text + written, 1, insertions[i].m_offset - written, stream);
-        writeInsertion(stream, file, &insertions[i], newline);
-        written = insertions[i].m_offset;
+        fwrite(file->text + written, 1, insertions[i].offset - written, stream);
+        write_insertion(stream, file, &insertions[i], newline);
+        written = insertions[i].offset;
     }
 
-    fwrite(file->m_text + written, 1, file->m_size - written, stream);
+    fwrite(file->text + written, 1, file->size - written, stream);
 
     if (fclose(stream) != 0) {
-        printMessage("no memory");
+        csg_util_print_message("no memory");
         exit(EXIT_BAD_SOURCE);
     }
 }
@@ -296,10 +296,10 @@ static void writeNewText(TextFile* file, const Insertion* insertions, size_t cou
  * @param count The number of insertions, which grows.
  * @param insertion The insertion.
  */
-static void sortInsertion(Insertion* insertions, size_t* count, Insertion insertion) {
+static void sort_insertion(insertion_t* insertions, size_t* count, insertion_t insertion) {
     size_t place = *count;
 
-    while (place > 0 && insertions[place - 1].m_offset > insertion.m_offset) {
+    while (place > 0 && insertions[place - 1].offset > insertion.offset) {
         insertions[place] = insertions[place - 1];
         place--;
     }
@@ -308,54 +308,54 @@ static void sortInsertion(Insertion* insertions, size_t* count, Insertion insert
     (*count)++;
 }
 
-bool completeFile(TextFile* file, const Scan* scan, const Additions* additions) {
+bool csg_completion_complete_file(cs_text_file_t* file, const cs_scan_t* scan, const cs_additions_t* additions) {
     static const char* const titles[SECTION_COUNT] = {"VARIABLE DEFINITION", "STATE DEFINITION", "TRANSITION DEFINITION"};
-    Region region = findRegion(scan, file->m_size);
-    Insertion insertions[SECTION_COUNT + 1];
+    cs_region_t region = csg_completion_find_region(scan, file->size);
+    insertion_t insertions[SECTION_COUNT + 1];
     size_t count = 0;
 
-    if (additions->m_include != NULL) {
-        Insertion insertion = {NO_PLACE, NULL, additions->m_include, false};
-        findIncludePlace(scan, &region, &insertion);
-        sortInsertion(insertions, &count, insertion);
+    if (additions->include != NULL) {
+        insertion_t insertion = {NO_PLACE, NULL, additions->include, false};
+        find_include_place(scan, &region, &insertion);
+        sort_insertion(insertions, &count, insertion);
     }
 
     for (int section = 0; section < SECTION_COUNT; section++) {
-        Insertion insertion = {NO_PLACE, NULL, additions->m_sections[section], false};
+        insertion_t insertion = {NO_PLACE, NULL, additions->sections[section], false};
 
-        if (insertion.m_text == NULL) {
+        if (insertion.text == NULL) {
             continue;
         }
 
-        findInSection(scan, &region, (Section)section, &insertion);
-        if (insertion.m_offset == NO_PLACE) {
-            insertion.m_offset = findLastLine(scan, &region);
-            insertion.m_title = titles[section];
-            insertion.m_isAttached = false;
+        find_in_section(scan, &region, (cs_section_t)section, &insertion);
+        if (insertion.offset == NO_PLACE) {
+            insertion.offset = find_last_line(scan, &region);
+            insertion.title = titles[section];
+            insertion.is_attached = false;
         }
 
-        sortInsertion(insertions, &count, insertion);
+        sort_insertion(insertions, &count, insertion);
     }
 
-    if (count > 0 && (scan->m_problem != NULL || insertions[count - 1].m_offset == NO_PLACE)) {
-        printMessage("%s:%zu: %s, so nothing can be added safely", file->m_path, scan->m_problem != NULL ? scan->m_problemLine : 1,
-                     scan->m_problem != NULL ? scan->m_problem : "no line is outside of every declaration");
+    if (count > 0 && (scan->problem != NULL || insertions[count - 1].offset == NO_PLACE)) {
+        csg_util_print_message("%s:%zu: %s, so nothing can be added safely", file->path, scan->problem != NULL ? scan->problem_line : 1,
+                               scan->problem != NULL ? scan->problem : "no line is outside of every declaration");
         return false;
     }
 
     if (count > 0) {
-        writeNewText(file, insertions, count);
+        write_new_text(file, insertions, count);
     }
 
     return true;
 }
 
-void freeAdditions(Additions* additions) {
+void csg_completion_free_additions(cs_additions_t* additions) {
     for (int section = 0; section < SECTION_COUNT; section++) {
-        free(additions->m_sections[section]);
-        additions->m_sections[section] = NULL;
+        free(additions->sections[section]);
+        additions->sections[section] = NULL;
     }
 
-    free(additions->m_include);
-    additions->m_include = NULL;
+    free(additions->include);
+    additions->include = NULL;
 }

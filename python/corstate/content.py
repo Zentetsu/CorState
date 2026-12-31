@@ -1,11 +1,11 @@
 """
-File: Content.py
+File: content.py
 Created Date: Tuesday, December 22nd 2026, 9:04:11 pm
 Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -46,7 +46,7 @@ import os
 import re
 from typing import Optional, Tuple, Union
 
-from .CorStateError import ErrorCode, SMArgumentError, SMFileError, SMJSONIntegrityError
+from .corstate_error import ErrorCode, SMArgumentError, SMFileError, SMJSONIntegrityError
 
 MAX_DEPTH = 64
 MAX_DIGITS = 640
@@ -56,7 +56,7 @@ ESCAPE = re.compile(r"\\u[dD][89abAB][\da-fA-F]{2}\\u[dD][c-fC-F][\da-fA-F]{2}|(
 NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?")
 
 
-def readContent(path: Union[str, os.PathLike]) -> object:
+def read_content(path: Union[str, os.PathLike]) -> object:
     """Read a machine file as JSON, with the rules of "File format" about any key and any text. Nothing is written (B20).
 
     Args:
@@ -82,10 +82,10 @@ def readContent(path: Union[str, os.PathLike]) -> object:
     except (OSError, ValueError) as error:
         raise SMFileError(ErrorCode.FILE_NOT_READ, f"{name} cannot be read: {error}") from error
 
-    return parseContent(content, name)
+    return parse_content(content, name)
 
 
-def parseContent(content: bytes, name: str) -> object:
+def parse_content(content: bytes, name: str) -> object:
     """Read bytes as strict JSON.
 
     Args:
@@ -103,15 +103,15 @@ def parseContent(content: bytes, name: str) -> object:
         text = content.decode("utf-8")
     except UnicodeDecodeError as error:
         valid = content[: error.start].decode("utf-8")
-        raise makeError(name, valid, len(valid), "bytes that are not UTF-8") from None
+        raise make_error(name, valid, len(valid), "bytes that are not UTF-8") from None
 
-    problem = findProblem(text)
+    problem = find_problem(text)
     if problem is not None:
-        raise makeError(name, text, *problem)
+        raise make_error(name, text, *problem)
 
-    repeatedKeys = []
+    repeated_keys = []
 
-    def makeObject(pairs: list) -> dict:
+    def make_object(pairs: list) -> dict:
         """Make an object, and note the keys that it has twice.
 
         Args:
@@ -124,22 +124,22 @@ def parseContent(content: bytes, name: str) -> object:
         made = {}
         for key, value in pairs:
             if key in made:
-                repeatedKeys.append(key)
+                repeated_keys.append(key)
             made[key] = value
         return made
 
     try:
-        value = json.loads(text, object_pairs_hook=makeObject, parse_int=readWhole)
+        value = json.loads(text, object_pairs_hook=make_object, parse_int=read_whole)
     except json.JSONDecodeError as error:
-        raise makeError(name, text, error.pos, error.msg) from None
+        raise make_error(name, text, error.pos, error.msg) from None
 
-    if repeatedKeys:
-        raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f'{name} has the key "{repeatedKeys[0]}" twice in the same object')
+    if repeated_keys:
+        raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f'{name} has the key "{repeated_keys[0]}" twice in the same object')
 
     return value
 
 
-def makeError(name: str, text: str, position: int, problem: str) -> SMJSONIntegrityError:
+def make_error(name: str, text: str, position: int, problem: str) -> SMJSONIntegrityError:
     """Make the refusal of a text that is not strict JSON.
 
     Args:
@@ -157,7 +157,7 @@ def makeError(name: str, text: str, position: int, problem: str) -> SMJSONIntegr
     return SMJSONIntegrityError(ErrorCode.INVALID_JSON, f"{name} is not strict JSON, line {line}, column {column}: {problem}")
 
 
-def findProblem(text: str) -> Optional[Tuple[int, str]]:
+def find_problem(text: str) -> Optional[Tuple[int, str]]:
     """Find what the parser of Python would accept, or explain badly. The rest is left to it.
 
     Args:
@@ -177,9 +177,9 @@ def findProblem(text: str) -> Optional[Tuple[int, str]]:
     for token in TOKEN.finditer(text):
         problem = None
         if token["text"]:
-            problem = findProblemInText(token)
+            problem = find_problem_in_text(token)
         elif token["word"]:
-            problem = findProblemInWord(token)
+            problem = find_problem_in_word(token)
         elif token["unfinished"]:
             problem = token.start(), "a text without its last quote"
         else:
@@ -192,7 +192,7 @@ def findProblem(text: str) -> Optional[Tuple[int, str]]:
     return None
 
 
-def findProblemInText(token: re.Match) -> Optional[Tuple[int, str]]:
+def find_problem_in_text(token: re.Match) -> Optional[Tuple[int, str]]:
     """Look for a NUL character and for half of a surrogate pair among the escapes of a key or of a text.
 
     Args:
@@ -210,7 +210,7 @@ def findProblemInText(token: re.Match) -> Optional[Tuple[int, str]]:
     return None
 
 
-def findProblemInWord(token: re.Match) -> Optional[Tuple[int, str]]:
+def find_problem_in_word(token: re.Match) -> Optional[Tuple[int, str]]:
     """Look for a number that is not written as JSON wants.
 
     Args:
@@ -232,7 +232,7 @@ def findProblemInWord(token: re.Match) -> Optional[Tuple[int, str]]:
     return None
 
 
-def readWhole(digits: str) -> Union[int, float]:
+def read_whole(digits: str) -> Union[int, float]:
     """Read a whole number. Python refuses to convert the longest ones, although a number is never refused for its size alone.
 
     Args:

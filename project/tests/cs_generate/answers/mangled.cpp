@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -36,6 +36,6 @@
 
 #include "mangled.hpp"
 
-void csAction_answerAction() {}
+void cs_action_answerAction() {}
 
 CS_EVALUATION(answerEvaluation) { return 1; }

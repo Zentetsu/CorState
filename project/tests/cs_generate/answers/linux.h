@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Fri Dec 25 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -40,12 +40,12 @@
 /**
  * An action with the label of Linux, which macOS does not find.
  */
-void answerAction(void) __asm__("csAction_answerAction");
+void answerAction(void) __asm__("cs_action_answerAction");
 
 /**
  * The evaluation of every transition, with the label of Linux too.
  * @return 1, always true.
  */
-int answerEvaluation(void) __asm__("csEvaluation_answerEvaluation");
+int answerEvaluation(void) __asm__("cs_evaluation_answerEvaluation");
 
 #endif /* ANSWER_LINUX_H */

@@ -1,11 +1,11 @@
 /*
- * File: mainLive.c
+ * File: main_live.c
  * Created Date: Thursday, December 24th 2026, 10:10:00 am
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Thu Dec 24 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -43,7 +43,7 @@
 #include "blink.h"
 
 static pthread_mutex_t running = PTHREAD_MUTEX_INITIALIZER; /* held by main while the machine runs */
-static int saveCount = 0;                                   /* for the saving thread only, until it ends */
+static int save_count = 0;                                  /* for the saving thread only, until it ends */
 
 /**
  * Save the trace every tenth of a second, until the run is over. The machine never waits for it. A save that fails is told once, and
@@ -51,17 +51,17 @@ static int saveCount = 0;                                   /* for the saving th
  * @param argument The machine.
  * @return NULL.
  */
-static void* saveAgain(void* argument) {
-    const StateMachine* sm = (const StateMachine*)argument;
+static void* save_again(void* argument) {
+    const cs_state_machine_t* sm = (const cs_state_machine_t*)argument;
     const struct timespec pause = {0, 100000000L};
-    bool isFailureTold = false;
+    bool is_failure_told = false;
 
     while (pthread_mutex_trylock(&running) != 0) {
-        if (csSaveTrace(sm, "blink.trace.jsonl") == CS_ERR_OK) {
-            saveCount++;
-        } else if (!isFailureTold) {
+        if (cs_save_trace(sm, "blink.trace.jsonl") == CS_ERR_OK) {
+            save_count++;
+        } else if (!is_failure_told) {
             fprintf(stderr, "blink.trace.jsonl was not saved\n");
-            isFailureTold = true;
+            is_failure_told = true;
         }
 
         nanosleep(&pause, NULL);
@@ -77,40 +77,40 @@ static void* saveAgain(void* argument) {
  * @return 0, or 1 when something went wrong.
  */
 int main(void) {
-    StateMachine* sm = csCreateStateMachine("blink");
+    cs_state_machine_t* sm = cs_create_state_machine("blink");
     pthread_t saver;
 
-    if (csLoadJSONFile(sm, "blink.json", false) != CS_ERR_OK) {
-        fprintf(stderr, "%s\n", csGetError(sm)->m_message);
-        csFreeStateMachine(&sm);
+    if (cs_load_json_file(sm, "blink.json", false) != CS_ERR_OK) {
+        fprintf(stderr, "%s\n", cs_get_error(sm)->message);
+        cs_free_state_machine(&sm);
         return 1;
     }
 
-    blinkGoal = 500;
+    blink_goal = 500;
     pthread_mutex_lock(&running);
 
-    if (csStartTrace(sm, 10000, true) != CS_ERR_OK || pthread_create(&saver, NULL, saveAgain, sm) != 0) {
+    if (cs_start_trace(sm, 10000, true) != CS_ERR_OK || pthread_create(&saver, NULL, save_again, sm) != 0) {
         fprintf(stderr, "the trace cannot be saved during the run\n");
-        csFreeStateMachine(&sm);
+        cs_free_state_machine(&sm);
         return 1;
     }
 
-    CsStatus status = csStart(sm);
+    cs_status_t status = cs_start(sm);
     pthread_mutex_unlock(&running);
     pthread_join(saver, NULL);
-    printf("saved %d times during the run\n", saveCount);
+    printf("saved %d times during the run\n", save_count);
 
     if (status == CS_STATUS_ERROR) {
-        fprintf(stderr, "%s\n", csGetError(sm)->m_message);
+        fprintf(stderr, "%s\n", cs_get_error(sm)->message);
     }
 
-    CsError error = csSaveTrace(sm, "blink.trace.jsonl");
+    cs_err_t error = cs_save_trace(sm, "blink.trace.jsonl");
 
     if (error != CS_ERR_OK) {
         fprintf(stderr, "blink.trace.jsonl was not saved\n");
     }
 
-    csFreeStateMachine(&sm);
+    cs_free_state_machine(&sm);
 
     return status == CS_STATUS_FINISHED && error == CS_ERR_OK ? 0 : 1;
 }

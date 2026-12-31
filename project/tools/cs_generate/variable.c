@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -49,17 +49,18 @@
  * @param text The content of the string.
  * @return The string with its quotes, to free.
  */
-static char* getStringLiteral(const char* text) {
-    char* literal = copyText("\"", 1);
+static char* get_string_literal(const char* text) {
+    char* literal = csg_util_copy_text("\"", 1);
 
     for (; *text != '\0'; text++) {
-        bool isPrintable = *text >= ' ' && *text <= '~';
-        char* longer = !isPrintable ? formatText("%s\\%03o", literal, (unsigned)(unsigned char)*text) : formatText("%s%s%c", literal, strchr("\"\\?", *text) != NULL ? "\\" : "", *text);
+        bool is_printable = *text >= ' ' && *text <= '~';
+        char* longer =
+            !is_printable ? csg_util_format_text("%s\\%03o", literal, (unsigned)(unsigned char)*text) : csg_util_format_text("%s%s%c", literal, strchr("\"\\?", *text) != NULL ? "\\" : "", *text);
         free(literal);
         literal = longer;
     }
 
-    char* closed = formatText("%s\"", literal);
+    char* closed = csg_util_format_text("%s\"", literal);
     free(literal);
 
     return closed;
@@ -70,12 +71,12 @@ static char* getStringLiteral(const char* text) {
  * @param number The number.
  * @return The number, to free.
  */
-static char* getDoubleLiteral(double number) {
-    char* literal = formatText("%.15g", number);
+static char* get_double_literal(double number) {
+    char* literal = csg_util_format_text("%.15g", number);
 
     for (int precision = 16; precision <= 17 && strtod(literal, NULL) != number; precision++) {
         free(literal);
-        literal = formatText("%.*g", precision, number);
+        literal = csg_util_format_text("%.*g", precision, number);
     }
 
     return literal;
@@ -86,21 +87,21 @@ static char* getDoubleLiteral(double number) {
  * @param number The number, finite.
  * @return Whether it is.
  */
-static bool isWhole(double number) {
+static bool is_whole(double number) {
     const double limit = 9007199254740992.0;
 
     return number >= limit || number <= -limit || (double)(long long)number == number;
 }
 
-const char* describeVariable(const cJSON* variable, bool isCpp, VariableCode* code) {
+const char* csg_variable_describe(const cJSON* variable, bool is_cpp, cs_variable_code_t* code) {
     if (cJSON_IsBool(variable)) {
-        VariableCode isTrue = {"bool", formatText("%s", cJSON_IsTrue(variable) ? "true" : "false"), isCpp ? NULL : "stdbool.h"};
-        *code = isTrue;
+        cs_variable_code_t is_true = {"bool", csg_util_format_text("%s", cJSON_IsTrue(variable) ? "true" : "false"), is_cpp ? NULL : "stdbool.h"};
+        *code = is_true;
         return NULL;
     }
 
     if (cJSON_IsString(variable)) {
-        VariableCode text = {isCpp ? "std::string" : "const char*", getStringLiteral(variable->valuestring), isCpp ? "string" : NULL};
+        cs_variable_code_t text = {is_cpp ? "std::string" : "const char*", get_string_literal(variable->valuestring), is_cpp ? "string" : NULL};
         *code = text;
         return NULL;
     }
@@ -116,16 +117,16 @@ const char* describeVariable(const cJSON* variable, bool isCpp, VariableCode* co
     }
 
     if (number >= -2147483648.0 && number <= 2147483647.0 && (double)(int)number == number) {
-        VariableCode whole = {"int", formatText("%d", (int)number), NULL};
+        cs_variable_code_t whole = {"int", csg_util_format_text("%d", (int)number), NULL};
         *code = whole;
         return NULL;
     }
 
-    if (isWhole(number)) {
+    if (is_whole(number)) {
         return "its value is a whole number too large for an int";
     }
 
-    VariableCode real = {"double", getDoubleLiteral(number), NULL};
+    cs_variable_code_t real = {"double", get_double_literal(number), NULL};
     *code = real;
 
     return NULL;

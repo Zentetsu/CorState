@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,25 +34,25 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef PATHS_H
-#define PATHS_H
+#ifndef CS_PATHS_H
+#define CS_PATHS_H
 
 #include <stdbool.h>
 
 /**
  * Check whether a path ends as a C or C++ header or source does. Nothing else is ever read or written.
  * @param path The path.
- * @param isHeader Whether to accept a header, or a source.
+ * @param is_header Whether to accept a header, or a source.
  * @return Whether it does.
  */
-bool hasCodeExtension(const char* path, bool isHeader);
+bool csg_paths_has_code_extension(const char* path, bool is_header);
 
 /**
  * Check whether a path ends as a C++ header or source does.
  * @param path The path.
  * @return Whether it is C++.
  */
-bool isCppPath(const char* path);
+bool csg_paths_is_cpp_path(const char* path);
 
 /**
  * Check whether a path stays in the current folder or below it, once its parts ".." and its links are followed. An absolute
@@ -60,7 +60,7 @@ bool isCppPath(const char* path);
  * @param path The path.
  * @return Whether it does.
  */
-bool isInCurrentFolder(const char* path);
+bool csg_paths_is_in_current_folder(const char* path);
 
 /**
  * Check whether two paths lead to the same file: written in two ways, through a link, or by two names of one file.
@@ -68,6 +68,6 @@ bool isInCurrentFolder(const char* path);
  * @param second The second path.
  * @return Whether they do.
  */
-bool isSameFile(const char* first, const char* second);
+bool csg_paths_is_same_file(const char* first, const char* second);
 
-#endif /* PATHS_H */
+#endif /* CS_PATHS_H */

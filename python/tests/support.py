@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -43,7 +43,7 @@ import sys
 import tempfile
 import unittest
 
-from CorState import State, StateMachine, Transition
+from corstate import State, StateMachine, Transition
 
 
 class Robot:
@@ -54,39 +54,39 @@ class Robot:
         self.log = []
         self.machine = StateMachine("robot")
 
-    def addState(self, stateId, parentId=None, encapsulation=False, action=None):
+    def add_state(self, state_id, parent_id=None, encapsulation=False, action=None):
         """Add a state.
 
         Args:
-            stateId (int): ID
-            parentId (int, optional): container. Defaults to None.
+            state_id (int): ID
+            parent_id (int, optional): container. Defaults to None.
             encapsulation (bool, optional): whether it contains others. Defaults to False.
             action (Callable, optional): called after the log is written. Defaults to None.
 
         """
-        state = State(stateId)
-        state.setName(f"s{stateId}")
-        state.setParent(parentId)
-        state.setEncapsulation(encapsulation)
-        state.addAction(lambda: self.call(f"a{stateId}", action))
-        self.machine.addState(state)
+        state = State(state_id)
+        state.set_name(f"s{state_id}")
+        state.set_parent(parent_id)
+        state.set_encapsulation(encapsulation)
+        state.add_action(lambda: self.call(f"a{state_id}", action))
+        self.machine.add_state(state)
 
-    def addTransition(self, transitionId, origin, target, evaluation=None, interrupt=False):
+    def add_transition(self, transition_id, origin, target, evaluation=None, interrupt=False):
         """Add a transition.
 
         Args:
-            transitionId (int): ID
+            transition_id (int): ID
             origin (object): start
             target (object): finish
             evaluation (Callable, optional): gives the result, after the log is written. Defaults to None: always true.
             interrupt (bool, optional): whether it is an interrupt. Defaults to False.
 
         """
-        transition = Transition(transitionId)
-        transition.setInOutID(origin, target)
-        transition.setInterrupt(interrupt)
-        transition.addEvaluation(lambda: self.call(f"e{transitionId}", evaluation or (lambda: True)))
-        self.machine.addTransition(transition)
+        transition = Transition(transition_id)
+        transition.set_in_out_id(origin, target)
+        transition.set_interrupt(interrupt)
+        transition.add_evaluation(lambda: self.call(f"e{transition_id}", evaluation or (lambda: True)))
+        self.machine.add_transition(transition)
 
     def call(self, name, function):
         """Write a call in the log, and do it.
@@ -102,7 +102,7 @@ class Robot:
         self.log.append(name)
         return function() if function else None
 
-    def takeLog(self):
+    def take_log(self):
         """Give the log, and empty it.
 
         Returns:
@@ -122,11 +122,11 @@ class FolderTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.addCleanup(os.chdir, os.getcwd())
-        self.addCleanup(self.restoreModules, set(sys.modules), list(sys.path))
+        self.addCleanup(self.restore_modules, set(sys.modules), list(sys.path))
         os.chdir(folder.name)
         self.folder = os.path.realpath(folder.name)
 
-    def restoreModules(self, modules, path):
+    def restore_modules(self, modules, path):
         """Forget what the test imported.
 
         Args:
@@ -136,7 +136,7 @@ class FolderTest(unittest.TestCase):
         """
         sys.path[:] = path
         for name in set(sys.modules) - modules:
-            if not name.startswith(("CorState", "encodings", "tests")):
+            if not name.startswith(("corstate", "encodings", "tests")):
                 del sys.modules[name]
 
     def write(self, name, content):
@@ -167,7 +167,7 @@ class FolderTest(unittest.TestCase):
         with open(name, "rb") as file:
             return file.read().decode()
 
-    def writeMachine(self, name="robot.json", path="robot.py", variables=None, changes=None):
+    def write_machine(self, name="robot.json", path="robot.py", variables=None, changes=None):
         """Write a machine with one state, `move`, one evaluation, `always`.
 
         Args:

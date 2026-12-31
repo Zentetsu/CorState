@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -42,7 +42,7 @@
 /**
  * An action that is static, so only its own file can use it.
  */
-static void csAction_answerAction(void);
+static void cs_action_answerAction(void);
 
 /**
  * The evaluation of every transition.

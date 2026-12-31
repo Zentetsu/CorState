@@ -1,7 +1,7 @@
 {
     "SM": {
         "path": ["listed/robot.h", "listed/robot.c"],
-        "sources": ["listed/camera.h", "listed/lessCamera.c", "listed/wheels.c"],
+        "sources": ["listed/camera.h", "listed/less_camera.c", "listed/wheels.c"],
         "StateMachine": {
             "Variable": {},
             "State": {

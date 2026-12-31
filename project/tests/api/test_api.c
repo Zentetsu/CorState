@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -44,7 +44,7 @@
 /**
  * Forget the calls before each test.
  */
-void setUp(void) { clearLog(); }
+void setUp(void) { cs_support_clear_log(); }
 
 /**
  * Nothing to clean after a test.
@@ -54,126 +54,126 @@ void tearDown(void) {}
 /**
  * Action of the states of the machines built by hand.
  */
-static void innerAction(void) { addToLog("action"); }
+static void inner_action(void) { cs_support_add_to_log("action"); }
 
 /**
  * Give an evaluation that is always true.
  * @return 1.
  */
-static int innerEvaluation(void) { return 1; }
+static int inner_evaluation(void) { return 1; }
 
 /**
  * Write in the user data the number of the state entered.
  * @param sm The machine that reports.
  * @param event The event.
- * @param userData The text to complete.
+ * @param user_data The text to complete.
  */
-static void keepStates(const StateMachine* sm, const CsEvent* event, void* userData) {
-    char* text = (char*)userData;
+static void keep_states(const cs_state_machine_t* sm, const cs_event_t* event, void* user_data) {
+    char* text = (char*)user_data;
 
-    if (event->m_type == CS_EVENT_STATE_ENTERED) {
+    if (event->type == CS_EVENT_STATE_ENTERED) {
         size_t length = strlen(text);
-        snprintf(text + length, 64 - length, "%d", event->m_stateId);
+        snprintf(text + length, 64 - length, "%d", event->state_id);
     }
 }
 
 /**
  * A machine built by hand runs from its initial transition to its final one.
  */
-static void testRunSimpleSM(void) {
-    StateMachine* sm = csCreateStateMachine("SM1");
-    State* st = csCreateState(0);
-    Transition* tr1 = csCreateTransition(0);
-    Transition* tr2 = csCreateTransition(1);
+static void test_run_simple_sm(void) {
+    cs_state_machine_t* sm = cs_create_state_machine("SM1");
+    cs_state_t* st = cs_create_state(0);
+    cs_transition_t* tr1 = cs_create_transition(0);
+    cs_transition_t* tr2 = cs_create_transition(1);
 
-    csSetStAction(st, innerAction);
-    csSetTrInOutID(tr1, CS_INITIAL, csGetStID(st));
-    csSetEvaluation(tr1, innerEvaluation);
-    csSetTrInOutID(tr2, csGetStID(st), CS_FINAL);
-    csSetEvaluation(tr2, innerEvaluation);
+    cs_set_st_action(st, inner_action);
+    cs_set_tr_in_out_id(tr1, CS_INITIAL, cs_get_st_id(st));
+    cs_set_evaluation(tr1, inner_evaluation);
+    cs_set_tr_in_out_id(tr2, cs_get_st_id(st), CS_FINAL);
+    cs_set_evaluation(tr2, inner_evaluation);
 
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csAddState(sm, st));
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csAddTransition(sm, tr1));
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csAddTransition(sm, tr2));
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csCheckStateMachineIntegrity(sm, true));
-    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
-    TEST_ASSERT_EQUAL_STRING("action", getLog());
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_add_state(sm, st));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_add_transition(sm, tr1));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_add_transition(sm, tr2));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_check_state_machine_integrity(sm, true));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, cs_start(sm));
+    TEST_ASSERT_EQUAL_STRING("action", cs_support_get_log());
 
-    csFreeStateMachine(&sm);
+    cs_free_state_machine(&sm);
 }
 
 /**
  * The machine of test_1.json is loaded, finds its functions in this program, and runs to its end.
  */
-static void testLoadJSONFile(void) {
-    StateMachine* sm = csCreateStateMachine("SM1");
+static void test_load_json_file(void) {
+    cs_state_machine_t* sm = cs_create_state_machine("SM1");
     char states[64] = "";
 
-    TEST_ASSERT_EQUAL_INT_MESSAGE(CS_ERR_OK, csLoadJSONFile(sm, CS_TEST_DATA_DIR "/test_1.json", true), csGetError(sm)->m_message);
-    csSetReportHandler(sm, keepStates, states);
-    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(CS_ERR_OK, cs_load_json_file(sm, CS_TEST_DATA_DIR "/test_1.json", true), cs_get_error(sm)->message);
+    cs_set_report_handler(sm, keep_states, states);
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, cs_start(sm));
     TEST_ASSERT_EQUAL_STRING("01", states);
 
-    csFreeStateMachine(&sm);
+    cs_free_state_machine(&sm);
 }
 
 /**
  * The machine of test_2.json is loaded, and gets blocked in the inner state s3 (D1, D2): its transition t7 is not an
  * interrupt, so it waits for the end of the inner machine.
  */
-static void testLoadJSONFile2(void) {
-    StateMachine* sm = csCreateStateMachine("SM1");
+static void test_load_json_file2(void) {
+    cs_state_machine_t* sm = cs_create_state_machine("SM1");
     char states[64] = "";
 
-    TEST_ASSERT_EQUAL_INT_MESSAGE(CS_ERR_OK, csLoadJSONFile(sm, CS_TEST_DATA_DIR "/test_2.json", false), csGetError(sm)->m_message);
-    csSetReportHandler(sm, keepStates, states);
-    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, csStart(sm));
-    TEST_ASSERT_EQUAL_INT(CS_ERR_BLOCKED, csGetError(sm)->m_code);
-    TEST_ASSERT_EQUAL_INT(3, csGetError(sm)->m_stateId);
-    TEST_ASSERT_NOT_NULL(strstr(csGetError(sm)->m_message, "s3"));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(CS_ERR_OK, cs_load_json_file(sm, CS_TEST_DATA_DIR "/test_2.json", false), cs_get_error(sm)->message);
+    cs_set_report_handler(sm, keep_states, states);
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, cs_start(sm));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_BLOCKED, cs_get_error(sm)->code);
+    TEST_ASSERT_EQUAL_INT(3, cs_get_error(sm)->state_id);
+    TEST_ASSERT_NOT_NULL(strstr(cs_get_error(sm)->message, "s3"));
     TEST_ASSERT_EQUAL_STRING("0123", states);
 
-    csFreeStateMachine(&sm);
+    cs_free_state_machine(&sm);
 }
 
 /**
  * Two machines loaded from the same or another file, and stepped in turn, run as if each was alone (B19). One ends, the
  * other gets blocked, and a stop reaches the third only.
  */
-static void testSeveralMachines(void) {
-    StateMachine* sm1 = csCreateStateMachine("SM1");
-    StateMachine* sm2 = csCreateStateMachine("SM2");
-    StateMachine* sm3 = csCreateStateMachine("SM3");
+static void test_several_machines(void) {
+    cs_state_machine_t* sm1 = cs_create_state_machine("SM1");
+    cs_state_machine_t* sm2 = cs_create_state_machine("SM2");
+    cs_state_machine_t* sm3 = cs_create_state_machine("SM3");
     char states[3][64] = {"", "", ""};
 
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csLoadJSONFile(sm1, CS_TEST_DATA_DIR "/test_1.json", false));
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csLoadJSONFile(sm2, CS_TEST_DATA_DIR "/test_2.json", false));
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csLoadJSONFile(sm3, CS_TEST_DATA_DIR "/test_1.json", false));
-    csSetReportHandler(sm1, keepStates, states[0]);
-    csSetReportHandler(sm2, keepStates, states[1]);
-    csSetReportHandler(sm3, keepStates, states[2]);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_load_json_file(sm1, CS_TEST_DATA_DIR "/test_1.json", false));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_load_json_file(sm2, CS_TEST_DATA_DIR "/test_2.json", false));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_load_json_file(sm3, CS_TEST_DATA_DIR "/test_1.json", false));
+    cs_set_report_handler(sm1, keep_states, states[0]);
+    cs_set_report_handler(sm2, keep_states, states[1]);
+    cs_set_report_handler(sm3, keep_states, states[2]);
 
     for (int i = 0; i < 10; i++) {
-        csStep(sm1);
-        csStep(sm2);
-        csStep(sm3);
-        csStop(sm3);
+        cs_step(sm1);
+        cs_step(sm2);
+        cs_step(sm3);
+        cs_stop(sm3);
     }
 
-    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStep(sm1));
-    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, csStep(sm2));
-    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStep(sm3));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, cs_step(sm1));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, cs_step(sm2));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, cs_step(sm3));
     TEST_ASSERT_EQUAL_STRING("01", states[0]);
     TEST_ASSERT_EQUAL_STRING("0123", states[1]);
     TEST_ASSERT_EQUAL_STRING("0", states[2]);
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csGetError(sm1)->m_code);
-    TEST_ASSERT_EQUAL_INT(CS_ERR_BLOCKED, csGetError(sm2)->m_code);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_get_error(sm1)->code);
+    TEST_ASSERT_EQUAL_INT(CS_ERR_BLOCKED, cs_get_error(sm2)->code);
 
-    csFreeStateMachine(&sm2);
-    csRestart(sm1);
-    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm1));
-    csFreeStateMachine(&sm1);
-    csFreeStateMachine(&sm3);
+    cs_free_state_machine(&sm2);
+    cs_restart(sm1);
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, cs_start(sm1));
+    cs_free_state_machine(&sm1);
+    cs_free_state_machine(&sm3);
 }
 
 /**
@@ -183,10 +183,10 @@ static void testSeveralMachines(void) {
 int main(void) {
     UNITY_BEGIN();
 
-    RUN_TEST(testRunSimpleSM);
-    RUN_TEST(testLoadJSONFile);
-    RUN_TEST(testLoadJSONFile2);
-    RUN_TEST(testSeveralMachines);
+    RUN_TEST(test_run_simple_sm);
+    RUN_TEST(test_load_json_file);
+    RUN_TEST(test_load_json_file2);
+    RUN_TEST(test_several_machines);
 
     return UNITY_END();
 }

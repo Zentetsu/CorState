@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -50,7 +50,7 @@
  * @param address Receives the address, unchanged when nothing has this symbol.
  * @return CS_ERR_OK, CS_ERR_MISSING_FUNCTION or CS_ERR_NO_MEMORY.
  */
-static CsError findSymbol(const char* prefix, const char* name, void** address) {
+static cs_err_t find_symbol(const char* prefix, const char* name, void** address) {
     size_t size = strlen(prefix) + strlen(name) + 1;
     char* symbol = (char*)malloc(size);
 
@@ -77,9 +77,9 @@ static CsError findSymbol(const char* prefix, const char* name, void** address) 
     return CS_ERR_OK;
 }
 
-CsError findAction(const char* name, void (**action)(void)) {
+cs_err_t cs_lookup_find_action(const char* name, void (**action)(void)) {
     void* address = NULL;
-    CsError error = findSymbol(CS_ACTION_PREFIX, name, &address);
+    cs_err_t error = find_symbol(CS_ACTION_PREFIX, name, &address);
 
     if (error == CS_ERR_OK) {
         memcpy(action, &address, sizeof(address));
@@ -88,9 +88,9 @@ CsError findAction(const char* name, void (**action)(void)) {
     return error;
 }
 
-CsError findEvaluation(const char* name, int (**evaluation)(void)) {
+cs_err_t cs_lookup_find_evaluation(const char* name, int (**evaluation)(void)) {
     void* address = NULL;
-    CsError error = findSymbol(CS_EVALUATION_PREFIX, name, &address);
+    cs_err_t error = find_symbol(CS_EVALUATION_PREFIX, name, &address);
 
     if (error == CS_ERR_OK) {
         memcpy(evaluation, &address, sizeof(address));

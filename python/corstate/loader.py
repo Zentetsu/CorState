@@ -1,11 +1,11 @@
 """
-File: Loader.py
+File: loader.py
 Created Date: Tuesday, December 22nd 2026, 9:04:11 pm
 Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -40,12 +40,12 @@ Date      	By	Comments
 import os
 from typing import Dict, List, Optional, Tuple, Union
 
-from .Content import readContent
-from .CorStateError import ErrorCode, SMJSONIntegrityError
-from .Definition import Definition
-from .Lookup import checkPath, findFunctions
-from .State import State
-from .Transition import Transition
+from .content import read_content
+from .corstate_error import ErrorCode, SMJSONIntegrityError
+from .definition import Definition
+from .lookup import check_path, find_functions
+from .state import State
+from .transition import Transition
 
 
 class MachineFile:
@@ -64,26 +64,26 @@ class MachineFile:
         self.path = path
         self.variables = variables
 
-    def getActionNames(self) -> List[str]:
+    def get_action_names(self) -> List[str]:
         """List the actions that the file names.
 
         Returns:
             List[str]: names, once each, in file order
 
         """
-        return list(dict.fromkeys(state.getActionName() for state in self.definition.getStates()))
+        return list(dict.fromkeys(state.get_action_name() for state in self.definition.get_states()))
 
-    def getEvaluationNames(self) -> List[str]:
+    def get_evaluation_names(self) -> List[str]:
         """List the evaluations that the file names.
 
         Returns:
             List[str]: names, once each, in file order
 
         """
-        return list(dict.fromkeys(transition.getEvaluationName() for transition in self.definition.getTransitions()))
+        return list(dict.fromkeys(transition.get_evaluation_name() for transition in self.definition.get_transitions()))
 
 
-def readMachineFile(path: Union[str, os.PathLike]) -> MachineFile:
+def read_machine_file(path: Union[str, os.PathLike]) -> MachineFile:
     """Read the states and the transitions of a file, each with its own values checked (File format).
 
     Args:
@@ -96,21 +96,21 @@ def readMachineFile(path: Union[str, os.PathLike]) -> MachineFile:
         SMError: when the file cannot be read, or when a value is not accepted
 
     """
-    details = getObject(readContent(path), "SM")
-    machine = getObject(details, "StateMachine")
-    states, transitions = getObject(machine, "State"), getObject(machine, "Transition")
+    details = get_object(read_content(path), "SM")
+    machine = get_object(details, "StateMachine")
+    states, transitions = get_object(machine, "State"), get_object(machine, "Transition")
     if states is None or transitions is None:
         raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, "the file has no SM.StateMachine with State and Transition")
 
-    checkPath(details.get("path"))
+    check_path(details.get("path"))
 
-    definition = Definition(map(readState, states.items()), map(readTransition, transitions.items()))
-    machineFile = MachineFile(definition, details["path"], getObject(machine, "Variable") or {})
-    checkKinds(machineFile)
-    return machineFile
+    definition = Definition(map(read_state, states.items()), map(read_transition, transitions.items()))
+    machine_file = MachineFile(definition, details["path"], get_object(machine, "Variable") or {})
+    check_kinds(machine_file)
+    return machine_file
 
 
-def readState(entry: Tuple[str, object]) -> State:
+def read_state(entry: Tuple[str, object]) -> State:
     """Read one state.
 
     Args:
@@ -121,11 +121,11 @@ def readState(entry: Tuple[str, object]) -> State:
 
     """
     state = State(0)
-    state.readFields(entry[1], entry[0])
+    state.read_fields(entry[1], entry[0])
     return state
 
 
-def readTransition(entry: Tuple[str, object]) -> Transition:
+def read_transition(entry: Tuple[str, object]) -> Transition:
     """Read one transition.
 
     Args:
@@ -136,11 +136,11 @@ def readTransition(entry: Tuple[str, object]) -> Transition:
 
     """
     transition = Transition(0)
-    transition.readFields(entry[1], entry[0])
+    transition.read_fields(entry[1], entry[0])
     return transition
 
 
-def getObject(container: object, key: str) -> Optional[dict]:
+def get_object(container: object, key: str) -> Optional[dict]:
     """Get an object inside another one.
 
     Args:
@@ -155,34 +155,34 @@ def getObject(container: object, key: str) -> Optional[dict]:
     return value if isinstance(value, dict) else None
 
 
-def checkKinds(machineFile: MachineFile) -> None:
+def check_kinds(machine_file: MachineFile) -> None:
     """Check that no name is used both as an action and as an evaluation (File format).
 
     Args:
-        machineFile (MachineFile): what the file says
+        machine_file (MachineFile): what the file says
 
     Raises:
         SMJSONIntegrityError: when one is
 
     """
-    evaluations = set(machineFile.getEvaluationNames())
-    for name in machineFile.getActionNames():
+    evaluations = set(machine_file.get_evaluation_names())
+    for name in machine_file.get_action_names():
         if name in evaluations:
             raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f"{name} is used both as an action and as an evaluation")
 
 
-def connectFunctions(machineFile: MachineFile) -> None:
+def connect_functions(machine_file: MachineFile) -> None:
     """Give their functions to the states and to the transitions of a file (B13).
 
     Args:
-        machineFile (MachineFile): what the file says, completed
+        machine_file (MachineFile): what the file says, completed
 
     Raises:
         SMError: when the Python file cannot be imported, or when functions are missing, with all their names
 
     """
-    functions = findFunctions(machineFile.path, machineFile.getActionNames() + machineFile.getEvaluationNames())
-    for state in machineFile.definition.getStates():
-        state.addAction(functions[state.getActionName()])
-    for transition in machineFile.definition.getTransitions():
-        transition.addEvaluation(functions[transition.getEvaluationName()])
+    functions = find_functions(machine_file.path, machine_file.get_action_names() + machine_file.get_evaluation_names())
+    for state in machine_file.definition.get_states():
+        state.add_action(functions[state.get_action_name()])
+    for transition in machine_file.definition.get_transitions():
+        transition.add_evaluation(functions[transition.get_evaluation_name()])

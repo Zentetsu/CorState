@@ -1,11 +1,11 @@
 /*
- * File: dataType.c
+ * File: data_type.c
  * Created Date: Wednesday, December 25th 2024, 3:04:43 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,33 +34,33 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "container/dataType.h"
+#include "container/data_type.h"
 
-int isinfInt(int value) { return value == INT_INFINITY; }
+int cs_data_type_isinf_int(int value) { return value == CS_DATA_TYPE_INT_INFINITY; }
 
-EqFunc eqTest(const int type) {
+cs_eq_func_t cs_data_type_eq_test(const int type) {
     switch (type) {
-        case T_INT:
-            return eqInt;
-        case T_FLOAT:
-            return eqFloat;
-        case T_DOUBLE:
-            return eqDouble;
-        case T_STRING:
-            return eqString;
-        case T_CHAR:
-            return eqChar;
+        case CS_DATA_TYPE_T_INT:
+            return cs_data_type_eq_int;
+        case CS_DATA_TYPE_T_FLOAT:
+            return cs_data_type_eq_float;
+        case CS_DATA_TYPE_T_DOUBLE:
+            return cs_data_type_eq_double;
+        case CS_DATA_TYPE_T_STRING:
+            return cs_data_type_eq_string;
+        case CS_DATA_TYPE_T_CHAR:
+            return cs_data_type_eq_char;
         default:
             return NULL;
     }
 }
 
-int eqInt(const void* a, const void* b) { return (*(int*)a == *(int*)b) ? 1 : 0; }
+int cs_data_type_eq_int(const void* a, const void* b) { return (*(int*)a == *(int*)b) ? 1 : 0; }
 
-int eqFloat(const void* a, const void* b) { return (*(float*)a == *(float*)b) ? 1 : 0; }
+int cs_data_type_eq_float(const void* a, const void* b) { return (*(float*)a == *(float*)b) ? 1 : 0; }
 
-int eqDouble(const void* a, const void* b) { return (*(double*)a == *(double*)b) ? 1 : 0; }
+int cs_data_type_eq_double(const void* a, const void* b) { return (*(double*)a == *(double*)b) ? 1 : 0; }
 
-int eqString(const void* a, const void* b) { return (strcmp((char*)a, (char*)b) == 0) ? 1 : 0; }
+int cs_data_type_eq_string(const void* a, const void* b) { return (strcmp((char*)a, (char*)b) == 0) ? 1 : 0; }
 
-int eqChar(const void* a, const void* b) { return (*(char*)a == *(char*)b) ? 1 : 0; }
+int cs_data_type_eq_char(const void* a, const void* b) { return (*(char*)a == *(char*)b) ? 1 : 0; }

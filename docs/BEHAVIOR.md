@@ -1,6 +1,6 @@
 # CorState behaviour rules
 
-Status: version 1.10 (2026-12-25). Decisions D1 to D3 and rules B1 to B21 are
+Status: version 1.11 (2026-12-31). Decisions D1 to D3 and rules B1 to B21 are
 agreed. Version 1.1 settles the unclear points found while writing the shared
 tests (marked *1.1*), 1.2 four more (marked *1.2*), 1.3 the stop request
 and how functions are found (marked *1.3*), 1.4 adds B21, and 1.5 settles how
@@ -12,7 +12,10 @@ commands that create functions do with variables (marked *1.8*).
  1.9 adds the
 trace of a run, rules T1 to T12 (marked *1.9*). 1.10 says what a label written
 by hand must hold on macOS, and lets the commands that create functions be
-told which system the code is for (marked *1.10*).
+told which system the code is for (marked *1.10*). 1.11 changes no rule: it
+follows the new names of the code, `cs_action_<name>` and
+`cs_evaluation_<name>` for the symbols, `cs_generate` for the command, and
+snake_case for the functions of both versions.
 
 These rules say what a CorState machine does when it runs. The C and the Python
 version must both follow them, and the shared tests check them. C is the main
@@ -143,8 +146,8 @@ states, which can hold several or be empty. UML state machines allow the same.
   declares for its state machine, found by name at load time (`dlsym`): they
   must not be `static`, and the program must export its symbols. *1.6* The
   file keeps the plain name, and the C library looks up a prefixed symbol:
-  `csAction_<name>` for an action, `csEvaluation_<name>` for an evaluation. The
-  macros `CS_ACTION(name)` and `CS_EVALUATION(name)` declare and define a
+  `cs_action_<name>` for an action, `cs_evaluation_<name>` for an evaluation.
+  The macros `CS_ACTION(name)` and `CS_EVALUATION(name)` declare and define a
   function under that symbol, in C and in C++, so the prefix is never written
   by hand and the function is still called `name` in the program. A function
   with the plain symbol only is missing. So a name can never resolve to a
@@ -153,8 +156,8 @@ states, which can hold several or be empty. UML state machines allow the same.
   macOS every symbol of C starts with an underscore, which the lookup adds by
   itself. The macros and `extern "C"` give it too, so code written with them
   is the same on every system. Only a label written by hand differs, as a
-  label is taken as it is: `asm("csAction_<name>")` on Linux,
-  `asm("_csAction_<name>")` on macOS. Each is missing on the other system.
+  label is taken as it is: `asm("cs_action_<name>")` on Linux,
+  `asm("_cs_action_<name>")` on macOS. Each is missing on the other system.
   Python
   needs no prefix: it looks the names up in the user's module. *Today the Python loader never fails here, because it first
   writes an empty function for every missing name into the Python file (see
@@ -184,7 +187,7 @@ states, which can hold several or be empty. UML state machines allow the same.
 
 - **B20** Loading never writes a file. Creating the missing functions
   is a separate, explicit command, as the C branch already does with its
-  `generateStateMachine` tool. *Today the Python `loadJSON` appends empty
+  `cs_generate` tool. *Today the Python `load_json` appends empty
   functions and variables to the user's Python file each time it finds one
   missing, so a misspelt name silently becomes a function that does nothing.*
 
@@ -318,8 +321,8 @@ machine does not use, for example in `Variable`, is accepted.
 
 ## The commands that create functions
 
-*1.8* Loading never writes (B20). `generateStateMachine` (C and C++) and
-`python -m CorState.generate` (Python) create what a machine file names and the
+*1.8* Loading never writes (B20). `cs_generate` (C and C++) and
+`python -m corstate.generate` (Python) create what a machine file names and the
 code does not have yet. Both only add, and never change what exists.
 
 - **Functions in other files.** A C or C++ machine may list more code files:
@@ -352,7 +355,7 @@ code does not have yet. Both only add, and never change what exists.
   A missing variable is never a reason for the check to fail, since loading
   does not need it: the check lists it apart, as `name<TAB>variable`, and its
   exit code depends on the functions only.
-- **The system the code is for.** *1.10* `generateStateMachine` judges a
+- **The system the code is for.** *1.10* `cs_generate` judges a
   label written by hand (B13) for one system: the one it runs on, or the one
   named by `--system linux` or `--system macos`, for code that is written on
   one system and built on the other. Any other value is an error of the
@@ -369,8 +372,8 @@ code does not have yet. Both only add, and never change what exists.
     macOS also `asm("_<name>")`. The conversion takes both when the label is
     one text. It refuses an old form written in several parts, as it did
     before.
-  - A label in several parts, `asm("_" "csAction_move")` or
-    `asm(UNDERSCORE "csAction_move")`, is judged as the compiler joins it.
+  - A label in several parts, `asm("_" "cs_action_move")` or
+    `asm(UNDERSCORE "cs_action_move")`, is judged as the compiler joins it.
     The command knows the prefixes `CS_ACTION_PREFIX` and
     `CS_EVALUATION_PREFIX`, and a name that the files it reads define as
     texts and known names. When they define it more than once, as under
@@ -389,7 +392,7 @@ code does not have yet. Both only add, and never change what exists.
     a function whose only label, under a condition, is the one of the other
     system gets `label of another system`, even where it loads.
   - A function that the program has under two names, as `CS_ACTION(move);`
-    in the header and `void csAction_move(void) {}` in a C source, is found
+    in the header and `void cs_action_move(void) {}` in a C source, is found
     when one of them gives the symbol and is defined. Of the two, a name
     whose own label is the one of the other system does not give it, and
     the reason is `label of another system`. Any other label on that name
@@ -408,12 +411,12 @@ recording; the program only turns it on and says when to save.
 
 | | C and C++ | Python |
 |---|---|---|
-| Turn it on, with room for `size` events | `csStartTrace(sm, size, grouped)` | `startTrace(size, grouped=True)` |
-| Save what is recorded so far | `csSaveTrace(sm, path)` | `saveTrace(path)` |
-| Turn it off and forget it | `csStopTrace(sm)` | `stopTrace()` |
+| Turn it on, with room for `size` events | `cs_start_trace(sm, size, grouped)` | `start_trace(size, grouped=True)` |
+| Save what is recorded so far | `cs_save_trace(sm, path)` | `save_trace(path)` |
+| Turn it off and forget it | `cs_stop_trace(sm)` | `stop_trace()` |
 
-- **T1** Without `startTrace` nothing is recorded, and a machine runs as before.
-  Recording never changes what a machine does.
+- **T1** Without `start_trace` nothing is recorded, and a machine runs as
+  before. Recording never changes what a machine does.
 - **T2** All the memory is reserved when the trace is turned on. In C a step
   still allocates nothing, opens no file and prints nothing (B18).
 - **T3** What is recorded is what the machine reports (B17), grouped by step,

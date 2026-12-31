@@ -4,7 +4,7 @@
 #
 # ----
 #
-# Last Modified: Tue Dec 22 2026
+# Last Modified: Thu Dec 31 2026
 # Modified By: Zentetsu
 #
 # ----
@@ -55,7 +55,7 @@ endif()
 # Options
 # -----------------------------------------------------------------------------
 option(BUILD_TESTS  "Build test suite (fetches Unity)"      OFF)
-option(BUILD_TOOLS  "Build the generateStateMachine tool"   ON)
+option(BUILD_TOOLS  "Build the cs_generate tool"   ON)
 option(SANITIZE_THREAD "Find data races with ThreadSanitizer, instead of the sanitizers of Debug" OFF)
 
 # -----------------------------------------------------------------------------

@@ -4,7 +4,7 @@
 #
 # ----
 #
-# Last Modified: Tue Dec 22 2026
+# Last Modified: Thu Dec 31 2026
 # Modified By: Zentetsu
 #
 # ----
@@ -49,10 +49,10 @@ dependencies = []
 Homepage = "https://github.com/Zentetsu/CorState"
 
 [tool.setuptools]
-packages = ["CorState"]
+packages = ["corstate"]
 
 [tool.setuptools.dynamic]
-version = { attr = "CorState.__version__" }
+version = { attr = "corstate.__version__" }
 
 # scripts/check_conventions.py uses these settings for every Python file of the repository.
 [tool.ruff]
@@ -60,8 +60,13 @@ line-length = 200
 target-version = "py39"
 
 # E, W: errors of style. F: names that are unknown or not used. I: order of the imports. B: frequent mistakes.
-# N, the rules about names, is not there: it wants snake_case, and this project writes camelBack.
+# N: names of PEP 8.
 [tool.ruff.lint]
-select = ["E", "W", "F", "I", "B"]
+select = ["E", "W", "F", "I", "B", "N"]
 # E402: the psioniq header and the text about the module both come before the imports.
-ignore = ["E402"]
+# N818: SMExtensionName and SMRelativePathFile, whose names do not end with Error, are the exceptions of the first versions.
+ignore = ["E402", "N818"]
+
+# The functions of examples/blink, which blink.json names.
+[tool.ruff.lint.pep8-naming]
+extend-ignore-names = ["warmUp", "switchOff", "isWarm", "blinkedEnough"]

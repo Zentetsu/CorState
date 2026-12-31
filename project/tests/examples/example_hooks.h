@@ -1,11 +1,11 @@
 /*
- * File: exampleHooks.h
+ * File: example_hooks.h
  * Created Date: Wednesday, December 23rd 2026, 10:20:00 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Thu Dec 24 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,8 +34,8 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef EXAMPLE_HOOKS_H
-#define EXAMPLE_HOOKS_H
+#ifndef CS_EXAMPLE_HOOKS_H
+#define CS_EXAMPLE_HOOKS_H
 
 /* Included by the compiler before each source of an example (-include), so that a test waits less, and sees each file that the example
  * saves. The example itself does not know it. */
@@ -50,26 +50,26 @@
  * @param left Receives the time left when a signal arrives, or NULL.
  * @return The result of nanosleep.
  */
-static inline int pauseLess(const struct timespec* duration, struct timespec* left) {
+static inline int pause_less(const struct timespec* duration, struct timespec* left) {
     struct timespec shorter = {0, duration->tv_nsec / 10};
 
     return nanosleep(&shorter, left);
 }
 
 /**
- * Take the place of csSaveTrace, and keep a copy of each file saved: saved.0.jsonl, saved.1.jsonl... Two calls are never made at the same
+ * Take the place of cs_save_trace, and keep a copy of each file saved: saved.0.jsonl, saved.1.jsonl... Two calls are never made at the same
  * time in an example.
  * @param sm The state machine.
  * @param path The path of the file.
- * @return The error code of csSaveTrace.
+ * @return The error code of cs_save_trace.
  */
-static inline CsError saveAndKeep(const StateMachine* sm, const char* path) {
-    static int savedCount = 0;
-    char copyPath[32];
-    CsError error = csSaveTrace(sm, path);
+static inline cs_err_t save_and_keep(const cs_state_machine_t* sm, const char* path) {
+    static int saved_count = 0;
+    char copy_path[32];
+    cs_err_t error = cs_save_trace(sm, path);
     FILE* file = error == CS_ERR_OK ? fopen(path, "rb") : NULL;
-    snprintf(copyPath, sizeof(copyPath), "saved.%d.jsonl", savedCount);
-    FILE* copy = file != NULL ? fopen(copyPath, "wb") : NULL;
+    snprintf(copy_path, sizeof(copy_path), "saved.%d.jsonl", saved_count);
+    FILE* copy = file != NULL ? fopen(copy_path, "wb") : NULL;
 
     for (int character = copy != NULL ? fgetc(file) : EOF; character != EOF; character = fgetc(file)) {
         fputc(character, copy);
@@ -81,13 +81,13 @@ static inline CsError saveAndKeep(const StateMachine* sm, const char* path) {
 
     if (copy != NULL) {
         fclose(copy);
-        savedCount++;
+        saved_count++;
     }
 
     return error;
 }
 
-#define nanosleep pauseLess
-#define csSaveTrace saveAndKeep
+#define nanosleep pause_less
+#define cs_save_trace save_and_keep
 
-#endif /* EXAMPLE_HOOKS_H */
+#endif /* CS_EXAMPLE_HOOKS_H */

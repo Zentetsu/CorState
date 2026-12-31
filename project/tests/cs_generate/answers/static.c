@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -39,6 +39,6 @@
 /**
  * An action that only this file can use.
  */
-static void csAction_answerAction(void) {}
+static void cs_action_answerAction(void) {}
 
 CS_EVALUATION(answerEvaluation) { return 1; }

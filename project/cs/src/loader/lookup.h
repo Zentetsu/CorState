@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,8 +34,8 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef LOOKUP_H
-#define LOOKUP_H
+#ifndef CS_LOOKUP_H
+#define CS_LOOKUP_H
 
 #include "corstate/error.h"
 
@@ -46,7 +46,7 @@
  * @param action The address of the function, unchanged when it is not found.
  * @return CS_ERR_OK, CS_ERR_MISSING_FUNCTION or CS_ERR_NO_MEMORY.
  */
-CsError findAction(const char* name, void (**action)(void));
+cs_err_t cs_lookup_find_action(const char* name, void (**action)(void));
 
 /**
  * Find an evaluation with dlsym, among the exported functions of the program and of its libraries. Its symbol is the one that
@@ -55,6 +55,6 @@ CsError findAction(const char* name, void (**action)(void));
  * @param evaluation The address of the function, unchanged when it is not found.
  * @return CS_ERR_OK, CS_ERR_MISSING_FUNCTION or CS_ERR_NO_MEMORY.
  */
-CsError findEvaluation(const char* name, int (**evaluation)(void));
+cs_err_t cs_lookup_find_evaluation(const char* name, int (**evaluation)(void));
 
-#endif /* LOOKUP_H */
+#endif /* CS_LOOKUP_H */

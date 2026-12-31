@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -35,11 +35,11 @@ Date      	By	Comments
 ----------	---	---------------------------------------------------------
 """  # noqa
 
-"""Target `cs`: the C library of this repository, through csHarness.c.
+"""Target `cs`: the C library of this repository, through cs_harness.c.
 
 The library is compiled from its sources in a temporary folder. Each case is
-written as a CorState file and loaded with csLoadJSONFile. Its actions and
-evaluations are renamed csAction<n> and csEvaluation<n>, the functions of the
+written as a CorState file and loaded with cs_load_json_file. Its actions and
+evaluations are renamed cs_action<n> and cs_evaluation<n>, the functions of the
 harness, because the loader looks them up by their symbols (B13). A name that the case declares
 missing is kept, so that nothing answers to it, and so is one that is not the
 name of a function. The names are put back in the message of an error.
@@ -53,7 +53,7 @@ import shutil
 import subprocess
 import tempfile
 
-from .common import RESTART, Outcome, Script, fileContent
+from .common import RESTART, Outcome, Script, file_content
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIBRARY = os.path.join(os.path.dirname(os.path.dirname(HERE)), "project", "cs")
@@ -81,7 +81,7 @@ def prepare(options):
     sources = sorted(glob.glob(os.path.join(LIBRARY, "src", "**", "*.c"), recursive=True))
     command = [compiler, "-std=c11", "-D_POSIX_C_SOURCE=200809L", "-w", "-rdynamic", "-DENABLE_LOCALES"]
     command += ["-I" + os.path.join(LIBRARY, "include"), "-I" + os.path.join(LIBRARY, "src")]
-    command += ["-o", os.path.join(folder.name, "harness"), os.path.join(HERE, "csHarness.c")] + sources + ["-ldl", "-lpthread"]
+    command += ["-o", os.path.join(folder.name, "harness"), os.path.join(HERE, "cs_harness.c")] + sources + ["-ldl", "-lpthread"]
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode:
         return "the library does not compile:\n" + result.stderr
@@ -109,33 +109,33 @@ def run(case, trace=None):
     actions = list({s["action"]: None for s in machine["State"].values()})
     evaluations = list({t["evaluation"]: None for t in machine["Transition"].values()})
     path = os.path.join(folder.name, "machine.json")
-    writeMachine(path, case, actions, evaluations)
+    write_machine(path, case, actions, evaluations)
 
     lines = []
     for name in evaluations:
         answers = [int(answer) for answer in case.get("answers", {}).get(name, [True])]
         lines.append(" ".join(str(number) for number in [len(answers)] + answers))
     command = [os.path.join(folder.name, "harness"), path, str(int(case.get("strict", False)))]
-    command += [str(case.get("starts", 1)), str(case.get("steps", 0)), findStop(case, actions, evaluations)]
-    tracePath = os.path.join(folder.name, "machine.trace.jsonl")
-    if os.path.exists(tracePath):
-        os.remove(tracePath)
+    command += [str(case.get("starts", 1)), str(case.get("steps", 0)), find_stop(case, actions, evaluations)]
+    trace_path = os.path.join(folder.name, "machine.trace.jsonl")
+    if os.path.exists(trace_path):
+        os.remove(trace_path)
     if trace:
-        command += [tracePath, str(trace[0]), str(int(trace[1]))]
+        command += [trace_path, str(trace[0]), str(int(trace[1]))]
     try:
         process = subprocess.run(command, input="\n".join(lines), capture_output=True, text=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         return Outcome("endless", message="timeout")
     if process.returncode:
         return Outcome("crash", message="exit code %d" % process.returncode)
-    outcome = readOutput(process.stdout, case, actions, evaluations)
-    if os.path.exists(tracePath):
-        with open(tracePath, "rb") as file:
+    outcome = read_output(process.stdout, case, actions, evaluations)
+    if os.path.exists(trace_path):
+        with open(trace_path, "rb") as file:
             outcome.saved = file.read()
     return outcome
 
 
-def findStop(case, actions, evaluations):
+def find_stop(case, actions, evaluations):
     """Say which function of the harness requests a stop.
 
     Args:
@@ -153,7 +153,7 @@ def findStop(case, actions, evaluations):
     return "-"
 
 
-def writeMachine(path, case, actions, evaluations):
+def write_machine(path, case, actions, evaluations):
     """Write the machine of a case as a CorState file.
 
     Args:
@@ -164,13 +164,13 @@ def writeMachine(path, case, actions, evaluations):
 
     """
     numbers = {}
-    for names, prefix in [(evaluations, "csEvaluation"), (actions, "csAction")]:
+    for names, prefix in [(evaluations, "cs_evaluation"), (actions, "cs_action")]:
         for name in names:
             if name not in case.get("missing", []) and re.fullmatch("[A-Za-z_][A-Za-z0-9_]*", name):
                 numbers[name] = "%s%d" % (prefix, names.index(name))
 
     if "text" in case:
-        content = fileContent(case)
+        content = file_content(case)
         for name, number in numbers.items():
             for key in ("action", "evaluation"):
                 content = content.replace(b'"%s": "%s"' % (key.encode(), name.encode()), b'"%s": "%s"' % (key.encode(), number.encode()))
@@ -186,7 +186,7 @@ def writeMachine(path, case, actions, evaluations):
         json.dump({"SM": {"path": ["machine.h", "machine.c"], "StateMachine": machine}}, file)
 
 
-def readOutput(output, case, actions, evaluations):
+def read_output(output, case, actions, evaluations):
     """Turn the output of the harness into an outcome, with the names of the case.
 
     Args:
@@ -220,6 +220,6 @@ def readOutput(output, case, actions, evaluations):
             code = int(number)
         else:
             result = word
-    message = re.sub(r"(?<![A-Za-z0-9])csAction(\d+)\b", lambda found: actions[int(found.group(1))], message)
-    message = re.sub(r"(?<![A-Za-z0-9])csEvaluation(\d+)\b", lambda found: evaluations[int(found.group(1))], message)
+    message = re.sub(r"(?<![A-Za-z0-9])cs_action(\d+)\b", lambda found: actions[int(found.group(1))], message)
+    message = re.sub(r"(?<![A-Za-z0-9])cs_evaluation(\d+)\b", lambda found: evaluations[int(found.group(1))], message)
     return Outcome(result, trace, blocked=blocked, message=message, code=code)

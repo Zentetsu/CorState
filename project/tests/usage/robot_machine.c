@@ -1,11 +1,11 @@
 /*
- * File: robotMachine.c
+ * File: robot_machine.c
  * Created Date: Tuesday, December 22nd 2026, 4:12:45 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,22 +34,22 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "usage/robotMachine.h"
+#include "usage/robot_machine.h"
 
 #include <string.h>
 
-static char robotLog[256];
-static int configValid = 1;
+static char robot_log[256];
+static int config_valid = 1;
 
 /**
  * Add a word to the log.
  * @param word The word, which starts with a space unless it is always the first.
  */
-static void note(const char* word) { strncat(robotLog, word, sizeof(robotLog) - strlen(robotLog) - 1); }
+static void note(const char* word) { strncat(robot_log, word, sizeof(robot_log) - strlen(robot_log) - 1); }
 
 CS_ACTION(readConfig) { note("read"); }
 
-CS_EVALUATION(validConfig) { return configValid; }
+CS_EVALUATION(validConfig) { return config_valid; }
 
 CS_EVALUATION(in) { return 1; }
 
@@ -59,15 +59,15 @@ CS_ACTION(moveRobot) { note(" move"); }
 
 void forgottenMacro(void) { note(" never"); }
 
-void csAction_moveByHand(void) { note("hand"); }
+void cs_action_moveByHand(void) { note("hand"); }
 
-int csEvaluation_validByHand(void) { return 1; }
+int cs_evaluation_validByHand(void) { return 1; }
 
-void resetRobot(void) {
-    robotLog[0] = '\0';
-    configValid = 1;
+void reset_robot(void) {
+    robot_log[0] = '\0';
+    config_valid = 1;
 }
 
-void setConfigValid(int isValid) { configValid = isValid; }
+void set_config_valid(int is_valid) { config_valid = is_valid; }
 
-const char* getRobotLog(void) { return robotLog; }
+const char* get_robot_log(void) { return robot_log; }

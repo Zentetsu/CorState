@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -52,22 +52,22 @@ void tearDown(void) {}
 /**
  * Count the calls of the action.
  */
-static void innerAction(void) { calls++; }
+static void inner_action(void) { calls++; }
 
 /**
  * A new state has its ID and nothing else.
  */
-static void testCreateStateInstance(void) {
-    State* st = csCreateState(7);
+static void test_create_state_instance(void) {
+    cs_state_t* st = cs_create_state(7);
 
     TEST_ASSERT_NOT_NULL(st);
-    TEST_ASSERT_EQUAL_INT(7, csGetStID(st));
-    TEST_ASSERT_EQUAL_INT(0, csGetStEncapsulatedModule(st));
-    TEST_ASSERT_NULL(st->m_action);
-    TEST_ASSERT_NULL(st->m_name);
-    TEST_ASSERT_EQUAL_INT(CS_NO_ID, st->m_parentId);
+    TEST_ASSERT_EQUAL_INT(7, cs_get_st_id(st));
+    TEST_ASSERT_EQUAL_INT(0, cs_get_st_encapsulated_module(st));
+    TEST_ASSERT_NULL(st->action);
+    TEST_ASSERT_NULL(st->name);
+    TEST_ASSERT_EQUAL_INT(CS_NO_ID, st->parent_id);
 
-    csFreeState(&st);
+    cs_free_state(&st);
 
     TEST_ASSERT_NULL(st);
 }
@@ -75,36 +75,36 @@ static void testCreateStateInstance(void) {
 /**
  * Each setter reaches its field.
  */
-static void testSetState(void) {
-    State* st = csCreateState(1);
+static void test_set_state(void) {
+    cs_state_t* st = cs_create_state(1);
 
-    csSetStName(st, "work");
-    csSetStAction(st, innerAction);
-    csSetStEncapsulatedModule(st, 1);
-    csSetStParent(st, 3);
+    cs_set_st_name(st, "work");
+    cs_set_st_action(st, inner_action);
+    cs_set_st_encapsulated_module(st, 1);
+    cs_set_st_parent(st, 3);
 
-    TEST_ASSERT_EQUAL_STRING("work", st->m_name);
-    TEST_ASSERT_NOT_NULL(st->m_action);
-    TEST_ASSERT_EQUAL_INT(1, csGetStEncapsulatedModule(st));
-    TEST_ASSERT_EQUAL_INT(3, st->m_parentId);
+    TEST_ASSERT_EQUAL_STRING("work", st->name);
+    TEST_ASSERT_NOT_NULL(st->action);
+    TEST_ASSERT_EQUAL_INT(1, cs_get_st_encapsulated_module(st));
+    TEST_ASSERT_EQUAL_INT(3, st->parent_id);
 
-    csFreeState(&st);
+    cs_free_state(&st);
 }
 
 /**
  * The action is called once, and its absence is not an error.
  */
-static void testRunAction(void) {
-    State* st = csCreateState(1);
+static void test_run_action(void) {
+    cs_state_t* st = cs_create_state(1);
 
-    runAction(st);
+    cs_state_run_action(st);
     TEST_ASSERT_EQUAL_INT(0, calls);
 
-    csSetStAction(st, innerAction);
-    runAction(st);
+    cs_set_st_action(st, inner_action);
+    cs_state_run_action(st);
     TEST_ASSERT_EQUAL_INT(1, calls);
 
-    csFreeState(&st);
+    cs_free_state(&st);
 }
 
 /**
@@ -114,9 +114,9 @@ static void testRunAction(void) {
 int main(void) {
     UNITY_BEGIN();
 
-    RUN_TEST(testCreateStateInstance);
-    RUN_TEST(testSetState);
-    RUN_TEST(testRunAction);
+    RUN_TEST(test_create_state_instance);
+    RUN_TEST(test_set_state);
+    RUN_TEST(test_run_action);
 
     return UNITY_END();
 }

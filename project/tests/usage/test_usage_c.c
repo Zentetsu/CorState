@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -35,7 +35,7 @@
  */
 
 #include "unity.h"
-#include "usage/robotMachine.h"
+#include "usage/robot_machine.h"
 #include "usage/scenarios.h"
 
 /**
@@ -45,7 +45,7 @@
 int main(void) {
     UNITY_BEGIN();
 
-    runScenarios();
+    run_scenarios();
 
     return UNITY_END();
 }

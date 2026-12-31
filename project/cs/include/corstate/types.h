@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -42,9 +42,9 @@
 #include "corstate/error.h"
 
 /* Opaque: defined only inside the library. */
-typedef struct State State;
-typedef struct Transition Transition;
-typedef struct StateMachine StateMachine;
+typedef struct cs_state cs_state_t;
+typedef struct cs_transition cs_transition_t;
+typedef struct cs_state_machine cs_state_machine_t;
 
 #define CS_MAX_ID 2147483646   /* the largest ID of a state or a transition (B14) */
 #define CS_INITIAL INT_MAX     /* start of the initial transition: "inf" as id_in in a file */
@@ -52,33 +52,33 @@ typedef struct StateMachine StateMachine;
 #define CS_NO_ID (-1)          /* no state, no parent or no transition */
 
 /* What a step gives back (B2). */
-typedef enum CsStatus { CS_STATUS_RUNNING, CS_STATUS_FINISHED, CS_STATUS_ERROR } CsStatus;
+typedef enum { CS_STATUS_RUNNING, CS_STATUS_FINISHED, CS_STATUS_ERROR } cs_status_t;
 
-/* The last error of a machine (D1, B13, B14). m_code is CS_ERR_OK and m_message is "" when there is none. m_stateId is
+/* The last error of a machine (D1, B13, B14). code is CS_ERR_OK and message is "" when there is none. state_id is
  * the blocked state with CS_ERR_BLOCKED, or CS_NO_ID when no state was active (false initial transition). */
-typedef struct CsErrorDetail {
-    CsError m_code;
-    int m_stateId;
-    const char* m_message;
-} CsErrorDetail;
+typedef struct {
+    cs_err_t code;
+    int state_id;
+    const char* message;
+} cs_error_detail_t;
 
 /* What a machine reports while it runs (B17). */
-typedef enum CsEventType {
-    CS_EVENT_TRANSITION,     /* m_transitionId is taken, from the state m_stateId (CS_NO_ID for the initial one) */
-    CS_EVENT_STATE_ENTERED,  /* m_stateId is entered, its action runs next unless a stop is requested */
-    CS_EVENT_INNER_FINISHED, /* the inner machine of m_stateId reached its exit */
+typedef enum {
+    CS_EVENT_TRANSITION,     /* transition_id is taken, from the state state_id (CS_NO_ID for the initial one) */
+    CS_EVENT_STATE_ENTERED,  /* state_id is entered, its action runs next unless a stop is requested */
+    CS_EVENT_INNER_FINISHED, /* the inner machine of state_id reached its exit */
     CS_EVENT_END,            /* the machine is finished, by a final transition or by a stop request */
-    CS_EVENT_ERROR           /* the machine is blocked in m_stateId; csGetError gives the detail */
-} CsEventType;
+    CS_EVENT_ERROR           /* the machine is blocked in state_id; cs_get_error gives the detail */
+} cs_event_type_t;
 
 /* One report. An ID that has no meaning for the type is CS_NO_ID. */
-typedef struct CsEvent {
-    CsEventType m_type;
-    int m_transitionId;
-    int m_stateId;
-} CsEvent;
+typedef struct {
+    cs_event_type_t type;
+    int transition_id;
+    int state_id;
+} cs_event_t;
 
 /* Receives each report, during the step and in its thread. The event is valid during the call only. */
-typedef void (*CsReportHandler)(const StateMachine* sm, const CsEvent* event, void* userData);
+typedef void (*cs_report_handler_t)(const cs_state_machine_t* sm, const cs_event_t* event, void* user_data);
 
 #endif /* CS_TYPES_H */

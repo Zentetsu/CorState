@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -38,63 +38,63 @@
 
 #include <stdlib.h>
 
-State* csCreateState(int id) {
-    State* st = (State*)malloc(sizeof(State));
+cs_state_t* cs_create_state(int id) {
+    cs_state_t* st = (cs_state_t*)malloc(sizeof(cs_state_t));
 
     if (st == NULL) {
         return NULL;
     }
 
-    st->m_id = id;
-    st->m_action = NULL;
-    st->m_encapsulatedModule = 0;
-    st->m_name = NULL;
-    st->m_parentId = CS_NO_ID;
-    st->m_parentInferred = false;
-    st->m_owned = false;
+    st->id = id;
+    st->action = NULL;
+    st->encapsulated_module = 0;
+    st->name = NULL;
+    st->parent_id = CS_NO_ID;
+    st->parent_inferred = false;
+    st->owned = false;
 
     return st;
 }
 
-int csGetStID(const State* state) { return state != NULL ? state->m_id : CS_NO_ID; }
+int cs_get_st_id(const cs_state_t* state) { return state != NULL ? state->id : CS_NO_ID; }
 
-void csSetStName(State* state, const char* name) {
+void cs_set_st_name(cs_state_t* state, const char* name) {
     if (state != NULL) {
-        state->m_name = name;
+        state->name = name;
     }
 }
 
-void csSetStAction(State* state, void (*fct)(void)) {
+void cs_set_st_action(cs_state_t* state, void (*fct)(void)) {
     if (state != NULL) {
-        state->m_action = fct;
+        state->action = fct;
     }
 }
 
-void csSetStEncapsulatedModule(State* state, char encapsulatedModule) {
+void cs_set_st_encapsulated_module(cs_state_t* state, char encapsulated_module) {
     if (state != NULL) {
-        state->m_encapsulatedModule = encapsulatedModule;
+        state->encapsulated_module = encapsulated_module;
     }
 }
 
-char csGetStEncapsulatedModule(const State* state) { return state != NULL ? state->m_encapsulatedModule : 0; }
+char cs_get_st_encapsulated_module(const cs_state_t* state) { return state != NULL ? state->encapsulated_module : 0; }
 
-void csSetStParent(State* state, int parentId) {
+void cs_set_st_parent(cs_state_t* state, int parent_id) {
     if (state != NULL) {
-        state->m_parentId = parentId;
-        state->m_parentInferred = false;
+        state->parent_id = parent_id;
+        state->parent_inferred = false;
     }
 }
 
-const char* getStateName(const State* state) { return state->m_name != NULL ? state->m_name : "unnamed"; }
+const char* cs_state_get_name(const cs_state_t* state) { return state->name != NULL ? state->name : "unnamed"; }
 
-void runAction(const State* state) {
-    if (state->m_action != NULL) {
-        state->m_action();
+void cs_state_run_action(const cs_state_t* state) {
+    if (state->action != NULL) {
+        state->action();
     }
 }
 
-void csFreeState(State** state) {
-    if (state != NULL && *state != NULL && !(*state)->m_owned) {
+void cs_free_state(cs_state_t** state) {
+    if (state != NULL && *state != NULL && !(*state)->owned) {
         free(*state);
         *state = NULL;
     }

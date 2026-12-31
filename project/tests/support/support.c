@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -41,47 +41,47 @@
 #include <string.h>
 #include <unistd.h>
 
-static char logText[1024];
+static char log_text[1024];
 static char path[1024];
 
-void clearLog(void) { logText[0] = '\0'; }
+void cs_support_clear_log(void) { log_text[0] = '\0'; }
 
-void addToLog(const char* word) {
-    size_t length = strlen(logText);
+void cs_support_add_to_log(const char* word) {
+    size_t length = strlen(log_text);
 
-    snprintf(logText + length, sizeof(logText) - length, "%s%s", length > 0 ? " " : "", word);
+    snprintf(log_text + length, sizeof(log_text) - length, "%s%s", length > 0 ? " " : "", word);
 }
 
-const char* getLog(void) { return logText; }
+const char* cs_support_get_log(void) { return log_text; }
 
-State* addState(StateMachine* sm, int id, int parentId, bool isEncapsulating, void (*action)(void)) {
-    State* state = csCreateState(id);
+cs_state_t* cs_support_add_state(cs_state_machine_t* sm, int id, int parent_id, bool is_encapsulating, void (*action)(void)) {
+    cs_state_t* state = cs_create_state(id);
 
-    if (state == NULL || csAddState(sm, state) != CS_ERR_OK) {
+    if (state == NULL || cs_add_state(sm, state) != CS_ERR_OK) {
         abort();
     }
 
-    csSetStParent(state, parentId);
-    csSetStEncapsulatedModule(state, isEncapsulating);
-    csSetStAction(state, action);
+    cs_set_st_parent(state, parent_id);
+    cs_set_st_encapsulated_module(state, is_encapsulating);
+    cs_set_st_action(state, action);
 
     return state;
 }
 
-Transition* addTransition(StateMachine* sm, int id, int idIn, int idOut, int (*evaluation)(void)) {
-    Transition* transition = csCreateTransition(id);
+cs_transition_t* cs_support_add_transition(cs_state_machine_t* sm, int id, int id_in, int id_out, int (*evaluation)(void)) {
+    cs_transition_t* transition = cs_create_transition(id);
 
-    if (transition == NULL || csAddTransition(sm, transition) != CS_ERR_OK) {
+    if (transition == NULL || cs_add_transition(sm, transition) != CS_ERR_OK) {
         abort();
     }
 
-    csSetTrInOutID(transition, idIn, idOut);
-    csSetEvaluation(transition, evaluation);
+    cs_set_tr_in_out_id(transition, id_in, id_out);
+    cs_set_evaluation(transition, evaluation);
 
     return transition;
 }
 
-const char* writeFile(const char* text) {
+const char* cs_support_write_file(const char* text) {
     snprintf(path, sizeof(path), "%s/machine_%ld.json", CS_TEST_OUTPUT_DIR, (long)getpid());
     FILE* file = fopen(path, "w");
 

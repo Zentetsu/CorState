@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Fri Dec 25 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -39,7 +39,7 @@
 
 #include "conversion.h"
 #include "generator.h"
-#include "machineFile.h"
+#include "machine_file.h"
 #include "util.h"
 
 /* The system that the tool runs on. */
@@ -53,12 +53,12 @@
  * Print how to use the command.
  * @param stream Where to print it.
  */
-static void printUsage(FILE* stream) {
+static void print_usage(FILE* stream) {
     fputs(
-        "Usage: generateStateMachine [options] <file.json>                        create the missing functions\n"
-        "       generateStateMachine --check [options] <file.json>                tell whether the functions will be found\n"
-        "       generateStateMachine --convert [--dry-run] [options] <file.json>  rewrite the old functions\n"
-        "       generateStateMachine --help | --version\n"
+        "Usage: cs_generate [options] <file.json>                        create the missing functions\n"
+        "       cs_generate --check [options] <file.json>                tell whether the functions will be found\n"
+        "       cs_generate --convert [--dry-run] [options] <file.json>  rewrite the old functions\n"
+        "       cs_generate --help | --version\n"
         "Options: --allow-outside, --system linux|macos\n",
         stream);
 }
@@ -66,8 +66,8 @@ static void printUsage(FILE* stream) {
 /**
  * Print the help.
  */
-static void printHelp(void) {
-    printUsage(stdout);
+static void print_help(void) {
+    print_usage(stdout);
     puts(
         "\n"
         "Creates the actions and the evaluations that a state machine names, and that the header and\n"
@@ -89,8 +89,8 @@ static void printHelp(void) {
         "since a machine that you received would choose which of your files are changed.\n"
         "\n"
         "--system linux or --system macos tells which system the code is for. Without it, it is the one that\n"
-        "the command runs on. Only a label written by hand depends on it: asm(\"csAction_name\") is found on\n"
-        "Linux, and asm(\"_csAction_name\") on macOS. The macros are the same everywhere.\n"
+        "the command runs on. Only a label written by hand depends on it: asm(\"cs_action_name\") is found on\n"
+        "Linux, and asm(\"_cs_action_name\") on macOS. The macros are the same everywhere.\n"
         "Any other system is a wrong command line.\n"
         "\n"
         "--check writes no file. It prints a line for each function that the library would not find when\n"
@@ -123,13 +123,13 @@ static void printHelp(void) {
 }
 
 /* What the command line asks for. */
-typedef struct Options {
-    bool m_isChecking;
-    bool m_isConverting;
-    bool m_isDryRun;
-    bool m_isOutsideAllowed;
-    System m_system;
-} Options;
+typedef struct {
+    bool is_checking;
+    bool is_converting;
+    bool is_dry_run;
+    bool is_outside_allowed;
+    cs_system_t system;
+} options_t;
 
 /**
  * Load a machine, then create, check or convert its functions.
@@ -137,17 +137,17 @@ typedef struct Options {
  * @param options The options.
  * @return The exit code.
  */
-static ExitCode run(const char* path, const Options* options) {
-    MachineFile machine;
-    ExitCode code = loadMachineFile(&machine, path, options->m_isOutsideAllowed);
+static cs_exit_code_t run(const char* path, const options_t* options) {
+    cs_machine_file_t machine;
+    cs_exit_code_t code = csg_machine_file_load(&machine, path, options->is_outside_allowed);
 
-    if (code == EXIT_DONE && options->m_isConverting) {
-        code = convertFunctions(&machine, options->m_system, options->m_isDryRun);
+    if (code == EXIT_DONE && options->is_converting) {
+        code = csg_conversion_convert_functions(&machine, options->system, options->is_dry_run);
     } else if (code == EXIT_DONE) {
-        code = options->m_isChecking ? checkMachine(&machine, options->m_system) : createFunctions(&machine, options->m_system);
+        code = options->is_checking ? csg_generator_check_machine(&machine, options->system) : csg_generator_create_functions(&machine, options->system);
     }
 
-    freeMachineFile(&machine);
+    csg_machine_file_free(&machine);
 
     return code;
 }
@@ -158,13 +158,13 @@ static ExitCode run(const char* path, const Options* options) {
  * @param system Receives the system, unchanged when the name is not one.
  * @return Whether it is linux or macos.
  */
-static bool readSystem(const char* name, System* system) {
-    bool isMacos = strcmp(name, "macos") == 0;
-    bool isRight = isMacos || strcmp(name, "linux") == 0;
+static bool read_system(const char* name, cs_system_t* system) {
+    bool is_macos = strcmp(name, "macos") == 0;
+    bool is_right = is_macos || strcmp(name, "linux") == 0;
 
-    *system = isRight ? (isMacos ? SYSTEM_MACOS : SYSTEM_LINUX) : *system;
+    *system = is_right ? (is_macos ? SYSTEM_MACOS : SYSTEM_LINUX) : *system;
 
-    return isRight;
+    return is_right;
 }
 
 /**
@@ -177,38 +177,38 @@ int main(int argc, char* argv[]) {
     const char* option = argc > 1 ? argv[1] : "";
 
     if (argc == 2 && (strcmp(option, "--help") == 0 || strcmp(option, "-h") == 0)) {
-        printHelp();
+        print_help();
         return EXIT_DONE;
     }
 
     if (argc == 2 && (strcmp(option, "--version") == 0 || strcmp(option, "-v") == 0)) {
-        printf("generateStateMachine %d.%d.%d\n", CS_VERSION_MAJOR, CS_VERSION_MINOR, CS_VERSION_PATCH);
+        printf("cs_generate %d.%d.%d\n", CS_VERSION_MAJOR, CS_VERSION_MINOR, CS_VERSION_PATCH);
         return EXIT_DONE;
     }
 
-    Options options = {false, false, false, false, HOST_SYSTEM};
+    options_t options = {false, false, false, false, HOST_SYSTEM};
     int index = 1;
 
     for (; index < argc - 1; index++) {
         if (strcmp(argv[index], "--check") == 0) {
-            options.m_isChecking = true;
+            options.is_checking = true;
         } else if (strcmp(argv[index], "--allow-outside") == 0) {
-            options.m_isOutsideAllowed = true;
+            options.is_outside_allowed = true;
         } else if (strcmp(argv[index], "--convert") == 0) {
-            options.m_isConverting = true;
+            options.is_converting = true;
         } else if (strcmp(argv[index], "--dry-run") == 0) {
-            options.m_isDryRun = true;
-        } else if (strcmp(argv[index], "--system") == 0 && index + 1 < argc - 1 && readSystem(argv[index + 1], &options.m_system)) {
+            options.is_dry_run = true;
+        } else if (strcmp(argv[index], "--system") == 0 && index + 1 < argc - 1 && read_system(argv[index + 1], &options.system)) {
             index++;
         } else if (strcmp(argv[index], "-f") != 0) {
             break;
         }
     }
 
-    bool isRight = !(options.m_isChecking && options.m_isConverting) && (options.m_isConverting || !options.m_isDryRun);
+    bool is_right = !(options.is_checking && options.is_converting) && (options.is_converting || !options.is_dry_run);
 
-    if (!isRight || index != argc - 1 || *argv[index] == '-' || *argv[index] == '\0') {
-        printUsage(stderr);
+    if (!is_right || index != argc - 1 || *argv[index] == '-' || *argv[index] == '\0') {
+        print_usage(stderr);
         return EXIT_USAGE;
     }
 

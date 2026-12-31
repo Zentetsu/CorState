@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -62,10 +62,10 @@ VALUES = ["0", "-1", "12", "1.5", "-0.0", "1e5", "2E-3", "1.25e+10", '""', '"a b
 PIECES = ["0", "1", "-", "+", ".", "e", "E", '"', "\\", "\\u", "\\ud83d", "\\ude00", "\\u0000", "\\u12", "/", "//", "/**/", ",", ":", "[", "]", "{", "}", " ", "\t", "\n"]
 PIECES += ["\r", "\f", "\u00a0", "\ufeff", "\x00", "\x1f", "\x7f", "NaN", "Infinity", "nul", "true", "'", "x", "_", "٣", '"a":1,', '"b"', ""]
 LARGE_ID = 2147483646
-MAX_TRANSITIONS = 32  # what csHarness.c can hold
+MAX_TRANSITIONS = 32  # what cs_harness.c can hold
 
 
-def makeCase(seed, number):
+def make_case(seed, number):
     """Make a random machine. Most of them are valid; the others have one or two changes that may break a rule.
 
     Args:
@@ -77,15 +77,15 @@ def makeCase(seed, number):
 
     """
     generator = random.Random(f"{seed}/{number}")
-    states = makeStates(generator)
-    transitions = makeTransitions(generator, states)
+    states = make_states(generator)
+    transitions = make_transitions(generator, states)
 
     if generator.random() < 0.25:
         for state in states:
             state.pop("parent", None)
     if generator.random() < 0.3:
         for _ in range(generator.randint(1, 2)):
-            breakSomething(generator, states, transitions)
+            break_something(generator, states, transitions)
 
     names = [f"e{number}" for number in range(len(transitions))]
     if generator.random() < 0.1:
@@ -97,14 +97,14 @@ def makeCase(seed, number):
         "State": {f"s{index}": state for index, state in enumerate(states)},
         "Transition": {f"t{index}": transition for index, transition in enumerate(transitions)},
     }
-    case = {"name": f"random_{seed}_{number}", "StateMachine": machine, "answers": makeAnswers(generator, names)}
+    case = {"name": f"random_{seed}_{number}", "StateMachine": machine, "answers": make_answers(generator, names)}
     case.update(steps=generator.randint(5, 25), starts=generator.randint(1, 3), strict=generator.random() < 0.1)
     if generator.random() < 0.02:
         case["missing"] = [generator.choice(names + [state["action"] for state in states])]
     return case
 
 
-def makeTextCase(seed, number):
+def make_text_case(seed, number):
     """Make a file whose machine is right, with a value that is JSON or almost JSON in its variables.
 
     Args:
@@ -131,7 +131,7 @@ def makeTextCase(seed, number):
     return {"name": f"text_{seed}_{number}", "text": "\n".join(lines).split("\n"), "StateMachine": machine}
 
 
-def makeStates(generator):
+def make_states(generator):
     """Make states inside each other, up to four levels.
 
     Args:
@@ -147,16 +147,16 @@ def makeStates(generator):
         ids[0] = LARGE_ID
 
     parents, depths = {}, {}
-    for index, stateId in enumerate(ids):
+    for index, state_id in enumerate(ids):
         possible = [other for other in ids[:index] if depths[other] < 3]
-        parents[stateId] = generator.choice(possible) if possible and generator.random() < 0.55 else None
-        depths[stateId] = 0 if parents[stateId] is None else depths[parents[stateId]] + 1
+        parents[state_id] = generator.choice(possible) if possible and generator.random() < 0.55 else None
+        depths[state_id] = 0 if parents[state_id] is None else depths[parents[state_id]] + 1
 
     states = []
-    for index, stateId in enumerate(ids):
-        state = {"id": stateId, "action": f"a{index}", "encapsulation": stateId in parents.values()}
-        if parents[stateId] is not None:
-            state["parent"] = parents[stateId]
+    for index, state_id in enumerate(ids):
+        state = {"id": state_id, "action": f"a{index}", "encapsulation": state_id in parents.values()}
+        if parents[state_id] is not None:
+            state["parent"] = parents[state_id]
         states.append(state)
     if generator.random() < 0.1 and not states[0]["encapsulation"]:
         states[0]["id"] = 0
@@ -164,7 +164,7 @@ def makeStates(generator):
     return states
 
 
-def makeTransitions(generator, states):
+def make_transitions(generator, states):
     """Make transitions that respect the rules: mostly between neighbours, sometimes across the levels.
 
     Args:
@@ -177,52 +177,52 @@ def makeTransitions(generator, states):
     """
     ids = [state["id"] for state in states]
     parents = {state["id"]: state.get("parent") for state in states}
-    ends = [("inf", generator.choice([stateId for stateId in ids if parents[stateId] is None] if generator.random() < 0.8 else ids), False)]
+    ends = [("inf", generator.choice([state_id for state_id in ids if parents[state_id] is None] if generator.random() < 0.8 else ids), False)]
 
-    for stateId in ids:
-        level = [other for other in ids if parents[other] == parents[stateId]]
+    for state_id in ids:
+        level = [other for other in ids if parents[other] == parents[state_id]]
         targets = [generator.choice(level if generator.random() < 0.75 else ids) for _ in range(generator.randint(1, 3))]
-        containers = findContainers(parents, stateId)
+        containers = find_containers(parents, state_id)
         targets += [-container for container in containers if generator.random() < 0.4]
         targets += ["inf"] if generator.random() < 0.25 else []
-        children = [other for other in ids if parents[other] == stateId]
-        ends += [(stateId, target, bool(children) and generator.random() < 0.3) for target in targets]
+        children = [other for other in ids if parents[other] == state_id]
+        ends += [(state_id, target, bool(children) and generator.random() < 0.3) for target in targets]
         if children:
-            ends += [(-stateId, generator.choice(children), False) for _ in range(generator.randint(1, 2))]
-            ends += [(stateId, -stateId, generator.random() < 0.7)] if generator.random() < 0.2 else []
-            ends += [(-stateId, -stateId, False)] if generator.random() < 0.1 else []
+            ends += [(-state_id, generator.choice(children), False) for _ in range(generator.randint(1, 2))]
+            ends += [(state_id, -state_id, generator.random() < 0.7)] if generator.random() < 0.2 else []
+            ends += [(-state_id, -state_id, False)] if generator.random() < 0.1 else []
 
     others = generator.sample(ends[1:], min(len(ends), MAX_TRANSITIONS) - 1)
     ends = others + ends[:1]
     generator.shuffle(ends)
     transitions = []
-    for number, (origin, target, isInterrupt) in zip(generator.sample(range(100), len(ends)), ends):
+    for number, (origin, target, is_interrupt) in zip(generator.sample(range(100), len(ends)), ends):
         transition = {"id": number, "id_in": origin, "id_out": target}
-        if isInterrupt or generator.random() < 0.05:
-            transition["interrupt"] = isInterrupt
+        if is_interrupt or generator.random() < 0.05:
+            transition["interrupt"] = is_interrupt
         transitions.append(transition)
     return transitions
 
 
-def findContainers(parents, stateId):
+def find_containers(parents, state_id):
     """List the states that contain a state.
 
     Args:
         parents (dict): container of each state, or None
-        stateId (int): ID of the state
+        state_id (int): ID of the state
 
     Returns:
         list: IDs, innermost first
 
     """
     containers = []
-    while parents[stateId] is not None:
-        stateId = parents[stateId]
-        containers.append(stateId)
+    while parents[state_id] is not None:
+        state_id = parents[state_id]
+        containers.append(state_id)
     return containers
 
 
-def breakSomething(generator, states, transitions):
+def break_something(generator, states, transitions):
     """Change one value, so that the machine may break a rule.
 
     Args:
@@ -250,7 +250,7 @@ def breakSomething(generator, states, transitions):
         item[key] = value
 
 
-def makeAnswers(generator, names):
+def make_answers(generator, names):
     """Choose what the evaluations return, call after call.
 
     Args:
@@ -284,7 +284,7 @@ def summarize(outcome):
     return outcome.result, outcome.trace, outcome.blocked if outcome.result == "error" else None
 
 
-def compare(first, second, make, seed, numbers, isPrinting):
+def compare(first, second, make, seed, numbers, is_printing):
     """Run machines on two targets, and print the differences.
 
     Args:
@@ -293,25 +293,25 @@ def compare(first, second, make, seed, numbers, isPrinting):
         make (Callable): function that makes a case from the seed and a number
         seed (int): seed of the run
         numbers (Iterable[int]): numbers of the machines
-        isPrinting (bool): whether to print the machines even without a difference
+        is_printing (bool): whether to print the machines even without a difference
 
     Returns:
         tuple: number of machines by result, number of steps that called something, number of differences
 
     """
-    results, stepCount, differences = collections.Counter(), 0, 0
+    results, step_count, differences = collections.Counter(), 0, 0
     for number in numbers:
         case = make(seed, number)
         outcomes = [first.run(case), second.run(case)]
         results[outcomes[0].result] += 1
-        stepCount += len(outcomes[0].trace)
-        isDifferent = summarize(outcomes[0]) != summarize(outcomes[1])
-        differences += isDifferent
-        if isPrinting or (isDifferent and differences <= MAX_SHOWN):
+        step_count += len(outcomes[0].trace)
+        is_different = summarize(outcomes[0]) != summarize(outcomes[1])
+        differences += is_different
+        if is_printing or (is_different and differences <= MAX_SHOWN):
             print(json.dumps(case, indent=1))
             for outcome in outcomes:
                 print(outcome)
-    return results, stepCount, differences
+    return results, step_count, differences
 
 
 def main():
@@ -337,13 +337,13 @@ def main():
 
     numbers = range(options.count) if options.only is None else [options.only]
     try:
-        results, stepCount, differences = compare(targets[0], targets[1], makeTextCase if options.texts else makeCase, options.seed, numbers, options.only is not None)
+        results, step_count, differences = compare(targets[0], targets[1], make_text_case if options.texts else make_case, options.seed, numbers, options.only is not None)
     finally:
         for target in targets:
             target.close()
 
     counted = ", ".join(f"{count} {result}" for result, count in results.most_common())
-    print(f"reference and {options.target}, seed {options.seed}: {len(numbers)} {'files' if options.texts else 'machines'} ({counted}), {stepCount} steps, {differences} differences")
+    print(f"reference and {options.target}, seed {options.seed}: {len(numbers)} {'files' if options.texts else 'machines'} ({counted}), {step_count} steps, {differences} differences")
     return 1 if differences else 0
 
 

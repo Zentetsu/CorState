@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,32 +34,32 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef STATE_H
-#define STATE_H
+#ifndef CS_STATE_H
+#define CS_STATE_H
 
 #include "corstate/corstate.h"
 
-typedef struct State {
-    int m_id;
-    void (*m_action)(void);
-    char m_encapsulatedModule;
-    const char* m_name;
-    int m_parentId;
-    bool m_parentInferred; /* worked out by the check, not given */
-    bool m_owned;          /* added to a machine, which frees it */
-} State;
+typedef struct cs_state {
+    int id;
+    void (*action)(void);
+    char encapsulated_module;
+    const char* name;
+    int parent_id;
+    bool parent_inferred; /* worked out by the check, not given */
+    bool owned;           /* added to a machine, which frees it */
+} cs_state_t;
 
 /**
  * Run the action of a state, if it has one.
  * @param state The state.
  */
-void runAction(const State* state);
+void cs_state_run_action(const cs_state_t* state);
 
 /**
  * Get the name of a state for a message.
  * @param state The state.
  * @return The name, or "unnamed" when it has none.
  */
-const char* getStateName(const State* state);
+const char* cs_state_get_name(const cs_state_t* state);
 
-#endif /* STATE_H */
+#endif /* CS_STATE_H */

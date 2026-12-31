@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -35,19 +35,19 @@
  */
 
 #include "unity.h"
-#include "usage/robotMachine.hpp"
+#include "usage/robot_machine.hpp"
 #include "usage/scenarios.h"
 
 /**
  * A lambda without capture is an evaluation or an action.
  */
-static void testLambda(void) {
-    addRobotState(1, "read", [] { readConfig(); });
-    addRobotTransition(0, CS_INITIAL, 1, [] { return 1; });
-    addRobotTransition(1, 1, CS_FINAL, [] { return 1; });
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, csCheckStateMachineIntegrity(sm, true));
-    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
-    TEST_ASSERT_EQUAL_STRING("read", getRobotLog());
+static void test_lambda(void) {
+    add_robot_state(1, "read", [] { readConfig(); });
+    add_robot_transition(0, CS_INITIAL, 1, [] { return 1; });
+    add_robot_transition(1, 1, CS_FINAL, [] { return 1; });
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_check_state_machine_integrity(sm, true));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, cs_start(sm));
+    TEST_ASSERT_EQUAL_STRING("read", get_robot_log());
 }
 
 /**
@@ -57,8 +57,8 @@ static void testLambda(void) {
 int main(void) {
     UNITY_BEGIN();
 
-    runScenarios();
-    RUN_TEST(testLambda);
+    run_scenarios();
+    RUN_TEST(test_lambda);
 
     return UNITY_END();
 }

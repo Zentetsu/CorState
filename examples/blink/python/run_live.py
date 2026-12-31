@@ -1,11 +1,11 @@
 """
-File: runLive.py
+File: run_live.py
 Created Date: Thursday, December 24th 2026, 10:10:00 am
 Author: Zentetsu
 
 ----
 
-Last Modified: Thu Dec 24 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -41,31 +41,31 @@ import sys
 import threading
 
 import blink
-from CorState import SMError, StateMachine
+from corstate import SMError, StateMachine
 
 over = threading.Event()
-saveCount = 0
+save_count = 0
 
 
-def saveAgain():
+def save_again():
     """Save the trace every tenth of a second, until the run is over. A save that fails is told once, and the next ones are still tried."""
-    global saveCount
-    isFailureTold = False
+    global save_count
+    is_failure_told = False
     while not over.wait(0.1):
         try:
-            machine.saveTrace("blink.trace.jsonl")
-            saveCount += 1
+            machine.save_trace("blink.trace.jsonl")
+            save_count += 1
         except SMError as error:
-            if not isFailureTold:
+            if not is_failure_told:
                 print(error, file=sys.stderr)
-            isFailureTold = True
+            is_failure_told = True
 
 
 machine = StateMachine("blink")
-machine.loadJSON("blink.json")
-machine.startTrace(10000)
-blink.blinkGoal = 500
-saver = threading.Thread(target=saveAgain)
+machine.load_json("blink.json")
+machine.start_trace(10000)
+blink.blink_goal = 500
+saver = threading.Thread(target=save_again)
 saver.start()
 
 try:
@@ -73,5 +73,5 @@ try:
 finally:
     over.set()
     saver.join()
-    print("saved", saveCount, "times during the run")
-    machine.saveTrace("blink.trace.jsonl")
+    print("saved", save_count, "times during the run")
+    machine.save_trace("blink.trace.jsonl")

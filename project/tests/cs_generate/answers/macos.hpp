@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Fri Dec 25 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -40,12 +40,12 @@
 /**
  * An action with the label of macOS, which Linux does not find.
  */
-void answerAction() __asm__("_csAction_answerAction");
+void answerAction() __asm__("_cs_action_answerAction");
 
 /**
  * The evaluation of every transition, with the label of macOS too.
  * @return 1, always true.
  */
-int answerEvaluation() __asm__("_csEvaluation_answerEvaluation");
+int answerEvaluation() __asm__("_cs_evaluation_answerEvaluation");
 
 #endif /* ANSWER_MACOS_HPP */

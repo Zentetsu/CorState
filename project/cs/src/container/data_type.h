@@ -1,11 +1,11 @@
 /*
- * File: dataType.h
+ * File: data_type.h
  * Created Date: Thursday, December 26th 2024, 6:19:44 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,66 +34,66 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef DATA_TYPE_H
-#define DATA_TYPE_H
+#ifndef CS_DATA_TYPE_H
+#define CS_DATA_TYPE_H
 
 #include <limits.h>
 #include <stddef.h>
 #include <string.h>
 
-#define T_INT 0
-#define T_FLOAT 1
-#define T_DOUBLE 2
-#define T_STRING 3
-#define T_CHAR 4
-#define T_LIST 10
-#define T_DICT 20
-#define NO_TYPE -1
-#define NO_CHAR 255
-#define INT_INFINITY INT_MAX
+#define CS_DATA_TYPE_T_INT 0
+#define CS_DATA_TYPE_T_FLOAT 1
+#define CS_DATA_TYPE_T_DOUBLE 2
+#define CS_DATA_TYPE_T_STRING 3
+#define CS_DATA_TYPE_T_CHAR 4
+#define CS_DATA_TYPE_T_LIST 10
+#define CS_DATA_TYPE_T_DICT 20
+#define CS_DATA_TYPE_NO_TYPE -1
+#define CS_DATA_TYPE_NO_CHAR 255
+#define CS_DATA_TYPE_INT_INFINITY INT_MAX
 
-typedef struct NodeList {
-    void* m_data;
-    struct NodeList* m_next;
-} NodeList;
+typedef struct cs_node_list {
+    void* data;
+    struct cs_node_list* next;
+} cs_node_list_t;
 
-typedef struct List {
-    NodeList* m_head;
-    NodeList* m_tail;
-    int m_size;
-    int m_type;
-} List;
+typedef struct {
+    cs_node_list_t* head;
+    cs_node_list_t* tail;
+    int size;
+    int type;
+} cs_list_t;
 
-typedef struct NodeDict {
-    char* m_key;
-    void* m_data;
-    struct NodeDict* m_next;
-} NodeDict;
+typedef struct cs_node_dict {
+    char* key;
+    void* data;
+    struct cs_node_dict* next;
+} cs_node_dict_t;
 
-typedef struct Dict {
-    NodeDict* m_head;
-    NodeDict* m_tail;
-    List* m_keys;
-    int m_size;
-    int m_dType;
-    int m_kType;
-} Dict;
+typedef struct {
+    cs_node_dict_t* head;
+    cs_node_dict_t* tail;
+    cs_list_t* keys;
+    int size;
+    int d_type;
+    int k_type;
+} cs_dict_t;
 
 /**
  * Check whether an ID stands for "inf" as the start of a transition.
  * @param value The ID.
- * @return 1 if it is INT_INFINITY, 0 otherwise.
+ * @return 1 if it is CS_DATA_TYPE_INT_INFINITY, 0 otherwise.
  */
-int isinfInt(int value);
+int cs_data_type_isinf_int(int value);
 
-typedef int (*EqFunc)(const void*, const void*);
+typedef int (*cs_eq_func_t)(const void*, const void*);
 
 /**
  * Get the function that compares two values of a type.
- * @param type The type of the values, T_INT to T_CHAR.
+ * @param type The type of the values, CS_DATA_TYPE_T_INT to CS_DATA_TYPE_T_CHAR.
  * @return The comparison function, or NULL for another type.
  */
-EqFunc eqTest(const int type);
+cs_eq_func_t cs_data_type_eq_test(const int type);
 
 /**
  * Compare two integers.
@@ -101,7 +101,7 @@ EqFunc eqTest(const int type);
  * @param b The address of the second value.
  * @return 1 if they are equal, 0 otherwise.
  */
-int eqInt(const void* a, const void* b);
+int cs_data_type_eq_int(const void* a, const void* b);
 
 /**
  * Compare two floats.
@@ -109,7 +109,7 @@ int eqInt(const void* a, const void* b);
  * @param b The address of the second value.
  * @return 1 if they are equal, 0 otherwise.
  */
-int eqFloat(const void* a, const void* b);
+int cs_data_type_eq_float(const void* a, const void* b);
 
 /**
  * Compare two doubles.
@@ -117,7 +117,7 @@ int eqFloat(const void* a, const void* b);
  * @param b The address of the second value.
  * @return 1 if they are equal, 0 otherwise.
  */
-int eqDouble(const void* a, const void* b);
+int cs_data_type_eq_double(const void* a, const void* b);
 
 /**
  * Compare two strings.
@@ -125,7 +125,7 @@ int eqDouble(const void* a, const void* b);
  * @param b The second string.
  * @return 1 if they are equal, 0 otherwise.
  */
-int eqString(const void* a, const void* b);
+int cs_data_type_eq_string(const void* a, const void* b);
 
 /**
  * Compare two characters.
@@ -133,6 +133,6 @@ int eqString(const void* a, const void* b);
  * @param b The address of the second value.
  * @return 1 if they are equal, 0 otherwise.
  */
-int eqChar(const void* a, const void* b);
+int cs_data_type_eq_char(const void* a, const void* b);
 
-#endif /* DATA_TYPE_H */
+#endif /* CS_DATA_TYPE_H */

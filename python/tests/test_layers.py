@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -42,16 +42,16 @@ import os
 import re
 import unittest
 
-import CorState
+import corstate
 
-PACKAGE = os.path.dirname(os.path.abspath(CorState.__file__))
+PACKAGE = os.path.dirname(os.path.abspath(corstate.__file__))
 DOCUMENT = os.path.join(os.path.dirname(PACKAGE), "ARCHITECTURE.md")
 
 
 class LayersTest(unittest.TestCase):
     """Compares the table of the document with the imports."""
 
-    def testImports(self):
+    def test_imports(self):
         """Every module is in the table, and its imports go down."""
         with open(DOCUMENT, encoding="utf-8") as file:
             layers = {name: int(layer) for layer, name in re.findall(r"^\| (\d) \| `(\w+)\.py`", file.read(), re.MULTILINE)}

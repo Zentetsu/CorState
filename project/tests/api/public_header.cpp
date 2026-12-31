@@ -1,11 +1,11 @@
 /*
- * File: publicHeader.cpp
+ * File: public_header.cpp
  * Created Date: Tuesday, December 22nd 2026, 3:37:42 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -51,23 +51,23 @@ static int always(void) { return 1; }
 
 /**
  * Build a machine as a program does, with the public header and the shared library only. It is the C++ twin of
- * publicHeader.c, compiled with strict warnings as errors.
+ * public_header.c, compiled with strict warnings as errors.
  * @return 0 on success.
  */
 int main(void) {
-    StateMachine* sm = csCreateStateMachine("machine");
-    State* state = csCreateState(1);
-    Transition* transition = csCreateTransition(0);
+    cs_state_machine_t* sm = cs_create_state_machine("machine");
+    cs_state_t* state = cs_create_state(1);
+    cs_transition_t* transition = cs_create_transition(0);
 
-    csSetStAction(state, rest);
-    csSetTrInOutID(transition, CS_INITIAL, csGetStID(state));
-    csSetEvaluation(transition, always);
+    cs_set_st_action(state, rest);
+    cs_set_tr_in_out_id(transition, CS_INITIAL, cs_get_st_id(state));
+    cs_set_evaluation(transition, always);
 
-    bool failed = csAddState(sm, state) != CS_ERR_OK || csAddTransition(sm, transition) != CS_ERR_OK || strcmp(csGetName(sm), "machine") != 0;
+    bool failed = cs_add_state(sm, state) != CS_ERR_OK || cs_add_transition(sm, transition) != CS_ERR_OK || strcmp(cs_get_name(sm), "machine") != 0;
 
-    failed = failed || csCheckStateMachineIntegrity(sm, false) != CS_ERR_OK || csStep(sm) != CS_STATUS_RUNNING;
-    failed = failed || csStep(sm) != CS_STATUS_ERROR || csGetError(sm)->m_stateId != csGetStID(state);
-    csFreeStateMachine(&sm);
+    failed = failed || cs_check_state_machine_integrity(sm, false) != CS_ERR_OK || cs_step(sm) != CS_STATUS_RUNNING;
+    failed = failed || cs_step(sm) != CS_STATUS_ERROR || cs_get_error(sm)->state_id != cs_get_st_id(state);
+    cs_free_state_machine(&sm);
 
     return failed || sm != nullptr;
 }

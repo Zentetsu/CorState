@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,10 +34,10 @@
  * ----------	---	---------------------------------------------------------
  */
 
-int csEvaluation_listedTurn(void);
+int cs_evaluation_listedTurn(void);
 
 /**
  * An evaluation written by hand in C, which a program in C++ can use too.
  * @return 1, always true.
  */
-int csEvaluation_listedTurn(void) { return 1; }
+int cs_evaluation_listedTurn(void) { return 1; }

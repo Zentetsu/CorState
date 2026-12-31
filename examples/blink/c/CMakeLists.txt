@@ -4,7 +4,7 @@
 #
 # ----
 #
-# Last Modified: Thu Dec 24 2026
+# Last Modified: Thu Dec 31 2026
 # Modified By: Zentetsu
 #
 # ----
@@ -36,7 +36,7 @@
 #
 #   cmake -B build && cmake --build build && ./build/blink
 #
-# blinkLive is the same machine, whose trace is saved while it runs.
+# blink_live is the same machine, whose trace is saved while it runs.
 
 cmake_minimum_required(VERSION 3.15)
 project(blink LANGUAGES C)
@@ -48,5 +48,5 @@ find_package(Threads REQUIRED)
 add_executable(blink main.c blink.c)
 target_link_libraries(blink PRIVATE CorState::CorState)
 
-add_executable(blinkLive mainLive.c blink.c)
-target_link_libraries(blinkLive PRIVATE CorState::CorState Threads::Threads)
+add_executable(blink_live main_live.c blink.c)
+target_link_libraries(blink_live PRIVATE CorState::CorState Threads::Threads)

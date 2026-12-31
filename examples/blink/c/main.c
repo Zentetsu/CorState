@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -42,31 +42,31 @@
  * @return 0, or 1 when something went wrong.
  */
 int main(void) {
-    StateMachine* sm = csCreateStateMachine("blink");
-    int exitCode = 0;
+    cs_state_machine_t* sm = cs_create_state_machine("blink");
+    int exit_code = 0;
 
-    if (csLoadJSONFile(sm, "blink.json", false) != CS_ERR_OK) {
-        fprintf(stderr, "%s\n", csGetError(sm)->m_message);
-        csFreeStateMachine(&sm);
+    if (cs_load_json_file(sm, "blink.json", false) != CS_ERR_OK) {
+        fprintf(stderr, "%s\n", cs_get_error(sm)->message);
+        cs_free_state_machine(&sm);
         return 1;
     }
 
-    if (csStartTrace(sm, 10000, true) != CS_ERR_OK) {
+    if (cs_start_trace(sm, 10000, true) != CS_ERR_OK) {
         fprintf(stderr, "no memory for the trace\n");
-        exitCode = 1;
+        exit_code = 1;
     }
 
-    if (csStart(sm) == CS_STATUS_ERROR) {
-        fprintf(stderr, "%s\n", csGetError(sm)->m_message);
-        exitCode = 1;
+    if (cs_start(sm) == CS_STATUS_ERROR) {
+        fprintf(stderr, "%s\n", cs_get_error(sm)->message);
+        exit_code = 1;
     }
 
-    if (csSaveTrace(sm, "blink.trace.jsonl") != CS_ERR_OK) {
+    if (cs_save_trace(sm, "blink.trace.jsonl") != CS_ERR_OK) {
         fprintf(stderr, "blink.trace.jsonl was not saved\n");
-        exitCode = 1;
+        exit_code = 1;
     }
 
-    csFreeStateMachine(&sm);
+    cs_free_state_machine(&sm);
 
-    return exitCode;
+    return exit_code;
 }

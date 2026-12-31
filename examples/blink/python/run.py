@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -37,13 +37,13 @@ Date      	By	Comments
 
 """Run the machine of blink.json, and save its trace, even when the run ends with an error."""
 
-from CorState import StateMachine
+from corstate import StateMachine
 
 machine = StateMachine("blink")
-machine.loadJSON("blink.json")
-machine.startTrace(10000)
+machine.load_json("blink.json")
+machine.start_trace(10000)
 
 try:
     machine.start()
 finally:
-    machine.saveTrace("blink.trace.jsonl")
+    machine.save_trace("blink.trace.jsonl")

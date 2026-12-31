@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -39,7 +39,7 @@ Date      	By	Comments
 
 from reference.model import LoadError, Machine, Trace, read
 
-from .common import RESTART, Outcome, Script, fileContent
+from .common import RESTART, Outcome, Script, file_content
 
 MAX_STEPS = 1000
 
@@ -75,12 +75,12 @@ def run(case, trace=None):
     """
     script = Script(case, limit=10 * MAX_STEPS)
     try:
-        data = read(fileContent(case)) if "text" in case else case["StateMachine"]
+        data = read(file_content(case)) if "text" in case else case["StateMachine"]
         machine = Machine(data, script.functions, case.get("strict", False))
     except LoadError as error:
         return Outcome("refused", message=str(error))
 
-    script.requestStop = machine.stop
+    script.request_stop = machine.stop
     if trace:
         machine.trace = Trace(machine, *trace)
     calls = []

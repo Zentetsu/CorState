@@ -1,11 +1,11 @@
 /*
- * File: toolRunner.h
+ * File: tool_runner.h
  * Created Date: Tuesday, December 22nd 2026, 4:47:17 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Fri Dec 25 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,8 +34,8 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef TOOL_RUNNER_H
-#define TOOL_RUNNER_H
+#ifndef CS_TOOL_RUNNER_H
+#define CS_TOOL_RUNNER_H
 
 #include <stdbool.h>
 
@@ -53,26 +53,26 @@
 /**
  * Create an empty folder for a test, alone in another one, so that a test can also look at what is outside. The program stops when it cannot be created.
  */
-void openFolder(void);
+void cs_tool_runner_open_folder(void);
 
 /**
  * Remove the folder of the test and the one around it.
  */
-void closeFolder(void);
+void cs_tool_runner_close_folder(void);
 
 /**
  * Write a file in the folder of the test. The program stops when it cannot be written.
  * @param name The name of the file.
  * @param text Its content.
  */
-void putFile(const char* name, const char* text);
+void cs_tool_runner_put_file(const char* name, const char* text);
 
 /**
  * Read a file of the folder of the test. The text is valid until the same file, or four others, are read.
  * @param name The name of the file.
  * @return Its content, or NULL when it does not exist.
  */
-const char* getFile(const char* name);
+const char* cs_tool_runner_get_file(const char* name);
 
 /**
  * Write a machine file, machine.json, of one state and two transitions.
@@ -82,20 +82,20 @@ const char* getFile(const char* name);
  * @param in The evaluation of the initial transition.
  * @param out The evaluation of the final transition.
  */
-void putMachine(const char* header, const char* source, const char* action, const char* in, const char* out);
+void cs_tool_runner_put_machine(const char* header, const char* source, const char* action, const char* in, const char* out);
 
 /**
  * Run a command in the folder of the test.
  * @param command The command; its outputs go to the files output and errors.
  * @return Its exit code, or -1 when it was killed.
  */
-int runCommand(const char* command);
+int cs_tool_runner_run_command(const char* command);
 
 /**
- * Run generateStateMachine in the folder of the test.
+ * Run cs_generate in the folder of the test.
  * @param arguments The arguments.
  * @return Its exit code, or -1 when it was killed.
  */
-int runTool(const char* arguments);
+int cs_tool_runner_run_tool(const char* arguments);
 
-#endif /* TOOL_RUNNER_H */
+#endif /* CS_TOOL_RUNNER_H */

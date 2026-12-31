@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Fri Dec 25 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -53,9 +53,9 @@
  * @param path The path to the header.
  * @return The name, to free.
  */
-static char* getGuard(const char* path) {
-    const char* name = getFileName(path);
-    char* guard = formatText("%s%s", isdigit((unsigned char)*name) ? "SM_" : "", name);
+static char* get_guard(const char* path) {
+    const char* name = csg_util_get_file_name(path);
+    char* guard = csg_util_format_text("%s%s", isdigit((unsigned char)*name) ? "SM_" : "", name);
 
     for (char* character = guard; *character != '\0'; character++) {
         *character = isalnum((unsigned char)*character) ? (char)toupper((unsigned char)*character) : '_';
@@ -67,18 +67,18 @@ static char* getGuard(const char* path) {
 /**
  * Give a file that does not exist, or that is empty, the text to complete: the guard of a header, or nothing for a source.
  * @param file The file.
- * @param isHeader Whether it is the header.
+ * @param is_header Whether it is the header.
  */
-static void startFile(TextFile* file, bool isHeader) {
-    if (file->m_size > 0 || !isHeader) {
+static void start_file(cs_text_file_t* file, bool is_header) {
+    if (file->size > 0 || !is_header) {
         return;
     }
 
-    char* guard = getGuard(file->m_path);
+    char* guard = get_guard(file->path);
 
-    free(file->m_text);
-    file->m_text = formatText("#ifndef %s\n#define %s\n\n#endif\n", guard, guard);
-    file->m_size = strlen(file->m_text);
+    free(file->text);
+    file->text = csg_util_format_text("#ifndef %s\n#define %s\n\n#endif\n", guard, guard);
+    file->size = strlen(file->text);
     free(guard);
 }
 
@@ -88,7 +88,7 @@ static void startFile(TextFile* file, bool isHeader) {
  * @param file The place of the file.
  * @return Whether it is.
  */
-static bool isHeaderFile(const Sources* sources, size_t file) { return hasCodeExtension(sources->m_files[file].m_path, true); }
+static bool is_header_file(const cs_sources_t* sources, size_t file) { return csg_paths_has_code_extension(sources->files[file].path, true); }
 
 /**
  * Check whether a file is compiled as C++. A header .h is compiled as the source of the machine.
@@ -96,46 +96,46 @@ static bool isHeaderFile(const Sources* sources, size_t file) { return hasCodeEx
  * @param file The place of the file.
  * @return Whether it is.
  */
-static bool isCompiledAsCpp(const Sources* sources, size_t file) {
-    bool isListedCpp = file >= FILE_COUNT && isCppPath(sources->m_files[file].m_path);
+static bool is_compiled_as_cpp(const cs_sources_t* sources, size_t file) {
+    bool is_listed_cpp = file >= FILE_COUNT && csg_paths_is_cpp_path(sources->files[file].path);
 
-    return isListedCpp || (sources->m_machine->m_isSourceCpp && (file < FILE_COUNT || isHeaderFile(sources, file)));
+    return is_listed_cpp || (sources->machine->is_source_cpp && (file < FILE_COUNT || is_header_file(sources, file)));
 }
 
-bool scanSource(Sources* sources, size_t file) {
-    const char* path = sources->m_files[file].m_path;
-    Scan* scan = &sources->m_scans[file];
+bool csg_sources_scan_source(cs_sources_t* sources, size_t file) {
+    const char* path = sources->files[file].path;
+    cs_scan_t* scan = &sources->scans[file];
 
-    *scan = scanText(sources->m_files[file].m_text);
+    *scan = csg_scanner_scan_text(sources->files[file].text);
 
-    if (scan->m_problem != NULL) {
-        printMessage("%s:%zu: %s, so it cannot be read safely", path, scan->m_problemLine, scan->m_problem);
+    if (scan->problem != NULL) {
+        csg_util_print_message("%s:%zu: %s, so it cannot be read safely", path, scan->problem_line, scan->problem);
     }
 
     if (file == SOURCE) {
-        sources->m_isIncluding = hasInclude(scan, getFileName(sources->m_files[HEADER].m_path));
+        sources->is_including = csg_sources_has_include(scan, csg_util_get_file_name(sources->files[HEADER].path));
     }
 
-    return scan->m_problem == NULL;
+    return scan->problem == NULL;
 }
 
-void openSources(Sources* sources, const MachineFile* machine, System system) {
+void csg_sources_open(cs_sources_t* sources, const cs_machine_file_t* machine, cs_system_t system) {
     memset(sources, 0, sizeof(*sources));
-    sources->m_system = system;
-    sources->m_machine = machine;
+    sources->system = system;
+    sources->machine = machine;
 
-    for (size_t file = 0; file < FILE_COUNT + machine->m_listedCount; file++) {
-        sources->m_files = (TextFile*)growArray(sources->m_files, file, sizeof(TextFile));
-        sources->m_scans = (Scan*)growArray(sources->m_scans, file, sizeof(Scan));
-        sources->m_uses = (LibraryUse*)growArray(sources->m_uses, file, sizeof(LibraryUse));
-        memset(&sources->m_files[file], 0, sizeof(TextFile));
-        memset(&sources->m_scans[file], 0, sizeof(Scan));
-        memset(&sources->m_uses[file], 0, sizeof(LibraryUse));
-        sources->m_files[file].m_path = file >= FILE_COUNT ? machine->m_listedPaths[file - FILE_COUNT] : machine->m_headerPath;
-        sources->m_fileCount++;
+    for (size_t file = 0; file < FILE_COUNT + machine->listed_count; file++) {
+        sources->files = (cs_text_file_t*)csg_util_grow_array(sources->files, file, sizeof(cs_text_file_t));
+        sources->scans = (cs_scan_t*)csg_util_grow_array(sources->scans, file, sizeof(cs_scan_t));
+        sources->uses = (cs_library_use_t*)csg_util_grow_array(sources->uses, file, sizeof(cs_library_use_t));
+        memset(&sources->files[file], 0, sizeof(cs_text_file_t));
+        memset(&sources->scans[file], 0, sizeof(cs_scan_t));
+        memset(&sources->uses[file], 0, sizeof(cs_library_use_t));
+        sources->files[file].path = file >= FILE_COUNT ? machine->listed_paths[file - FILE_COUNT] : machine->header_path;
+        sources->file_count++;
     }
 
-    sources->m_files[SOURCE].m_path = machine->m_sourcePath;
+    sources->files[SOURCE].path = machine->source_path;
 }
 
 /**
@@ -143,95 +143,95 @@ void openSources(Sources* sources, const MachineFile* machine, System system) {
  * label is not noted.
  * @param sources The sources.
  */
-static void settleLabels(Sources* sources) {
-    for (size_t file = 0; file < sources->m_fileCount; file++) {
-        Scan* scan = &sources->m_scans[file];
+static void settle_labels(cs_sources_t* sources) {
+    for (size_t file = 0; file < sources->file_count; file++) {
+        cs_scan_t* scan = &sources->scans[file];
         size_t count = 0;
 
-        for (size_t i = 0; i < scan->m_functionCount; i++) {
-            ScannedFunction function = scan->m_functions[i];
-            bool isUnknown = function.m_label != NULL && isLabelUnknown(sources->m_scans, sources->m_fileCount, function.m_label);
+        for (size_t i = 0; i < scan->function_count; i++) {
+            cs_scanned_function_t function = scan->functions[i];
+            bool is_unknown = function.label != NULL && csg_label_is_unknown(sources->scans, sources->file_count, function.label);
 
-            if (isUnknown) {
-                free(function.m_label);
-                function.m_label = NULL;
+            if (is_unknown) {
+                free(function.label);
+                function.label = NULL;
             }
-            if (isUnknown && function.m_isInNamespace && !function.m_isExternC && function.m_macro == MACRO_NONE) {
-                free(function.m_name);
+            if (is_unknown && function.is_in_namespace && !function.is_extern_c && function.macro == MACRO_NONE) {
+                free(function.name);
             } else {
-                scan->m_functions[count] = function;
+                scan->functions[count] = function;
                 count++;
             }
         }
 
-        scan->m_functionCount = count;
+        scan->function_count = count;
     }
 }
 
-bool readSources(Sources* sources, const MachineFile* machine, System system) {
-    bool isRight = true;
+bool csg_sources_read(cs_sources_t* sources, const cs_machine_file_t* machine, cs_system_t system) {
+    bool is_right = true;
 
-    openSources(sources, machine, system);
+    csg_sources_open(sources, machine, system);
 
-    for (size_t file = 0; file < sources->m_fileCount; file++) {
-        if (!readTextFile(&sources->m_files[file])) {
+    for (size_t file = 0; file < sources->file_count; file++) {
+        if (!csg_text_file_read(&sources->files[file])) {
             return false;
         }
 
         if (file < FILE_COUNT) {
-            startFile(&sources->m_files[file], file == HEADER);
-        } else if (!sources->m_files[file].m_exists) {
-            printMessage("%s does not exist, and SM.sources lists it", sources->m_files[file].m_path);
+            start_file(&sources->files[file], file == HEADER);
+        } else if (!sources->files[file].exists) {
+            csg_util_print_message("%s does not exist, and SM.sources lists it", sources->files[file].path);
             return false;
         }
 
-        isRight = scanSource(sources, file) && isRight;
+        is_right = csg_sources_scan_source(sources, file) && is_right;
     }
 
-    settleLabels(sources);
+    settle_labels(sources);
 
-    return isRight;
+    return is_right;
 }
 
-bool refreshSources(Sources* sources) {
-    bool isRight = true;
+bool csg_sources_refresh(cs_sources_t* sources) {
+    bool is_right = true;
 
-    for (size_t file = 0; file < sources->m_fileCount; file++) {
-        TextFile* text = &sources->m_files[file];
+    for (size_t file = 0; file < sources->file_count; file++) {
+        cs_text_file_t* text = &sources->files[file];
 
-        if (text->m_newText != NULL) {
-            free(text->m_text);
-            text->m_text = text->m_newText;
-            text->m_size = text->m_newSize;
-            text->m_newText = NULL;
-            freeScan(&sources->m_scans[file]);
-            isRight = scanSource(sources, file) && isRight;
+        if (text->new_text != NULL) {
+            free(text->text);
+            text->text = text->new_text;
+            text->size = text->new_size;
+            text->new_text = NULL;
+            csg_scanner_free_scan(&sources->scans[file]);
+            is_right = csg_sources_scan_source(sources, file) && is_right;
         }
     }
 
-    settleLabels(sources);
+    settle_labels(sources);
 
-    return isRight;
+    return is_right;
 }
 
-void freeSources(Sources* sources) {
-    for (size_t file = 0; file < sources->m_fileCount; file++) {
-        freeTextFile(&sources->m_files[file]);
-        freeScan(&sources->m_scans[file]);
+void csg_sources_free(cs_sources_t* sources) {
+    for (size_t file = 0; file < sources->file_count; file++) {
+        csg_text_file_free(&sources->files[file]);
+        csg_scanner_free_scan(&sources->scans[file]);
     }
 
-    free(sources->m_files);
-    free(sources->m_scans);
-    free(sources->m_uses);
+    free(sources->files);
+    free(sources->scans);
+    free(sources->uses);
     memset(sources, 0, sizeof(*sources));
 }
 
-bool hasInclude(const Scan* scan, const char* name) {
+bool csg_sources_has_include(const cs_scan_t* scan, const char* name) {
     size_t length = strlen(name);
 
-    for (size_t i = 0; i < scan->m_directiveCount; i++) {
-        const char* argument = scan->m_directives[i].m_argument;
-        const char* found = strcmp(scan->m_directives[i].m_keyword, "include") == 0 ? strstr(argument, name) : NULL;
+    for (size_t i = 0; i < scan->directive_count; i++) {
+        const char* argument = scan->directives[i].argument;
+        const char* found = strcmp(scan->directives[i].keyword, "include") == 0 ? strstr(argument, name) : NULL;
 
         if (found != NULL && found > argument && strchr("/<\"", found[-1]) != NULL && found[length] != '\0' && strchr(">\"", found[length]) != NULL) {
             return true;
@@ -241,17 +241,17 @@ bool hasInclude(const Scan* scan, const char* name) {
     return false;
 }
 
-bool hasName(const Sources* sources, const char* name) {
-    for (size_t file = 0; file < sources->m_fileCount; file++) {
-        const Scan* scan = &sources->m_scans[file];
+bool csg_sources_has_name(const cs_sources_t* sources, const char* name) {
+    for (size_t file = 0; file < sources->file_count; file++) {
+        const cs_scan_t* scan = &sources->scans[file];
 
-        for (size_t i = 0; i < scan->m_nameCount; i++) {
-            if (strcmp(scan->m_names[i], name) == 0) {
+        for (size_t i = 0; i < scan->name_count; i++) {
+            if (strcmp(scan->names[i], name) == 0) {
                 return true;
             }
         }
-        for (size_t i = 0; i < scan->m_directiveCount; i++) {
-            if (isDefining(&scan->m_directives[i], name)) {
+        for (size_t i = 0; i < scan->directive_count; i++) {
+            if (csg_label_is_defining(&scan->directives[i], name)) {
                 return true;
             }
         }
@@ -267,47 +267,47 @@ bool hasName(const Sources* sources, const char* name) {
  * @param other The place of the other one.
  * @return Whether it does.
  */
-static bool isIncluding(const Sources* sources, size_t file, size_t other) {
+static bool is_including(const cs_sources_t* sources, size_t file, size_t other) {
     if (file == SOURCE && other == HEADER) {
-        return sources->m_isIncluding;
+        return sources->is_including;
     }
 
-    return hasInclude(&sources->m_scans[file], getFileName(sources->m_files[other].m_path));
+    return csg_sources_has_include(&sources->scans[file], csg_util_get_file_name(sources->files[other].path));
 }
 
 /**
  * Find the files that have the header of the library because they include one that has it.
- * @param sources The sources, where m_hasLibrary is completed.
+ * @param sources The sources, where has_library is completed.
  */
-static void spreadLibrary(Sources* sources) {
-    bool isChanged = true;
+static void spread_library(cs_sources_t* sources) {
+    bool is_changed = true;
 
-    while (isChanged) {
-        isChanged = false;
+    while (is_changed) {
+        is_changed = false;
 
-        for (size_t file = 0; file < sources->m_fileCount; file++) {
-            for (size_t other = 0; other < sources->m_fileCount && !sources->m_uses[file].m_hasLibrary; other++) {
-                sources->m_uses[file].m_hasLibrary = other != file && sources->m_uses[other].m_hasLibrary && isIncluding(sources, file, other);
-                isChanged = isChanged || sources->m_uses[file].m_hasLibrary;
+        for (size_t file = 0; file < sources->file_count; file++) {
+            for (size_t other = 0; other < sources->file_count && !sources->uses[file].has_library; other++) {
+                sources->uses[file].has_library = other != file && sources->uses[other].has_library && is_including(sources, file, other);
+                is_changed = is_changed || sources->uses[file].has_library;
             }
         }
     }
 }
 
-void findMissingIncludes(Sources* sources) {
-    for (size_t file = 0; file < sources->m_fileCount; file++) {
-        sources->m_uses[file].m_hasLibrary = hasInclude(&sources->m_scans[file], "corstate.h");
-        sources->m_uses[file].m_isIncludeAdded = false;
+void csg_sources_find_missing_includes(cs_sources_t* sources) {
+    for (size_t file = 0; file < sources->file_count; file++) {
+        sources->uses[file].has_library = csg_sources_has_include(&sources->scans[file], "corstate.h");
+        sources->uses[file].is_include_added = false;
     }
 
-    for (int isSource = 0; isSource <= 1; isSource++) {
-        for (size_t file = 0; file < sources->m_fileCount; file++) {
-            LibraryUse* use = &sources->m_uses[file];
-            spreadLibrary(sources);
+    for (int is_source = 0; is_source <= 1; is_source++) {
+        for (size_t file = 0; file < sources->file_count; file++) {
+            cs_library_use_t* use = &sources->uses[file];
+            spread_library(sources);
 
-            if (use->m_isUsing && !use->m_hasLibrary && isHeaderFile(sources, file) == (isSource == 0)) {
-                use->m_isIncludeAdded = true;
-                use->m_hasLibrary = true;
+            if (use->is_using && !use->has_library && is_header_file(sources, file) == (is_source == 0)) {
+                use->is_include_added = true;
+                use->has_library = true;
             }
         }
     }
@@ -319,10 +319,10 @@ void findMissingIncludes(Sources* sources) {
  * @param function The function that the machine names.
  * @return Whether it is.
  */
-static bool isSymbol(const char* word, const FunctionName* function) {
-    const char* prefix = function->m_isAction ? CS_ACTION_PREFIX : CS_EVALUATION_PREFIX;
+static bool is_symbol(const char* word, const cs_function_name_t* function) {
+    const char* prefix = function->is_action ? CS_ACTION_PREFIX : CS_EVALUATION_PREFIX;
 
-    return strncmp(word, prefix, strlen(prefix)) == 0 && strcmp(word + strlen(prefix), function->m_name) == 0;
+    return strncmp(word, prefix, strlen(prefix)) == 0 && strcmp(word + strlen(prefix), function->name) == 0;
 }
 
 /**
@@ -334,17 +334,17 @@ static bool isSymbol(const char* word, const FunctionName* function) {
  * @param name The name.
  * @return Whether it can.
  */
-static bool hasLabel(const Sources* sources, const ScannedFunction* scanned, const char* underscore, const char* prefix, const char* name) {
-    if (scanned->m_label == NULL) {
+static bool has_label(const cs_sources_t* sources, const cs_scanned_function_t* scanned, const char* underscore, const char* prefix, const char* name) {
+    if (scanned->label == NULL) {
         return false;
     }
 
-    char* symbol = formatText("%s%s%s", underscore, prefix, name);
-    bool isLabel = canBeSymbol(sources->m_scans, sources->m_fileCount, scanned->m_label, symbol);
+    char* symbol = csg_util_format_text("%s%s%s", underscore, prefix, name);
+    bool is_label = csg_label_can_be_symbol(sources->scans, sources->file_count, scanned->label, symbol);
 
     free(symbol);
 
-    return isLabel;
+    return is_label;
 }
 
 /**
@@ -356,8 +356,8 @@ static bool hasLabel(const Sources* sources, const ScannedFunction* scanned, con
  * @param system The system.
  * @return Whether it does.
  */
-static bool isLabelOf(const Sources* sources, const ScannedFunction* scanned, const FunctionName* function, System system) {
-    return hasLabel(sources, scanned, system == SYSTEM_MACOS ? "_" : "", function->m_isAction ? CS_ACTION_PREFIX : CS_EVALUATION_PREFIX, function->m_name);
+static bool is_label_of(const cs_sources_t* sources, const cs_scanned_function_t* scanned, const cs_function_name_t* function, cs_system_t system) {
+    return has_label(sources, scanned, system == SYSTEM_MACOS ? "_" : "", function->is_action ? CS_ACTION_PREFIX : CS_EVALUATION_PREFIX, function->name);
 }
 
 /**
@@ -365,7 +365,7 @@ static bool isLabelOf(const Sources* sources, const ScannedFunction* scanned, co
  * @param sources The sources.
  * @return The other system.
  */
-static System getOtherSystem(const Sources* sources) { return sources->m_system == SYSTEM_MACOS ? SYSTEM_LINUX : SYSTEM_MACOS; }
+static cs_system_t get_other_system(const cs_sources_t* sources) { return sources->system == SYSTEM_MACOS ? SYSTEM_LINUX : SYSTEM_MACOS; }
 
 /**
  * Check whether a declaration has the label that gives a function its symbol on the other system, and cannot give it on this one.
@@ -374,16 +374,16 @@ static System getOtherSystem(const Sources* sources) { return sources->m_system 
  * @param function The function that the machine names.
  * @return Whether it does.
  */
-static bool hasOtherLabel(const Sources* sources, const ScannedFunction* scanned, const FunctionName* function) {
-    return !isLabelOf(sources, scanned, function, sources->m_system) && isLabelOf(sources, scanned, function, getOtherSystem(sources));
+static bool has_other_label(const cs_sources_t* sources, const cs_scanned_function_t* scanned, const cs_function_name_t* function) {
+    return !is_label_of(sources, scanned, function, sources->system) && is_label_of(sources, scanned, function, get_other_system(sources));
 }
 
-bool hasOldLabel(const Sources* sources, const ScannedFunction* scanned, const FunctionName* function) {
-    if (hasLabel(sources, scanned, "", "", function->m_name)) {
+bool csg_sources_has_old_label(const cs_sources_t* sources, const cs_scanned_function_t* scanned, const cs_function_name_t* function) {
+    if (has_label(sources, scanned, "", "", function->name)) {
         return true;
     }
 
-    return sources->m_system == SYSTEM_MACOS && hasLabel(sources, scanned, "_", "", function->m_name) && !hasLabel(sources, scanned, "", "", scanned->m_name);
+    return sources->system == SYSTEM_MACOS && has_label(sources, scanned, "_", "", function->name) && !has_label(sources, scanned, "", "", scanned->name);
 }
 
 /**
@@ -393,31 +393,31 @@ bool hasOldLabel(const Sources* sources, const ScannedFunction* scanned, const F
  * @param other The place of the other one.
  * @return Whether it has.
  */
-static bool isReaching(const Sources* sources, size_t file, size_t other) {
-    bool* reached = (bool*)growArray(NULL, 0, sources->m_fileCount * sizeof(bool));
-    bool isChanged = true;
+static bool is_reaching(const cs_sources_t* sources, size_t file, size_t other) {
+    bool* reached = (bool*)csg_util_grow_array(NULL, 0, sources->file_count * sizeof(bool));
+    bool is_changed = true;
 
-    for (size_t i = 0; i < sources->m_fileCount; i++) {
+    for (size_t i = 0; i < sources->file_count; i++) {
         reached[i] = i == file;
     }
 
-    while (isChanged && !reached[other]) {
-        isChanged = false;
+    while (is_changed && !reached[other]) {
+        is_changed = false;
 
-        for (size_t i = 0; i < sources->m_fileCount; i++) {
-            for (size_t next = 0; next < sources->m_fileCount && reached[i]; next++) {
-                if (!reached[next] && isIncluding(sources, i, next)) {
+        for (size_t i = 0; i < sources->file_count; i++) {
+            for (size_t next = 0; next < sources->file_count && reached[i]; next++) {
+                if (!reached[next] && is_including(sources, i, next)) {
                     reached[next] = true;
-                    isChanged = true;
+                    is_changed = true;
                 }
             }
         }
     }
 
-    bool isReached = reached[other];
+    bool is_reached = reached[other];
     free(reached);
 
-    return isReached;
+    return is_reached;
 }
 
 /**
@@ -427,7 +427,7 @@ static bool isReaching(const Sources* sources, size_t file, size_t other) {
  * @param other The place of the file of the declaration.
  * @return Whether it is.
  */
-static bool isSeen(const Sources* sources, size_t file, size_t other) { return isReaching(sources, file, other) || isReaching(sources, other, file); }
+static bool is_seen(const cs_sources_t* sources, size_t file, size_t other) { return is_reaching(sources, file, other) || is_reaching(sources, other, file); }
 
 /**
  * Check whether a function has another symbol than the right one, by the label or the macro of some of its declarations.
@@ -437,24 +437,24 @@ static bool isSeen(const Sources* sources, size_t file, size_t other) { return i
  * @param function The function that the machine names.
  * @return Whether it has some under this name, and none of them is right.
  */
-static bool isRenamed(const Sources* sources, size_t file, const char* name, const FunctionName* function) {
-    bool isLabelled = false;
+static bool is_renamed(const cs_sources_t* sources, size_t file, const char* name, const cs_function_name_t* function) {
+    bool is_labelled = false;
 
-    for (size_t other = 0; other < sources->m_fileCount; other++) {
-        for (size_t i = 0; i < sources->m_scans[other].m_functionCount; i++) {
-            const ScannedFunction* scanned = &sources->m_scans[other].m_functions[i];
-            bool isNamed = strcmp(scanned->m_name, name) == 0 && (scanned->m_label != NULL || scanned->m_macro != MACRO_NONE);
+    for (size_t other = 0; other < sources->file_count; other++) {
+        for (size_t i = 0; i < sources->scans[other].function_count; i++) {
+            const cs_scanned_function_t* scanned = &sources->scans[other].functions[i];
+            bool is_named = strcmp(scanned->name, name) == 0 && (scanned->label != NULL || scanned->macro != MACRO_NONE);
 
-            if (isNamed && isSeen(sources, file, other)) {
-                if (hasSymbol(sources, other, scanned, function)) {
+            if (is_named && is_seen(sources, file, other)) {
+                if (csg_sources_has_symbol(sources, other, scanned, function)) {
                     return false;
                 }
-                isLabelled = true;
+                is_labelled = true;
             }
         }
     }
 
-    return isLabelled;
+    return is_labelled;
 }
 
 /**
@@ -465,17 +465,17 @@ static bool isRenamed(const Sources* sources, size_t file, const char* name, con
  * @param function The function that the machine names.
  * @return Whether it is.
  */
-static bool isLabelledElsewhere(const Sources* sources, size_t file, const char* name, const FunctionName* function) {
-    bool isOther = false;
+static bool is_labelled_elsewhere(const cs_sources_t* sources, size_t file, const char* name, const cs_function_name_t* function) {
+    bool is_other = false;
 
-    for (size_t other = 0; other < sources->m_fileCount && !isOther; other++) {
-        for (size_t i = 0; i < sources->m_scans[other].m_functionCount && !isOther; i++) {
-            const ScannedFunction* scanned = &sources->m_scans[other].m_functions[i];
-            isOther = strcmp(scanned->m_name, name) == 0 && isSeen(sources, file, other) && hasOtherLabel(sources, scanned, function);
+    for (size_t other = 0; other < sources->file_count && !is_other; other++) {
+        for (size_t i = 0; i < sources->scans[other].function_count && !is_other; i++) {
+            const cs_scanned_function_t* scanned = &sources->scans[other].functions[i];
+            is_other = strcmp(scanned->name, name) == 0 && is_seen(sources, file, other) && has_other_label(sources, scanned, function);
         }
     }
 
-    return isOther && isRenamed(sources, file, name, function);
+    return is_other && is_renamed(sources, file, name, function);
 }
 
 /**
@@ -486,20 +486,20 @@ static bool isLabelledElsewhere(const Sources* sources, size_t file, const char*
  * @param function The function that the machine names.
  * @return Whether it has.
  */
-static bool isNamedAsSymbol(const Sources* sources, size_t file, const ScannedFunction* scanned, const FunctionName* function) {
-    return scanned->m_label == NULL && isSymbol(scanned->m_name, function) && !isLabelledElsewhere(sources, file, scanned->m_name, function);
+static bool is_named_as_symbol(const cs_sources_t* sources, size_t file, const cs_scanned_function_t* scanned, const cs_function_name_t* function) {
+    return scanned->label == NULL && is_symbol(scanned->name, function) && !is_labelled_elsewhere(sources, file, scanned->name, function);
 }
 
-bool hasSymbol(const Sources* sources, size_t file, const ScannedFunction* scanned, const FunctionName* function) {
-    if (scanned->m_macro != MACRO_NONE) {
-        return (scanned->m_macro == MACRO_ACTION) == function->m_isAction && strcmp(scanned->m_name, function->m_name) == 0;
+bool csg_sources_has_symbol(const cs_sources_t* sources, size_t file, const cs_scanned_function_t* scanned, const cs_function_name_t* function) {
+    if (scanned->macro != MACRO_NONE) {
+        return (scanned->macro == MACRO_ACTION) == function->is_action && strcmp(scanned->name, function->name) == 0;
     }
 
-    if (scanned->m_label != NULL) {
-        return isLabelOf(sources, scanned, function, sources->m_system);
+    if (scanned->label != NULL) {
+        return is_label_of(sources, scanned, function, sources->system);
     }
 
-    return isNamedAsSymbol(sources, file, scanned, function) && (scanned->m_isExternC || !isCompiledAsCpp(sources, file));
+    return is_named_as_symbol(sources, file, scanned, function) && (scanned->is_extern_c || !is_compiled_as_cpp(sources, file));
 }
 
 /**
@@ -511,27 +511,27 @@ bool hasSymbol(const Sources* sources, size_t file, const ScannedFunction* scann
  * @return The form. The right one wins, since the others then have another reason to be there. The label of the other system wins over
  * the plain name, which is how the definition of the same function is written.
  */
-static FunctionForm findForm(const Sources* sources, const FunctionName* function, const char** name, size_t* place) {
-    FunctionForm form = FORM_NONE;
+static cs_function_form_t find_form(const cs_sources_t* sources, const cs_function_name_t* function, const char** name, size_t* place) {
+    cs_function_form_t form = FORM_NONE;
 
-    for (size_t file = 0; file < sources->m_fileCount; file++) {
-        for (size_t i = 0; i < sources->m_scans[file].m_functionCount; i++) {
-            const ScannedFunction* scanned = &sources->m_scans[file].m_functions[i];
-            bool isNamed = strcmp(scanned->m_name, function->m_name) == 0;
+    for (size_t file = 0; file < sources->file_count; file++) {
+        for (size_t i = 0; i < sources->scans[file].function_count; i++) {
+            const cs_scanned_function_t* scanned = &sources->scans[file].functions[i];
+            bool is_named = strcmp(scanned->name, function->name) == 0;
 
-            if (hasSymbol(sources, file, scanned, function) || isNamedAsSymbol(sources, file, scanned, function)) {
-                *name = scanned->m_name;
+            if (csg_sources_has_symbol(sources, file, scanned, function) || is_named_as_symbol(sources, file, scanned, function)) {
+                *name = scanned->name;
                 *place = file;
                 return FORM_RIGHT;
             }
 
-            if (isNamed && scanned->m_macro != MACRO_NONE && form != FORM_OTHER_KIND) {
+            if (is_named && scanned->macro != MACRO_NONE && form != FORM_OTHER_KIND) {
                 form = FORM_OTHER_KIND;
                 *place = file;
-            } else if ((form == FORM_NONE || form == FORM_OLD) && hasOtherLabel(sources, scanned, function)) {
+            } else if ((form == FORM_NONE || form == FORM_OLD) && has_other_label(sources, scanned, function)) {
                 form = FORM_OTHER_SYSTEM;
                 *place = file;
-            } else if (form == FORM_NONE && (isNamed || hasOldLabel(sources, scanned, function))) {
+            } else if (form == FORM_NONE && (is_named || csg_sources_has_old_label(sources, scanned, function))) {
                 form = FORM_OLD;
                 *place = file;
             }
@@ -549,28 +549,28 @@ static FunctionForm findForm(const Sources* sources, const FunctionName* functio
  * @param name The name that the program uses for it.
  * @return What it has.
  */
-static Presence findPresence(const Sources* sources, size_t file, const FunctionName* function, const char* name) {
-    const Scan* scan = &sources->m_scans[file];
-    size_t depth = findRegion(scan, sources->m_files[file].m_size).m_depth;
-    Presence presence;
+static cs_presence_t find_presence(const cs_sources_t* sources, size_t file, const cs_function_name_t* function, const char* name) {
+    const cs_scan_t* scan = &sources->scans[file];
+    size_t depth = csg_completion_find_region(scan, sources->files[file].size).depth;
+    cs_presence_t presence;
 
     memset(&presence, 0, sizeof(presence));
 
-    for (size_t i = 0; i < scan->m_functionCount; i++) {
-        const ScannedFunction* scanned = &scan->m_functions[i];
+    for (size_t i = 0; i < scan->function_count; i++) {
+        const cs_scanned_function_t* scanned = &scan->functions[i];
 
-        if (strcmp(scanned->m_name, name) == 0) {
-            presence.m_isPresent = true;
-            presence.m_isDefined = presence.m_isDefined || scanned->m_isDefined;
-            presence.m_hasSymbol = presence.m_hasSymbol || hasSymbol(sources, file, scanned, function);
-            presence.m_hasOtherLabel = presence.m_hasOtherLabel || hasOtherLabel(sources, scanned, function);
-            presence.m_isStatic = presence.m_isStatic || scanned->m_isStatic;
-            presence.m_isInline = presence.m_isInline || scanned->m_isInline;
-            presence.m_isExternal = presence.m_isExternal || !scanned->m_isInline || scanned->m_isExtern || scanned->m_macro != MACRO_NONE;
-            presence.m_isExternC = presence.m_isExternC || scanned->m_isExternC;
-            presence.m_isInNamespace = presence.m_isInNamespace || scanned->m_isInNamespace;
-            presence.m_isUnsure = presence.m_isUnsure || scanned->m_isUnsure || scanned->m_depth != depth;
-            presence.m_hasAttribute = presence.m_hasAttribute || scanned->m_hasAttribute;
+        if (strcmp(scanned->name, name) == 0) {
+            presence.is_present = true;
+            presence.is_defined = presence.is_defined || scanned->is_defined;
+            presence.has_symbol = presence.has_symbol || csg_sources_has_symbol(sources, file, scanned, function);
+            presence.has_other_label = presence.has_other_label || has_other_label(sources, scanned, function);
+            presence.is_static = presence.is_static || scanned->is_static;
+            presence.is_inline = presence.is_inline || scanned->is_inline;
+            presence.is_external = presence.is_external || !scanned->is_inline || scanned->is_extern || scanned->macro != MACRO_NONE;
+            presence.is_extern_c = presence.is_extern_c || scanned->is_extern_c;
+            presence.is_in_namespace = presence.is_in_namespace || scanned->is_in_namespace;
+            presence.is_unsure = presence.is_unsure || scanned->is_unsure || scanned->depth != depth;
+            presence.has_attribute = presence.has_attribute || scanned->has_attribute;
         }
     }
 
@@ -585,26 +585,26 @@ static Presence findPresence(const Sources* sources, size_t file, const Function
  * @param place Receives the place of the first header that has it, unchanged when there is none.
  * @return What they have.
  */
-static Presence findHeaderPresence(const Sources* sources, const FunctionName* function, const char* name, size_t* place) {
-    Presence all = findPresence(sources, HEADER, function, name);
-    *place = all.m_isPresent ? HEADER : *place;
+static cs_presence_t find_header_presence(const cs_sources_t* sources, const cs_function_name_t* function, const char* name, size_t* place) {
+    cs_presence_t all = find_presence(sources, HEADER, function, name);
+    *place = all.is_present ? HEADER : *place;
 
-    for (size_t file = FILE_COUNT; file < sources->m_fileCount; file++) {
-        Presence one = findPresence(sources, file, function, name);
+    for (size_t file = FILE_COUNT; file < sources->file_count; file++) {
+        cs_presence_t one = find_presence(sources, file, function, name);
 
-        if (one.m_isPresent && isHeaderFile(sources, file)) {
-            *place = all.m_isPresent ? *place : file;
-            all.m_isPresent = true;
-            all.m_isDefined = all.m_isDefined || one.m_isDefined;
-            all.m_hasSymbol = all.m_hasSymbol || one.m_hasSymbol;
-            all.m_hasOtherLabel = all.m_hasOtherLabel || one.m_hasOtherLabel;
-            all.m_isStatic = all.m_isStatic || one.m_isStatic;
-            all.m_isInline = all.m_isInline || one.m_isInline;
-            all.m_isExternal = all.m_isExternal || one.m_isExternal;
-            all.m_isExternC = all.m_isExternC || one.m_isExternC;
-            all.m_isInNamespace = all.m_isInNamespace || one.m_isInNamespace;
-            all.m_isUnsure = all.m_isUnsure || one.m_isUnsure;
-            all.m_hasAttribute = all.m_hasAttribute || one.m_hasAttribute;
+        if (one.is_present && is_header_file(sources, file)) {
+            *place = all.is_present ? *place : file;
+            all.is_present = true;
+            all.is_defined = all.is_defined || one.is_defined;
+            all.has_symbol = all.has_symbol || one.has_symbol;
+            all.has_other_label = all.has_other_label || one.has_other_label;
+            all.is_static = all.is_static || one.is_static;
+            all.is_inline = all.is_inline || one.is_inline;
+            all.is_external = all.is_external || one.is_external;
+            all.is_extern_c = all.is_extern_c || one.is_extern_c;
+            all.is_in_namespace = all.is_in_namespace || one.is_in_namespace;
+            all.is_unsure = all.is_unsure || one.is_unsure;
+            all.has_attribute = all.has_attribute || one.has_attribute;
         }
     }
 
@@ -619,23 +619,23 @@ static Presence findHeaderPresence(const Sources* sources, const FunctionName* f
  * @param name The name that the program uses for it.
  * @param state What is known of the function, completed.
  */
-static void chooseUnit(const Sources* sources, const FunctionName* function, const char* name, FunctionState* state) {
-    FunctionState best = *state;
-    int bestScore = -1;
+static void choose_unit(const cs_sources_t* sources, const cs_function_name_t* function, const char* name, cs_function_state_t* state) {
+    cs_function_state_t best = *state;
+    int best_score = -1;
 
-    for (size_t file = SOURCE; file < sources->m_fileCount; file++) {
-        if (isHeaderFile(sources, file)) {
+    for (size_t file = SOURCE; file < sources->file_count; file++) {
+        if (is_header_file(sources, file)) {
             continue;
         }
 
-        state->m_unit = file;
-        state->m_source = findPresence(sources, file, function, name);
-        int score = (state->m_source.m_isPresent ? 1 : 0) + (state->m_source.m_isDefined ? 1 : 0);
-        score += score == 2 && getReason(sources, state) == NULL ? 1 : 0;
+        state->unit = file;
+        state->source = find_presence(sources, file, function, name);
+        int score = (state->source.is_present ? 1 : 0) + (state->source.is_defined ? 1 : 0);
+        score += score == 2 && csg_sources_get_reason(sources, state) == NULL ? 1 : 0;
 
-        if (score > bestScore) {
+        if (score > best_score) {
             best = *state;
-            bestScore = score;
+            best_score = score;
         }
     }
 
@@ -648,29 +648,29 @@ static void chooseUnit(const Sources* sources, const FunctionName* function, con
  * @param function The function that the machine names.
  * @param name The name that the program uses for it.
  * @param form How the files write it.
- * @param formPlace The place of a file that has this form.
+ * @param form_place The place of a file that has this form.
  * @return What is known.
  */
-static FunctionState getNamedState(const Sources* sources, const FunctionName* function, const char* name, FunctionForm form, size_t formPlace) {
-    FunctionState state;
+static cs_function_state_t get_named_state(const cs_sources_t* sources, const cs_function_name_t* function, const char* name, cs_function_form_t form, size_t form_place) {
+    cs_function_state_t state;
 
     memset(&state, 0, sizeof(state));
-    state.m_form = form;
-    state.m_isPlain = strcmp(name, function->m_name) == 0;
-    state.m_place = SOURCE;
-    state.m_header = findHeaderPresence(sources, function, name, &state.m_place);
-    chooseUnit(sources, function, name, &state);
+    state.form = form;
+    state.is_plain = strcmp(name, function->name) == 0;
+    state.place = SOURCE;
+    state.header = find_header_presence(sources, function, name, &state.place);
+    choose_unit(sources, function, name, &state);
 
-    const Presence* header = &state.m_header;
-    const Presence* source = &state.m_source;
-    bool isLocal = header->m_isStatic || source->m_isStatic || header->m_isInline || source->m_isInline;
-    bool isSpecial = isLocal || header->m_isInNamespace || source->m_isInNamespace || !state.m_isPlain;
-    bool isKnown = state.m_form == FORM_OLD || state.m_form == FORM_OTHER_SYSTEM || state.m_form == FORM_OTHER_KIND;
+    const cs_presence_t* header = &state.header;
+    const cs_presence_t* source = &state.source;
+    bool is_local = header->is_static || source->is_static || header->is_inline || source->is_inline;
+    bool is_special = is_local || header->is_in_namespace || source->is_in_namespace || !state.is_plain;
+    bool is_known = state.form == FORM_OLD || state.form == FORM_OTHER_SYSTEM || state.form == FORM_OTHER_KIND;
 
-    state.m_place = source->m_isPresent ? state.m_unit : state.m_place;
-    state.m_place = isKnown ? formPlace : state.m_place;
-    state.m_isDeclarationMissing = !isKnown && !header->m_isPresent && !isSpecial && !source->m_isExternC && state.m_unit == SOURCE;
-    state.m_isDefinitionMissing = !isKnown && !source->m_isPresent && !header->m_isDefined && !isSpecial;
+    state.place = source->is_present ? state.unit : state.place;
+    state.place = is_known ? form_place : state.place;
+    state.is_declaration_missing = !is_known && !header->is_present && !is_special && !source->is_extern_c && state.unit == SOURCE;
+    state.is_definition_missing = !is_known && !source->is_present && !header->is_defined && !is_special;
 
     return state;
 }
@@ -681,10 +681,10 @@ static FunctionState getNamedState(const Sources* sources, const FunctionName* f
  * @param name The name that the program uses for it.
  * @return Whether one does.
  */
-static bool isDefinedInNamespace(const Sources* sources, const char* name) {
-    for (size_t file = 0; file < sources->m_fileCount; file++) {
-        for (size_t i = 0; i < sources->m_scans[file].m_hiddenCount; i++) {
-            if (strcmp(sources->m_scans[file].m_hiddenNames[i], name) == 0) {
+static bool is_defined_in_namespace(const cs_sources_t* sources, const char* name) {
+    for (size_t file = 0; file < sources->file_count; file++) {
+        for (size_t i = 0; i < sources->scans[file].hidden_count; i++) {
+            if (strcmp(sources->scans[file].hidden_names[i], name) == 0) {
                 return true;
             }
         }
@@ -702,41 +702,41 @@ static bool isDefinedInNamespace(const Sources* sources, const char* name) {
  * @return What is known of a name that gives the symbol and is defined. Or else, when the function is missing, of one that is defined with the label of
  * the other system. Or else what was known.
  */
-static FunctionState searchOtherNames(const Sources* sources, const FunctionName* function, const char* name, const FunctionState* first) {
-    FunctionState state = *first;
+static cs_function_state_t search_other_names(const cs_sources_t* sources, const cs_function_name_t* function, const char* name, const cs_function_state_t* first) {
+    cs_function_state_t state = *first;
 
-    for (size_t file = 0; file < sources->m_fileCount; file++) {
-        for (size_t i = 0; i < sources->m_scans[file].m_functionCount; i++) {
-            const ScannedFunction* scanned = &sources->m_scans[file].m_functions[i];
-            bool isOther = hasOtherLabel(sources, scanned, function);
+    for (size_t file = 0; file < sources->file_count; file++) {
+        for (size_t i = 0; i < sources->scans[file].function_count; i++) {
+            const cs_scanned_function_t* scanned = &sources->scans[file].functions[i];
+            bool is_other = has_other_label(sources, scanned, function);
 
-            if (strcmp(scanned->m_name, name) == 0 || isRenamed(sources, file, scanned->m_name, function) != isOther || (!isOther && !hasSymbol(sources, file, scanned, function))) {
+            if (strcmp(scanned->name, name) == 0 || is_renamed(sources, file, scanned->name, function) != is_other || (!is_other && !csg_sources_has_symbol(sources, file, scanned, function))) {
                 continue;
             }
 
-            FunctionState other = getNamedState(sources, function, scanned->m_name, isOther ? FORM_OTHER_SYSTEM : FORM_RIGHT, file);
-            bool isHidden = scanned->m_label != NULL && scanned->m_isInNamespace && isDefinedInNamespace(sources, scanned->m_name);
-            bool isDefined = other.m_header.m_isDefined || other.m_source.m_isDefined || isHidden;
+            cs_function_state_t other = get_named_state(sources, function, scanned->name, is_other ? FORM_OTHER_SYSTEM : FORM_RIGHT, file);
+            bool is_hidden = scanned->label != NULL && scanned->is_in_namespace && is_defined_in_namespace(sources, scanned->name);
+            bool is_defined = other.header.is_defined || other.source.is_defined || is_hidden;
 
-            if (isDefined && !isOther && getReason(sources, &other) == NULL && !isRenamed(sources, other.m_unit, scanned->m_name, function)) {
-                other.m_isDeclarationMissing = false;
+            if (is_defined && !is_other && csg_sources_get_reason(sources, &other) == NULL && !is_renamed(sources, other.unit, scanned->name, function)) {
+                other.is_declaration_missing = false;
                 return other;
             }
 
-            state = isDefined && isOther && state.m_isDefinitionMissing ? other : state;
+            state = is_defined && is_other && state.is_definition_missing ? other : state;
         }
     }
 
     return state;
 }
 
-FunctionState getState(const Sources* sources, const FunctionName* function) {
-    const char* name = function->m_name;
-    size_t formPlace = SOURCE;
-    FunctionForm form = findForm(sources, function, &name, &formPlace);
-    FunctionState state = getNamedState(sources, function, name, form, formPlace);
+cs_function_state_t csg_sources_get_state(const cs_sources_t* sources, const cs_function_name_t* function) {
+    const char* name = function->name;
+    size_t form_place = SOURCE;
+    cs_function_form_t form = find_form(sources, function, &name, &form_place);
+    cs_function_state_t state = get_named_state(sources, function, name, form, form_place);
 
-    return state.m_form == FORM_RIGHT && getReason(sources, &state) != NULL ? searchOtherNames(sources, function, name, &state) : state;
+    return state.form == FORM_RIGHT && csg_sources_get_reason(sources, &state) != NULL ? search_other_names(sources, function, name, &state) : state;
 }
 
 /**
@@ -745,11 +745,11 @@ FunctionState getState(const Sources* sources, const FunctionName* function) {
  * @param file The place of the source.
  * @return Whether it contains one #include at least.
  */
-static bool mayIncludeHeader(const Sources* sources, size_t file) {
-    const Scan* scan = &sources->m_scans[file];
+static bool may_include_header(const cs_sources_t* sources, size_t file) {
+    const cs_scan_t* scan = &sources->scans[file];
 
-    for (size_t i = 0; i < scan->m_directiveCount; i++) {
-        if (strncmp(scan->m_directives[i].m_keyword, "include", 7) == 0) {
+    for (size_t i = 0; i < scan->directive_count; i++) {
+        if (strncmp(scan->directives[i].keyword, "include", 7) == 0) {
             return true;
         }
     }
@@ -763,9 +763,9 @@ static bool mayIncludeHeader(const Sources* sources, size_t file) {
  * @param file The place of the source.
  * @return Whether it does.
  */
-static bool hasHeader(const Sources* sources, size_t file) {
-    for (size_t other = 0; other < sources->m_fileCount; other++) {
-        if (isHeaderFile(sources, other) && isIncluding(sources, file, other)) {
+static bool has_header(const cs_sources_t* sources, size_t file) {
+    for (size_t other = 0; other < sources->file_count; other++) {
+        if (is_header_file(sources, other) && is_including(sources, file, other)) {
             return true;
         }
     }
@@ -773,51 +773,51 @@ static bool hasHeader(const Sources* sources, size_t file) {
     return false;
 }
 
-const char* getReason(const Sources* sources, const FunctionState* state) {
-    const Presence* header = &state->m_header;
-    const Presence* source = &state->m_source;
-    bool isSure = !header->m_isUnsure && !source->m_isUnsure;
-    bool isInline = (header->m_isInline || source->m_isInline) && !header->m_hasAttribute && !source->m_hasAttribute;
-    bool isExternal = !isCompiledAsCpp(sources, state->m_unit) && (header->m_isExternal || source->m_isExternal);
-    bool isIncluded = source->m_hasOtherLabel ? hasHeader(sources, state->m_unit) : mayIncludeHeader(sources, state->m_unit);
-    bool isFound = source->m_isDefined ? source->m_hasSymbol || (header->m_hasSymbol && isIncluded) : header->m_hasSymbol;
+const char* csg_sources_get_reason(const cs_sources_t* sources, const cs_function_state_t* state) {
+    const cs_presence_t* header = &state->header;
+    const cs_presence_t* source = &state->source;
+    bool is_sure = !header->is_unsure && !source->is_unsure;
+    bool is_inline = (header->is_inline || source->is_inline) && !header->has_attribute && !source->has_attribute;
+    bool is_external = !is_compiled_as_cpp(sources, state->unit) && (header->is_external || source->is_external);
+    bool is_included = source->has_other_label ? has_header(sources, state->unit) : may_include_header(sources, state->unit);
+    bool is_found = source->is_defined ? source->has_symbol || (header->has_symbol && is_included) : header->has_symbol;
 
-    if (state->m_form == FORM_OLD) {
+    if (state->form == FORM_OLD) {
         return OLD_FORM;
     }
-    if (state->m_form == FORM_OTHER_SYSTEM) {
+    if (state->form == FORM_OTHER_SYSTEM) {
         return OTHER_SYSTEM;
     }
-    if (state->m_form == FORM_OTHER_KIND) {
+    if (state->form == FORM_OTHER_KIND) {
         return "wrong macro";
     }
-    if (state->m_isDefinitionMissing) {
+    if (state->is_definition_missing) {
         return "missing";
     }
-    if (!header->m_isDefined && !source->m_isDefined) {
-        return header->m_isInNamespace || source->m_isInNamespace ? NULL : "declared but not defined";
+    if (!header->is_defined && !source->is_defined) {
+        return header->is_in_namespace || source->is_in_namespace ? NULL : "declared but not defined";
     }
-    if (isSure && (header->m_isStatic || source->m_isStatic)) {
+    if (is_sure && (header->is_static || source->is_static)) {
         return "static";
     }
-    if (isSure && isInline && !isExternal) {
+    if (is_sure && is_inline && !is_external) {
         return "inline";
     }
-    if (!isSure || isFound) {
+    if (!is_sure || is_found) {
         return NULL;
     }
 
-    if (header->m_hasOtherLabel || source->m_hasOtherLabel) {
+    if (header->has_other_label || source->has_other_label) {
         return OTHER_SYSTEM;
     }
 
-    return state->m_isPlain ? OLD_FORM : "needs extern \"C\" or an asm label";
+    return state->is_plain ? OLD_FORM : "needs extern \"C\" or an asm label";
 }
 
-bool isForOtherSystem(const Sources* sources, const FunctionName* function) {
-    for (size_t file = 0; file < sources->m_fileCount; file++) {
-        for (size_t i = 0; i < sources->m_scans[file].m_functionCount; i++) {
-            if (hasOtherLabel(sources, &sources->m_scans[file].m_functions[i], function)) {
+bool csg_sources_is_for_other_system(const cs_sources_t* sources, const cs_function_name_t* function) {
+    for (size_t file = 0; file < sources->file_count; file++) {
+        for (size_t i = 0; i < sources->scans[file].function_count; i++) {
+            if (has_other_label(sources, &sources->scans[file].functions[i], function)) {
                 return true;
             }
         }
@@ -826,24 +826,24 @@ bool isForOtherSystem(const Sources* sources, const FunctionName* function) {
     return false;
 }
 
-const char* getListedPlace(const Sources* sources, const FunctionState* state) {
-    bool isListed = state->m_place >= FILE_COUNT && !state->m_isDefinitionMissing;
+const char* csg_sources_get_listed_place(const cs_sources_t* sources, const cs_function_state_t* state) {
+    bool is_listed = state->place >= FILE_COUNT && !state->is_definition_missing;
 
-    return isListed ? sources->m_files[state->m_place].m_path : NULL;
+    return is_listed ? sources->files[state->place].path : NULL;
 }
 
-ExitCode reportRemaining(const Sources* sources) {
-    const MachineFile* machine = sources->m_machine;
-    ExitCode code = EXIT_DONE;
+cs_exit_code_t csg_sources_report_remaining(const cs_sources_t* sources) {
+    const cs_machine_file_t* machine = sources->machine;
+    cs_exit_code_t code = EXIT_DONE;
 
-    for (size_t i = 0; i < machine->m_functionCount; i++) {
-        FunctionState state = getState(sources, &machine->m_functions[i]);
-        const char* reason = getReason(sources, &state);
+    for (size_t i = 0; i < machine->function_count; i++) {
+        cs_function_state_t state = csg_sources_get_state(sources, &machine->functions[i]);
+        const char* reason = csg_sources_get_reason(sources, &state);
 
         if (reason != NULL) {
-            const char* listed = getListedPlace(sources, &state);
-            printMessage("%s is left to you, and the machine will not load: %s%s%s%s", machine->m_functions[i].m_name, reason, listed != NULL ? " in " : "", listed != NULL ? listed : "",
-                         strcmp(reason, OLD_FORM) == 0 ? ", see --convert" : "");
+            const char* listed = csg_sources_get_listed_place(sources, &state);
+            csg_util_print_message("%s is left to you, and the machine will not load: %s%s%s%s", machine->functions[i].name, reason, listed != NULL ? " in " : "", listed != NULL ? listed : "",
+                                   strcmp(reason, OLD_FORM) == 0 ? ", see --convert" : "");
             code = EXIT_NOT_FOUND;
         }
     }

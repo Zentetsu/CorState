@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Fri Dec 25 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -46,30 +46,30 @@
 #include "tokenizer.h"
 
 /* The new text of a file, as far as it is known. */
-typedef struct Conversion {
-    char* m_text;
-    size_t m_copied; /* what was already copied from the old text */
-    char* m_names;   /* the functions converted, for the user */
-} Conversion;
+typedef struct {
+    char* text;
+    size_t copied; /* what was already copied from the old text */
+    char* names;   /* the functions converted, for the user */
+} conversion_t;
 
 /* A place in a declaration that is read word by word. */
-typedef struct Cursor {
-    const char* m_text;
-    size_t m_position;    /* the end of the token */
-    size_t m_previousEnd; /* the end of the one before */
-    Token m_token;
-} Cursor;
+typedef struct {
+    const char* text;
+    size_t position;     /* the end of the token */
+    size_t previous_end; /* the end of the one before */
+    cs_token_t token;
+} cursor_t;
 
 /**
  * Move to the next token of a declaration, whatever the newlines.
  * @param cursor The cursor.
  */
-static void advance(Cursor* cursor) {
-    cursor->m_previousEnd = cursor->m_position;
+static void advance(cursor_t* cursor) {
+    cursor->previous_end = cursor->position;
 
     do {
-        cursor->m_token = readToken(cursor->m_text, &cursor->m_position);
-    } while (cursor->m_token.m_type == TOKEN_NEWLINE);
+        cursor->token = csg_tokenizer_read_token(cursor->text, &cursor->position);
+    } while (cursor->token.type == TOKEN_NEWLINE);
 }
 
 /**
@@ -78,14 +78,14 @@ static void advance(Cursor* cursor) {
  * @param word The word or the sign.
  * @return Whether it was.
  */
-static bool take(Cursor* cursor, const char* word) {
-    bool isTaken = isToken(&cursor->m_token, word);
+static bool take(cursor_t* cursor, const char* word) {
+    bool is_taken = csg_tokenizer_is_token(&cursor->token, word);
 
-    if (isTaken) {
+    if (is_taken) {
         advance(cursor);
     }
 
-    return isTaken;
+    return is_taken;
 }
 
 /**
@@ -94,16 +94,15 @@ static bool take(Cursor* cursor, const char* word) {
  * @param token What prevents it.
  * @param function The function.
  */
-static void refuse(const TextFile* file, const Token* token, const FunctionName* function) {
+static void refuse(const cs_text_file_t* file, const cs_token_t* token, const cs_function_name_t* function) {
     size_t line = 1;
 
-    for (const char* character = file->m_text; character < token->m_start; character++) {
+    for (const char* character = file->text; character < token->start; character++) {
         line += *character == '\n';
     }
 
-    printMessage("%s:%zu: %s cannot be converted, because of \"%.*s\": only \"%s %s(void)\" alone, with or without extern \"C\" or its label, can be written %s(%s)", file->m_path, line,
-                 function->m_name, (int)token->m_length, token->m_start, function->m_isAction ? "void" : "int", function->m_name, function->m_isAction ? "CS_ACTION" : "CS_EVALUATION",
-                 function->m_name);
+    csg_util_print_message("%s:%zu: %s cannot be converted, because of \"%.*s\": only \"%s %s(void)\" alone, with or without extern \"C\" or its label, can be written %s(%s)", file->path, line,
+                           function->name, (int)token->length, token->start, function->is_action ? "void" : "int", function->name, function->is_action ? "CS_ACTION" : "CS_EVALUATION", function->name);
 }
 
 /**
@@ -116,36 +115,36 @@ static void refuse(const TextFile* file, const Token* token, const FunctionName*
  * @param wrong Receives the first token that is not expected, when there is one.
  * @return The position of the end of the declarator, or 0 when a macro cannot stand for it.
  */
-static size_t readDeclarator(const Sources* sources, const char* text, const ScannedFunction* scanned, const FunctionName* function, size_t* start, Token* wrong) {
-    Cursor cursor = {text, scanned->m_start, 0, {TOKEN_END, text, 0, NULL}};
-    char* label = formatText("\"%s\"", function->m_name);
-    char* underscored = formatText("\"_%s\"", function->m_name);
+static size_t read_declarator(const cs_sources_t* sources, const char* text, const cs_scanned_function_t* scanned, const cs_function_name_t* function, size_t* start, cs_token_t* wrong) {
+    cursor_t cursor = {text, scanned->start, 0, {TOKEN_END, text, 0, NULL}};
+    char* label = csg_util_format_text("\"%s\"", function->name);
+    char* underscored = csg_util_format_text("\"_%s\"", function->name);
 
     advance(&cursor);
-    while (cursor.m_token.m_type == TOKEN_COMMENT || isTokenIn(&cursor.m_token, " extern \"C\" ")) {
+    while (cursor.token.type == TOKEN_COMMENT || csg_tokenizer_is_token_in(&cursor.token, " extern \"C\" ")) {
         advance(&cursor);
     }
 
-    *start = (size_t)(cursor.m_token.m_start - text);
-    bool isRight = take(&cursor, function->m_isAction ? "void" : "int") && take(&cursor, function->m_name) && take(&cursor, "(");
-    isRight = isRight && (take(&cursor, ")") || (take(&cursor, "void") && take(&cursor, ")")));
-    size_t end = cursor.m_previousEnd;
+    *start = (size_t)(cursor.token.start - text);
+    bool is_right = take(&cursor, function->is_action ? "void" : "int") && take(&cursor, function->name) && take(&cursor, "(");
+    is_right = is_right && (take(&cursor, ")") || (take(&cursor, "void") && take(&cursor, ")")));
+    size_t end = cursor.previous_end;
 
-    if (isRight && (take(&cursor, "asm") || take(&cursor, "__asm__") || take(&cursor, "__asm"))) {
-        isRight = take(&cursor, "(") && (take(&cursor, label) || (sources->m_system == SYSTEM_MACOS && take(&cursor, underscored))) && take(&cursor, ")");
-        end = cursor.m_previousEnd;
+    if (is_right && (take(&cursor, "asm") || take(&cursor, "__asm__") || take(&cursor, "__asm"))) {
+        is_right = take(&cursor, "(") && (take(&cursor, label) || (sources->system == SYSTEM_MACOS && take(&cursor, underscored))) && take(&cursor, ")");
+        end = cursor.previous_end;
     }
-    while (isRight && cursor.m_token.m_type == TOKEN_COMMENT) {
+    while (is_right && cursor.token.type == TOKEN_COMMENT) {
         advance(&cursor);
     }
 
     free(label);
     free(underscored);
-    *wrong = cursor.m_token;
+    *wrong = cursor.token;
 
-    isRight = isRight && isTokenIn(&cursor.m_token, " ; { ") && (size_t)(cursor.m_token.m_start - text) == scanned->m_end;
+    is_right = is_right && csg_tokenizer_is_token_in(&cursor.token, " ; { ") && (size_t)(cursor.token.start - text) == scanned->end;
 
-    return isRight ? end : 0;
+    return is_right ? end : 0;
 }
 
 /**
@@ -157,25 +156,25 @@ static size_t readDeclarator(const Sources* sources, const char* text, const Sca
  * @param function The function.
  * @return Whether it was converted; if not, a message was printed.
  */
-static bool convertOne(const Sources* sources, const TextFile* file, Conversion* conversion, const ScannedFunction* scanned, const FunctionName* function) {
+static bool convert_one(const cs_sources_t* sources, const cs_text_file_t* file, conversion_t* conversion, const cs_scanned_function_t* scanned, const cs_function_name_t* function) {
     size_t start = 0;
-    Token wrong;
-    size_t end = readDeclarator(sources, file->m_text, scanned, function, &start, &wrong);
+    cs_token_t wrong;
+    size_t end = read_declarator(sources, file->text, scanned, function, &start, &wrong);
 
     if (end == 0) {
         refuse(file, &wrong, function);
         return false;
     }
 
-    char* text = formatText("%s%.*s%s(%s)", conversion->m_text != NULL ? conversion->m_text : "", (int)(start - conversion->m_copied), file->m_text + conversion->m_copied,
-                            function->m_isAction ? "CS_ACTION" : "CS_EVALUATION", function->m_name);
-    char* names = conversion->m_names != NULL ? formatText("%s, %s", conversion->m_names, function->m_name) : formatText("%s", function->m_name);
+    char* text = csg_util_format_text("%s%.*s%s(%s)", conversion->text != NULL ? conversion->text : "", (int)(start - conversion->copied), file->text + conversion->copied,
+                                      function->is_action ? "CS_ACTION" : "CS_EVALUATION", function->name);
+    char* names = conversion->names != NULL ? csg_util_format_text("%s, %s", conversion->names, function->name) : csg_util_format_text("%s", function->name);
 
-    free(conversion->m_text);
-    free(conversion->m_names);
-    conversion->m_text = text;
-    conversion->m_names = names;
-    conversion->m_copied = end;
+    free(conversion->text);
+    free(conversion->names);
+    conversion->text = text;
+    conversion->names = names;
+    conversion->copied = end;
 
     return true;
 }
@@ -188,21 +187,21 @@ static bool convertOne(const Sources* sources, const TextFile* file, Conversion*
  * @param scanned The declaration.
  * @return The function, or NULL when there is nothing to convert.
  */
-static const FunctionName* findOldFunction(const Sources* sources, size_t file, const ScannedFunction* scanned) {
-    const MachineFile* machine = sources->m_machine;
+static const cs_function_name_t* find_old_function(const cs_sources_t* sources, size_t file, const cs_scanned_function_t* scanned) {
+    const cs_machine_file_t* machine = sources->machine;
 
-    for (size_t i = 0; i < machine->m_functionCount; i++) {
-        const FunctionName* function = &machine->m_functions[i];
-        bool isNamed = strcmp(scanned->m_name, function->m_name) == 0 || hasOldLabel(sources, scanned, function);
+    for (size_t i = 0; i < machine->function_count; i++) {
+        const cs_function_name_t* function = &machine->functions[i];
+        bool is_named = strcmp(scanned->name, function->name) == 0 || csg_sources_has_old_label(sources, scanned, function);
 
-        if (!isNamed || scanned->m_macro != MACRO_NONE || hasSymbol(sources, file, scanned, function)) {
+        if (!is_named || scanned->macro != MACRO_NONE || csg_sources_has_symbol(sources, file, scanned, function)) {
             continue;
         }
 
-        FunctionState state = getState(sources, function);
-        bool isOther = scanned->m_isStatic && getReason(sources, &state) == NULL;
+        cs_function_state_t state = csg_sources_get_state(sources, function);
+        bool is_other = scanned->is_static && csg_sources_get_reason(sources, &state) == NULL;
 
-        if (!isOther && !isForOtherSystem(sources, function)) {
+        if (!is_other && !csg_sources_is_for_other_system(sources, function)) {
             return function;
         }
     }
@@ -217,23 +216,23 @@ static const FunctionName* findOldFunction(const Sources* sources, size_t file, 
  * @param conversion Receives the new text and the names, or NULL when there is nothing to convert.
  * @return Whether everything could be converted; if not, a message was printed for each problem.
  */
-static bool convertFile(const Sources* sources, size_t file, Conversion* conversion) {
-    const Scan* scan = &sources->m_scans[file];
-    const TextFile* text = &sources->m_files[file];
-    bool isRight = true;
+static bool convert_file(const cs_sources_t* sources, size_t file, conversion_t* conversion) {
+    const cs_scan_t* scan = &sources->scans[file];
+    const cs_text_file_t* text = &sources->files[file];
+    bool is_right = true;
 
-    for (size_t i = 0; i < scan->m_functionCount; i++) {
-        const FunctionName* function = findOldFunction(sources, file, &scan->m_functions[i]);
-        isRight = (function == NULL || convertOne(sources, text, conversion, &scan->m_functions[i], function)) && isRight;
+    for (size_t i = 0; i < scan->function_count; i++) {
+        const cs_function_name_t* function = find_old_function(sources, file, &scan->functions[i]);
+        is_right = (function == NULL || convert_one(sources, text, conversion, &scan->functions[i], function)) && is_right;
     }
 
-    if (conversion->m_text != NULL) {
-        char* complete = formatText("%s%s", conversion->m_text, text->m_text + conversion->m_copied);
-        free(conversion->m_text);
-        conversion->m_text = complete;
+    if (conversion->text != NULL) {
+        char* complete = csg_util_format_text("%s%s", conversion->text, text->text + conversion->copied);
+        free(conversion->text);
+        conversion->text = complete;
     }
 
-    return isRight;
+    return is_right;
 }
 
 /**
@@ -243,28 +242,28 @@ static bool convertFile(const Sources* sources, size_t file, Conversion* convers
  * @param result Receives the files as they will be. To free, whatever is returned.
  * @return Whether they are right; if not, a message was printed.
  */
-static bool planResult(const Sources* sources, const Conversion* conversions, Sources* result) {
-    bool isRight = true;
+static bool plan_result(const cs_sources_t* sources, const conversion_t* conversions, cs_sources_t* result) {
+    bool is_right = true;
 
-    openSources(result, sources->m_machine, sources->m_system);
+    csg_sources_open(result, sources->machine, sources->system);
 
-    for (size_t file = 0; file < result->m_fileCount; file++) {
-        const char* text = conversions[file].m_text != NULL ? conversions[file].m_text : sources->m_files[file].m_text;
-        result->m_uses[file].m_isUsing = conversions[file].m_text != NULL;
-        result->m_files[file].m_text = copyText(text, strlen(text));
-        result->m_files[file].m_size = strlen(text);
-        isRight = scanSource(result, file) && isRight;
+    for (size_t file = 0; file < result->file_count; file++) {
+        const char* text = conversions[file].text != NULL ? conversions[file].text : sources->files[file].text;
+        result->uses[file].is_using = conversions[file].text != NULL;
+        result->files[file].text = csg_util_copy_text(text, strlen(text));
+        result->files[file].size = strlen(text);
+        is_right = csg_sources_scan_source(result, file) && is_right;
     }
 
-    findMissingIncludes(result);
+    csg_sources_find_missing_includes(result);
 
-    for (size_t file = 0; file < result->m_fileCount && isRight; file++) {
-        Additions additions = {{NULL}, result->m_uses[file].m_isIncludeAdded ? formatText("#include <corstate/corstate.h>\n") : NULL};
-        isRight = completeFile(&result->m_files[file], &result->m_scans[file], &additions);
-        freeAdditions(&additions);
+    for (size_t file = 0; file < result->file_count && is_right; file++) {
+        cs_additions_t additions = {{NULL}, result->uses[file].is_include_added ? csg_util_format_text("#include <corstate/corstate.h>\n") : NULL};
+        is_right = csg_completion_complete_file(&result->files[file], &result->scans[file], &additions);
+        csg_completion_free_additions(&additions);
     }
 
-    return isRight && refreshSources(result);
+    return is_right && csg_sources_refresh(result);
 }
 
 /**
@@ -272,70 +271,70 @@ static bool planResult(const Sources* sources, const Conversion* conversions, So
  * @param sources The sources, which receive the new texts.
  * @param conversions The converted texts.
  * @param result The files as they will be.
- * @param isDryRun Whether to print the changes only.
+ * @param is_dry_run Whether to print the changes only.
  * @return Whether it was done; if not, a message was printed.
  */
-static bool finish(Sources* sources, const Conversion* conversions, const Sources* result, bool isDryRun) {
-    bool isChanged = false;
+static bool finish(cs_sources_t* sources, const conversion_t* conversions, const cs_sources_t* result, bool is_dry_run) {
+    bool is_changed = false;
 
-    for (size_t file = 0; file < sources->m_fileCount; file++) {
-        if (conversions[file].m_text != NULL) {
-            isChanged = true;
-            sources->m_files[file].m_newText = copyText(result->m_files[file].m_text, result->m_files[file].m_size);
-            sources->m_files[file].m_newSize = result->m_files[file].m_size;
+    for (size_t file = 0; file < sources->file_count; file++) {
+        if (conversions[file].text != NULL) {
+            is_changed = true;
+            sources->files[file].new_text = csg_util_copy_text(result->files[file].text, result->files[file].size);
+            sources->files[file].new_size = result->files[file].size;
         }
     }
 
-    if (!isDryRun && !writeTextFiles(sources->m_files, sources->m_fileCount)) {
+    if (!is_dry_run && !csg_text_file_write_files(sources->files, sources->file_count)) {
         return false;
     }
 
-    for (size_t file = 0; file < sources->m_fileCount; file++) {
-        if (conversions[file].m_text != NULL && isDryRun) {
-            printDiff(sources->m_files[file].m_path, sources->m_files[file].m_text, sources->m_files[file].m_newText);
-        } else if (conversions[file].m_text != NULL) {
-            printf("converted %s: %s\n", sources->m_files[file].m_path, conversions[file].m_names);
+    for (size_t file = 0; file < sources->file_count; file++) {
+        if (conversions[file].text != NULL && is_dry_run) {
+            csg_diff_print(sources->files[file].path, sources->files[file].text, sources->files[file].new_text);
+        } else if (conversions[file].text != NULL) {
+            printf("converted %s: %s\n", sources->files[file].path, conversions[file].names);
         }
     }
 
-    if (!isChanged && !isDryRun) {
+    if (!is_changed && !is_dry_run) {
         puts("nothing to convert");
     }
 
     return true;
 }
 
-ExitCode convertFunctions(const MachineFile* machine, System system, bool isDryRun) {
-    Sources sources;
-    Sources result;
-    Conversion* conversions = NULL;
-    ExitCode code = EXIT_BAD_SOURCE;
+cs_exit_code_t csg_conversion_convert_functions(const cs_machine_file_t* machine, cs_system_t system, bool is_dry_run) {
+    cs_sources_t sources;
+    cs_sources_t result;
+    conversion_t* conversions = NULL;
+    cs_exit_code_t code = EXIT_BAD_SOURCE;
 
     memset(&result, 0, sizeof(result));
-    bool isReadable = readSources(&sources, machine, system);
-    bool isRight = isReadable;
+    bool is_readable = csg_sources_read(&sources, machine, system);
+    bool is_right = is_readable;
 
-    for (size_t file = 0; file < sources.m_fileCount; file++) {
-        conversions = (Conversion*)growArray(conversions, file, sizeof(Conversion));
-        memset(&conversions[file], 0, sizeof(Conversion));
+    for (size_t file = 0; file < sources.file_count; file++) {
+        conversions = (conversion_t*)csg_util_grow_array(conversions, file, sizeof(conversion_t));
+        memset(&conversions[file], 0, sizeof(conversion_t));
     }
 
-    for (size_t file = 0; file < sources.m_fileCount && isReadable; file++) {
-        isRight = convertFile(&sources, file, &conversions[file]) && isRight;
+    for (size_t file = 0; file < sources.file_count && is_readable; file++) {
+        is_right = convert_file(&sources, file, &conversions[file]) && is_right;
     }
 
-    if (isRight && planResult(&sources, conversions, &result) && finish(&sources, conversions, &result, isDryRun)) {
-        code = reportRemaining(&result);
+    if (is_right && plan_result(&sources, conversions, &result) && finish(&sources, conversions, &result, is_dry_run)) {
+        code = csg_sources_report_remaining(&result);
     }
 
-    for (size_t file = 0; file < sources.m_fileCount; file++) {
-        free(conversions[file].m_text);
-        free(conversions[file].m_names);
+    for (size_t file = 0; file < sources.file_count; file++) {
+        free(conversions[file].text);
+        free(conversions[file].names);
     }
 
     free(conversions);
-    freeSources(&sources);
-    freeSources(&result);
+    csg_sources_free(&sources);
+    csg_sources_free(&result);
 
     return code;
 }

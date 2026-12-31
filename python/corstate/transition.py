@@ -1,11 +1,11 @@
 """
-File: Transition.py
+File: transition.py
 Created Date: Tuesday, December 22nd 2026, 9:04:11 pm
 Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -40,45 +40,45 @@ Date      	By	Comments
 import itertools
 from typing import Callable, Optional, Tuple, Union
 
-from .CorStateError import ErrorCode, SMArgumentError, SMIntegrityError, SMJSONIntegrityError
-from .Lookup import findFunctions, isFunctionName
-from .Types import FINAL, INITIAL, MAX_ID, isID, isWhole, readNumber
+from .corstate_error import ErrorCode, SMArgumentError, SMIntegrityError, SMJSONIntegrityError
+from .lookup import find_functions, is_function_name
+from .types import FINAL, INITIAL, MAX_ID, is_id, is_whole, read_number
 
 
 class Transition:
     """Transition class."""
 
-    __ids = itertools.count()
+    _ids = itertools.count()
 
-    def __init__(self, transitionId: Optional[int] = None) -> None:
+    def __init__(self, transition_id: Optional[int] = None) -> None:
         """Class constructor. The transition is normal, without ends nor evaluation.
 
         Args:
-            transitionId (int, optional): ID, from 0 to MAX_ID. Defaults to None: the next number, from 0, for the whole program.
+            transition_id (int, optional): ID, from 0 to MAX_ID. Defaults to None: the next number, from 0, for the whole program.
 
         Raises:
             SMArgumentError: when the ID is not a whole number
 
         """
-        if transitionId is not None and not isWhole(transitionId):
-            raise SMArgumentError(ErrorCode.INVALID_ARGUMENT, f"the ID of a transition is a whole number, and not {transitionId!r}")
+        if transition_id is not None and not is_whole(transition_id):
+            raise SMArgumentError(ErrorCode.INVALID_ARGUMENT, f"the ID of a transition is a whole number, and not {transition_id!r}")
 
-        self.__id = next(Transition.__ids) if transitionId is None else transitionId
-        self.__ioID = (None, None)
-        self.__interrupt = False
-        self.__evaluation = None
-        self.__evaluationName = None
+        self._id = next(Transition._ids) if transition_id is None else transition_id
+        self._io_id = (None, None)
+        self._interrupt = False
+        self._evaluation = None
+        self._evaluation_name = None
 
-    def getID(self) -> int:
+    def get_id(self) -> int:
         """Return Transition ID.
 
         Returns:
             int: Transition ID
 
         """
-        return self.__id
+        return self._id
 
-    def initByTFF(self, tff: dict, module: str) -> None:
+    def init_by_tff(self, tff: dict, module: str) -> None:
         """Initialize a Transition from a JSON file.
 
         Args:
@@ -89,10 +89,10 @@ class Transition:
             SMError: when a value is not accepted, or when the evaluation is not found
 
         """
-        self.readFields(tff)
-        self.addEvaluation(findFunctions(module, [self.__evaluationName])[self.__evaluationName])
+        self.read_fields(tff)
+        self.add_evaluation(find_functions(module, [self._evaluation_name])[self._evaluation_name])
 
-    def readFields(self, tff: dict, name: Optional[str] = None) -> None:
+    def read_fields(self, tff: dict, name: Optional[str] = None) -> None:
         """Read the values that a file gives for a transition, but not its evaluation, of which only the name is kept.
 
         Args:
@@ -108,14 +108,14 @@ class Transition:
         if not isinstance(tff, dict):
             raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f"transition {label} is not an object")
 
-        transitionId = readNumber(tff.get("id"))
-        if not isID(transitionId):
+        transition_id = read_number(tff.get("id"))
+        if not is_id(transition_id):
             raise SMIntegrityError(ErrorCode.INVALID_ID, f"the ID of transition {label} is not a whole number from 0 to {MAX_ID}")
 
         ends = []
         for key, endless in (("id_in", INITIAL), ("id_out", FINAL)):
-            end = readNumber(tff.get(key))
-            if end != "inf" and not (isWhole(end) and isID(abs(end))):
+            end = read_number(tff.get(key))
+            if end != "inf" and not (is_whole(end) and is_id(abs(end))):
                 raise SMIntegrityError(ErrorCode.INVALID_ID, f'the {key} of transition {label} is neither the ID of a state nor "inf"')
             ends.append(endless if end == "inf" else end)
 
@@ -126,15 +126,15 @@ class Transition:
         evaluation = tff.get("evaluation")
         if not isinstance(evaluation, str):
             raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f"transition {label} has no evaluation name")
-        if not isFunctionName(evaluation):
+        if not is_function_name(evaluation):
             raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f'"{evaluation}" is not a function name: use ASCII letters, digits and _, and do not start with a digit')
 
-        self.__id = transitionId
-        self.__ioID = tuple(ends)
-        self.__interrupt = interrupt
-        self.__evaluationName = evaluation
+        self._id = transition_id
+        self._io_id = tuple(ends)
+        self._interrupt = interrupt
+        self._evaluation_name = evaluation
 
-    def setInOutID(self, ini: Union[int, float], outi: Union[int, float]) -> None:
+    def set_in_out_id(self, ini: Union[int, float], outi: Union[int, float]) -> None:
         """Set the two ends of the transition. They are checked with the machine, not here.
 
         The opposite of the ID of an encapsulating state means its entry as a start, and its exit as a finish.
@@ -144,18 +144,18 @@ class Transition:
             outi (Union[int, float]): state it goes to, or FINAL, which is -math.inf
 
         """
-        self.__ioID = (ini, outi)
+        self._io_id = (ini, outi)
 
-    def getInOutID(self) -> Tuple[Union[int, float], Union[int, float]]:
+    def get_in_out_id(self) -> Tuple[Union[int, float], Union[int, float]]:
         """Return the two ends of the transition.
 
         Returns:
             Tuple[Union[int, float], Union[int, float]]: state it starts at and state it goes to, both None until they are set
 
         """
-        return self.__ioID
+        return self._io_id
 
-    def setInterrupt(self, value: bool) -> None:
+    def set_interrupt(self, value: bool) -> None:
         """Set whether the transition interrupts the encapsulating state it starts at, or waits for its inner machine (D2).
 
         Args:
@@ -168,18 +168,18 @@ class Transition:
         if not isinstance(value, bool):
             raise SMArgumentError(ErrorCode.INVALID_ARGUMENT, f"the interrupt of a transition is True or False, and not {value!r}")
 
-        self.__interrupt = value
+        self._interrupt = value
 
-    def getInterrupt(self) -> bool:
+    def get_interrupt(self) -> bool:
         """Return whether the transition is an interrupt.
 
         Returns:
             bool: True for an interrupt
 
         """
-        return self.__interrupt
+        return self._interrupt
 
-    def addEvaluation(self, evaluation: Optional[Callable[[], object]]) -> None:
+    def add_evaluation(self, evaluation: Optional[Callable[[], object]]) -> None:
         """Set the evaluation of the transition. Any truthy result is true (B6).
 
         Args:
@@ -192,25 +192,25 @@ class Transition:
         if evaluation is not None and not callable(evaluation):
             raise SMArgumentError(ErrorCode.INVALID_ARGUMENT, f"an evaluation must be a function, and not {evaluation!r}")
 
-        self.__evaluation = evaluation
+        self._evaluation = evaluation
 
-    def hasEvaluation(self) -> bool:
+    def has_evaluation(self) -> bool:
         """Check whether the transition has an evaluation.
 
         Returns:
             bool: whether there is one
 
         """
-        return self.__evaluation is not None
+        return self._evaluation is not None
 
-    def getEvaluationName(self) -> Optional[str]:
+    def get_evaluation_name(self) -> Optional[str]:
         """Return the name of the evaluation in the file.
 
         Returns:
             str: name, or None for a transition built by hand
 
         """
-        return self.__evaluationName
+        return self._evaluation_name
 
     def evaluate(self) -> object:
         """Run the evaluation.
@@ -219,7 +219,7 @@ class Transition:
             object: result of the evaluation, of which only the truth counts (B6)
 
         """
-        return self.__evaluation()
+        return self._evaluation()
 
     def __repr__(self) -> str:
         """Redefined method to print value of the Transition class instance.
@@ -228,4 +228,4 @@ class Transition:
             str: printable value of Transition class instance
 
         """
-        return f"Transition id: {self.__id}; (in, out): {self.__ioID}"
+        return f"Transition id: {self._id}; (in, out): {self._io_id}"

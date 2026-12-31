@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -43,16 +43,16 @@
 #define BLOCKED_FORMAT "state %d (%s) is blocked: none of its transitions is possible"
 #define NOT_STARTED_MESSAGE "the machine cannot start: its initial transition is not possible"
 
-const CsErrorDetail* csGetError(const StateMachine* sm) {
-    static const CsErrorDetail noMachine = {CS_ERR_INVALID_ARGUMENT, CS_NO_ID, "no state machine was given"};
+const cs_error_detail_t* cs_get_error(const cs_state_machine_t* sm) {
+    static const cs_error_detail_t no_machine = {CS_ERR_INVALID_ARGUMENT, CS_NO_ID, "no state machine was given"};
 
-    return sm != NULL ? &sm->m_error : &noMachine;
+    return sm != NULL ? &sm->error : &no_machine;
 }
 
-void csSetReportHandler(StateMachine* sm, CsReportHandler handler, void* userData) {
+void cs_set_report_handler(cs_state_machine_t* sm, cs_report_handler_t handler, void* user_data) {
     if (sm != NULL) {
-        sm->m_reportHandler = handler;
-        sm->m_reportData = userData;
+        sm->report_handler = handler;
+        sm->report_data = user_data;
     }
 }
 
@@ -62,71 +62,71 @@ void csSetReportHandler(StateMachine* sm, CsReportHandler handler, void* userDat
  * @param size The size of the message, with its terminating NUL.
  * @return Whether there was enough memory.
  */
-static bool growMessage(StateMachine* sm, size_t size) {
-    if (size <= sm->m_messageSize) {
+static bool grow_message(cs_state_machine_t* sm, size_t size) {
+    if (size <= sm->message_size) {
         return true;
     }
 
-    char* message = (char*)realloc(sm->m_message, size);
+    char* message = (char*)realloc(sm->message, size);
 
     if (message == NULL) {
         return false;
     }
 
-    sm->m_message = message;
-    sm->m_messageSize = size;
+    sm->message = message;
+    sm->message_size = size;
 
     return true;
 }
 
-void clearError(StateMachine* sm) { setFixedError(sm, CS_ERR_OK, ""); }
+void cs_report_clear_error(cs_state_machine_t* sm) { cs_report_set_fixed_error(sm, CS_ERR_OK, ""); }
 
-CsError setFixedError(StateMachine* sm, CsError code, const char* message) {
-    sm->m_error.m_code = code;
-    sm->m_error.m_stateId = CS_NO_ID;
-    sm->m_error.m_message = message;
+cs_err_t cs_report_set_fixed_error(cs_state_machine_t* sm, cs_err_t code, const char* message) {
+    sm->error.code = code;
+    sm->error.state_id = CS_NO_ID;
+    sm->error.message = message;
 
     return code;
 }
 
-CsError setError(StateMachine* sm, CsError code, int stateId, const char* format, ...) {
+cs_err_t cs_report_set_error(cs_state_machine_t* sm, cs_err_t code, int state_id, const char* format, ...) {
     va_list args;
 
     va_start(args, format);
     int length = vsnprintf(NULL, 0, format, args);
     va_end(args);
 
-    if (length < 0 || !growMessage(sm, (size_t)length + 1)) {
-        setFixedError(sm, code, "no memory for the message of this error");
+    if (length < 0 || !grow_message(sm, (size_t)length + 1)) {
+        cs_report_set_fixed_error(sm, code, "no memory for the message of this error");
     } else {
         va_start(args, format);
-        vsnprintf(sm->m_message, sm->m_messageSize, format, args);
+        vsnprintf(sm->message, sm->message_size, format, args);
         va_end(args);
-        setFixedError(sm, code, sm->m_message);
+        cs_report_set_fixed_error(sm, code, sm->message);
     }
 
-    sm->m_error.m_stateId = stateId;
+    sm->error.state_id = state_id;
 
     return code;
 }
 
-void setBlockedError(StateMachine* sm, const State* state) {
+void cs_report_set_blocked_error(cs_state_machine_t* sm, const cs_state_t* state) {
     if (state == NULL) {
-        setFixedError(sm, CS_ERR_BLOCKED, NOT_STARTED_MESSAGE);
+        cs_report_set_fixed_error(sm, CS_ERR_BLOCKED, NOT_STARTED_MESSAGE);
     } else {
-        setError(sm, CS_ERR_BLOCKED, state->m_id, BLOCKED_FORMAT, state->m_id, getStateName(state));
+        cs_report_set_error(sm, CS_ERR_BLOCKED, state->id, BLOCKED_FORMAT, state->id, cs_state_get_name(state));
     }
 }
 
-int formatBlockedMessage(char* text, size_t size, const State* state) {
-    return state != NULL ? snprintf(text, size, BLOCKED_FORMAT, state->m_id, getStateName(state)) : snprintf(text, size, "%s", NOT_STARTED_MESSAGE);
+int cs_report_format_blocked_message(char* text, size_t size, const cs_state_t* state) {
+    return state != NULL ? snprintf(text, size, BLOCKED_FORMAT, state->id, cs_state_get_name(state)) : snprintf(text, size, "%s", NOT_STARTED_MESSAGE);
 }
 
-bool reserveMessage(StateMachine* sm) {
-    for (const NodeDict* node = sm->m_states->m_head; node != NULL; node = node->m_next) {
-        int length = formatBlockedMessage(NULL, 0, (const State*)node->m_data);
+bool cs_report_reserve_message(cs_state_machine_t* sm) {
+    for (const cs_node_dict_t* node = sm->states->head; node != NULL; node = node->next) {
+        int length = cs_report_format_blocked_message(NULL, 0, (const cs_state_t*)node->data);
 
-        if (length < 0 || !growMessage(sm, (size_t)length + 1)) {
+        if (length < 0 || !grow_message(sm, (size_t)length + 1)) {
             return false;
         }
     }
@@ -138,36 +138,36 @@ bool reserveMessage(StateMachine* sm) {
  * Add an event to the trace of a machine, with the only ID that the file gives.
  * @param recorder The trace.
  * @param type The type of the event.
- * @param transitionId The transition of the event, or CS_NO_ID.
- * @param stateId The state of the event, or CS_NO_ID.
+ * @param transition_id The transition of the event, or CS_NO_ID.
+ * @param state_id The state of the event, or CS_NO_ID.
  */
-static void traceEvent(Recorder* recorder, CsEventType type, int transitionId, int stateId) {
+static void trace_event(cs_recorder_t* recorder, cs_event_type_t type, int transition_id, int state_id) {
     switch (type) {
         case CS_EVENT_TRANSITION:
-            recordEvent(recorder, RECORD_TRANSITION, transitionId);
+            cs_recorder_record_event(recorder, RECORD_TRANSITION, transition_id);
             break;
         case CS_EVENT_STATE_ENTERED:
-            recordEvent(recorder, RECORD_ENTER, stateId);
+            cs_recorder_record_event(recorder, RECORD_ENTER, state_id);
             break;
         case CS_EVENT_INNER_FINISHED:
-            recordEvent(recorder, RECORD_INNER, stateId);
+            cs_recorder_record_event(recorder, RECORD_INNER, state_id);
             break;
         case CS_EVENT_END:
-            recordEvent(recorder, RECORD_END, CS_NO_ID);
+            cs_recorder_record_event(recorder, RECORD_END, CS_NO_ID);
             break;
         case CS_EVENT_ERROR:
-            recordEvent(recorder, RECORD_ERROR, stateId);
+            cs_recorder_record_event(recorder, RECORD_ERROR, state_id);
             break;
     }
 }
 
-void reportEvent(const StateMachine* sm, CsEventType type, int transitionId, int stateId) {
-    if (sm->m_recorder != NULL) {
-        traceEvent(sm->m_recorder, type, transitionId, stateId);
+void cs_report_event(const cs_state_machine_t* sm, cs_event_type_t type, int transition_id, int state_id) {
+    if (sm->recorder != NULL) {
+        trace_event(sm->recorder, type, transition_id, state_id);
     }
 
-    if (sm->m_reportHandler != NULL) {
-        CsEvent event = {type, transitionId, stateId};
-        sm->m_reportHandler(sm, &event, sm->m_reportData);
+    if (sm->report_handler != NULL) {
+        cs_event_t event = {type, transition_id, state_id};
+        sm->report_handler(sm, &event, sm->report_data);
     }
 }

@@ -4,7 +4,7 @@
 #
 # ----
 #
-# Last Modified: Wed Dec 23 2026
+# Last Modified: Thu Dec 31 2026
 # Modified By: Zentetsu
 #
 # ----
@@ -45,13 +45,13 @@ set(INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # -----------------------------------------------------------------------------
 set(CS_SOURCES
     # container
-    ${SRC_DIR}/container/dataType.c
-    ${SRC_DIR}/container/genericList.c
+    ${SRC_DIR}/container/data_type.c
+    ${SRC_DIR}/container/generic_list.c
     ${SRC_DIR}/container/dictionary.c
     # machine
     ${SRC_DIR}/machine/state.c
     ${SRC_DIR}/machine/transition.c
-    ${SRC_DIR}/machine/stateMachine.c
+    ${SRC_DIR}/machine/state_machine.c
     # trace — T1 to T12
     ${SRC_DIR}/trace/recorder.c
     ${SRC_DIR}/trace/trace.c

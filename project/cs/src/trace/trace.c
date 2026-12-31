@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -47,18 +47,18 @@
 
 #include "corstate/corstate.h"
 #include "loader/content.h"
-#include "machine/stateMachine.h"
+#include "machine/state_machine.h"
 #include "report/report.h"
 #include "trace/recorder.h"
 
 #define NAME_ATTEMPTS 1000 /* the names tried for the temporary file */
 
-CsError csStartTrace(StateMachine* sm, int size, bool grouped) {
+cs_err_t cs_start_trace(cs_state_machine_t* sm, int size, bool grouped) {
     if (sm == NULL) {
         return CS_ERR_INVALID_ARGUMENT;
     }
 
-    if (refuseNestedCall(sm, NESTED_CALL_MESSAGE("csStartTrace"))) {
+    if (cs_state_machine_refuse_nested_call(sm, CS_STATE_MACHINE_NESTED_CALL_MESSAGE("cs_start_trace"))) {
         return CS_ERR_NESTED_CALL;
     }
 
@@ -66,21 +66,21 @@ CsError csStartTrace(StateMachine* sm, int size, bool grouped) {
         return CS_ERR_INVALID_ARGUMENT;
     }
 
-    Recorder* recorder = createRecorder((size_t)size, grouped, readMonotonicClock);
+    cs_recorder_t* recorder = cs_recorder_create((size_t)size, grouped, cs_recorder_read_monotonic_clock);
 
     if (recorder == NULL) {
         return CS_ERR_NO_MEMORY;
     }
 
-    freeRecorder(&sm->m_recorder);
-    sm->m_recorder = recorder;
+    cs_recorder_free(&sm->recorder);
+    sm->recorder = recorder;
 
     return CS_ERR_OK;
 }
 
-void csStopTrace(StateMachine* sm) {
-    if (sm != NULL && !refuseNestedCall(sm, NESTED_CALL_MESSAGE("csStopTrace"))) {
-        freeRecorder(&sm->m_recorder);
+void cs_stop_trace(cs_state_machine_t* sm) {
+    if (sm != NULL && !cs_state_machine_refuse_nested_call(sm, CS_STATE_MACHINE_NESTED_CALL_MESSAGE("cs_stop_trace"))) {
+        cs_recorder_free(&sm->recorder);
     }
 }
 
@@ -90,9 +90,9 @@ void csStopTrace(StateMachine* sm) {
  * @param b The address of the second one.
  * @return A negative number, 0 or a positive number.
  */
-static int compareStates(const void* a, const void* b) {
-    int first = (*(const State* const*)a)->m_id;
-    int second = (*(const State* const*)b)->m_id;
+static int compare_states(const void* a, const void* b) {
+    int first = (*(const cs_state_t* const*)a)->id;
+    int second = (*(const cs_state_t* const*)b)->id;
 
     return (first > second) - (first < second);
 }
@@ -102,20 +102,20 @@ static int compareStates(const void* a, const void* b) {
  * @param sm The state machine.
  * @return The states, to free, or NULL without memory.
  */
-static const State** sortStates(const StateMachine* sm) {
+static const cs_state_t** sort_states(const cs_state_machine_t* sm) {
     size_t count = 0;
-    const State** states = (const State**)malloc(((size_t)getDictSize(sm->m_states) + 1) * sizeof(State*));
+    const cs_state_t** states = (const cs_state_t**)malloc(((size_t)cs_dictionary_get_size(sm->states) + 1) * sizeof(cs_state_t*));
 
     if (states == NULL) {
         return NULL;
     }
 
-    for (const NodeDict* node = sm->m_states->m_head; node != NULL; node = node->m_next) {
-        states[count] = (const State*)node->m_data;
+    for (const cs_node_dict_t* node = sm->states->head; node != NULL; node = node->next) {
+        states[count] = (const cs_state_t*)node->data;
         count++;
     }
 
-    qsort(states, count, sizeof(State*), compareStates);
+    qsort(states, count, sizeof(cs_state_t*), compare_states);
 
     return states;
 }
@@ -126,7 +126,7 @@ static const State** sortStates(const StateMachine* sm) {
  * @param file The file.
  * @param text The text.
  */
-static void writeText(FILE* file, const char* text) {
+static void write_text(FILE* file, const char* text) {
     static const char escaped[] = "\"\\\b\f\n\r\t";
     static const char letters[] = "\"\\bfnrt";
     size_t size = strlen(text);
@@ -136,7 +136,7 @@ static void writeText(FILE* file, const char* text) {
 
     for (size_t i = 0; i < size; i += length) {
         const char* found = strchr(escaped, text[i]);
-        length = getCharacterLength(text + i, size - i);
+        length = cs_content_get_character_length(text + i, size - i);
 
         if (length == 0) {
             fputs("\xEF\xBF\xBD", file);
@@ -159,7 +159,7 @@ static void writeText(FILE* file, const char* text) {
  * @param key The key.
  * @param id The state, its opposite, CS_INITIAL or CS_FINAL.
  */
-static void writeEnd(FILE* file, const char* key, int id) {
+static void write_end(FILE* file, const char* key, int id) {
     if (id == CS_INITIAL || id == CS_FINAL) {
         fprintf(file, ", \"%s\": \"inf\"", key);
     } else {
@@ -172,15 +172,15 @@ static void writeEnd(FILE* file, const char* key, int id) {
  * @param file The file.
  * @param recording What was recorded.
  */
-static void writeHeader(FILE* file, const Recording* recording) {
+static void write_header(FILE* file, const cs_recording_t* recording) {
     char date[32] = "";
     struct tm parts;
 
-    if (gmtime_r(&recording->m_date, &parts) != NULL) {
+    if (gmtime_r(&recording->date, &parts) != NULL) {
         strftime(date, sizeof(date), "%Y-%m-%dT%H:%M:%SZ", &parts);
     }
 
-    fprintf(file, "{\"corstate_trace\": 1, \"date\": \"%s\", \"lost\": %" PRIu64 "%s, \"states\": [", date, recording->m_lostCount, recording->m_isGrouped ? "" : ", \"grouped\": false");
+    fprintf(file, "{\"corstate_trace\": 1, \"date\": \"%s\", \"lost\": %" PRIu64 "%s, \"states\": [", date, recording->lost_count, recording->is_grouped ? "" : ", \"grouped\": false");
 }
 
 /**
@@ -189,12 +189,12 @@ static void writeHeader(FILE* file, const Recording* recording) {
  * @param sm The state machine.
  * @param states Its states, sorted by ID.
  */
-static void writeMachine(FILE* file, const StateMachine* sm, const State* const* states) {
-    for (int i = 0; i < getDictSize(sm->m_states); i++) {
-        fprintf(file, "%s{\"id\": %d", i > 0 ? ", " : "", states[i]->m_id);
+static void write_machine(FILE* file, const cs_state_machine_t* sm, const cs_state_t* const* states) {
+    for (int i = 0; i < cs_dictionary_get_size(sm->states); i++) {
+        fprintf(file, "%s{\"id\": %d", i > 0 ? ", " : "", states[i]->id);
 
-        if (states[i]->m_parentId != CS_NO_ID) {
-            fprintf(file, ", \"parent\": %d", states[i]->m_parentId);
+        if (states[i]->parent_id != CS_NO_ID) {
+            fprintf(file, ", \"parent\": %d", states[i]->parent_id);
         }
 
         fputc('}', file);
@@ -202,33 +202,33 @@ static void writeMachine(FILE* file, const StateMachine* sm, const State* const*
 
     fputs("], \"transitions\": [", file);
 
-    for (const NodeDict* node = sm->m_transitions->m_head; node != NULL; node = node->m_next) {
-        const Transition* transition = (const Transition*)node->m_data;
-        fprintf(file, "%s{\"id\": %d", node != sm->m_transitions->m_head ? ", " : "", transition->m_id);
-        writeEnd(file, "id_in", transition->m_idIn);
-        writeEnd(file, "id_out", transition->m_idOut);
-        fputs(transition->m_interrupt ? ", \"interrupt\": true}" : "}", file);
+    for (const cs_node_dict_t* node = sm->transitions->head; node != NULL; node = node->next) {
+        const cs_transition_t* transition = (const cs_transition_t*)node->data;
+        fprintf(file, "%s{\"id\": %d", node != sm->transitions->head ? ", " : "", transition->id);
+        write_end(file, "id_in", transition->id_in);
+        write_end(file, "id_out", transition->id_out);
+        fputs(transition->interrupt ? ", \"interrupt\": true}" : "}", file);
     }
 }
 
 /**
- * Write the event of a blocked machine, with the message that csGetError gave at that moment. It is made again here, as a step
+ * Write the event of a blocked machine, with the message that cs_get_error gave at that moment. It is made again here, as a step
  * cannot keep a text of any length.
  * @param file The file.
  * @param sm The state machine.
  * @param id The blocked state, or CS_NO_ID.
  * @return Whether there was enough memory.
  */
-static bool writeBlocked(FILE* file, const StateMachine* sm, int id) {
-    const State* state = id != CS_NO_ID ? findState(sm, id) : NULL;
-    int length = formatBlockedMessage(NULL, 0, state);
+static bool write_blocked(FILE* file, const cs_state_machine_t* sm, int id) {
+    const cs_state_t* state = id != CS_NO_ID ? cs_state_machine_find_state(sm, id) : NULL;
+    int length = cs_report_format_blocked_message(NULL, 0, state);
     char* message = length >= 0 ? (char*)malloc((size_t)length + 1) : NULL;
 
     if (message == NULL) {
         return false;
     }
 
-    formatBlockedMessage(message, (size_t)length + 1, state);
+    cs_report_format_blocked_message(message, (size_t)length + 1, state);
 
     if (id != CS_NO_ID) {
         fprintf(file, "{\"error\": %d", id);
@@ -237,7 +237,7 @@ static bool writeBlocked(FILE* file, const StateMachine* sm, int id) {
     }
 
     fputs(", \"code\": \"BLOCKED\", \"message\": ", file);
-    writeText(file, message);
+    write_text(file, message);
     fputc('}', file);
     free(message);
 
@@ -251,19 +251,19 @@ static bool writeBlocked(FILE* file, const StateMachine* sm, int id) {
  * @param event The event.
  * @return Whether there was enough memory.
  */
-static bool writeEvent(FILE* file, const StateMachine* sm, uint64_t event) {
-    switch (getRecordType(event)) {
+static bool write_event(FILE* file, const cs_state_machine_t* sm, uint64_t event) {
+    switch (cs_recorder_get_record_type(event)) {
         case RECORD_START:
             fputs("{\"start\": true}", file);
             return true;
         case RECORD_TRANSITION:
-            fprintf(file, "{\"transition\": %d}", getRecordId(event));
+            fprintf(file, "{\"transition\": %d}", cs_recorder_get_record_id(event));
             return true;
         case RECORD_ENTER:
-            fprintf(file, "{\"enter\": %d}", getRecordId(event));
+            fprintf(file, "{\"enter\": %d}", cs_recorder_get_record_id(event));
             return true;
         case RECORD_INNER:
-            fprintf(file, "{\"inner\": %d}", getRecordId(event));
+            fprintf(file, "{\"inner\": %d}", cs_recorder_get_record_id(event));
             return true;
         case RECORD_END:
             fputs("{\"end\": true}", file);
@@ -272,7 +272,7 @@ static bool writeEvent(FILE* file, const StateMachine* sm, uint64_t event) {
             break;
     }
 
-    return writeBlocked(file, sm, getRecordId(event));
+    return write_blocked(file, sm, cs_recorder_get_record_id(event));
 }
 
 /**
@@ -283,13 +283,13 @@ static bool writeEvent(FILE* file, const StateMachine* sm, uint64_t event) {
  * @param recording What was recorded.
  * @return Whether there was enough memory. An error of writing is left to ferror.
  */
-static bool writeTrace(FILE* file, const StateMachine* sm, const Recording* recording) {
-    const State** states = sortStates(sm);
-    bool isEnough = states != NULL;
-    writeHeader(file, recording);
+static bool write_trace(FILE* file, const cs_state_machine_t* sm, const cs_recording_t* recording) {
+    const cs_state_t** states = sort_states(sm);
+    bool is_enough = states != NULL;
+    write_header(file, recording);
 
-    if (isEnough && sm->m_known) {
-        writeMachine(file, sm, states);
+    if (is_enough && sm->known) {
+        write_machine(file, sm, states);
     } else {
         fputs("], \"transitions\": [", file);
     }
@@ -297,41 +297,41 @@ static bool writeTrace(FILE* file, const StateMachine* sm, const Recording* reco
     fputs("]}\n", file);
     free(states);
 
-    for (size_t i = 0; i < recording->m_stepCount && isEnough; i++) {
-        const RecordedStep* step = &recording->m_steps[i];
-        fprintf(file, "{\"t\": %" PRIu64 ", \"events\": [", step->m_time);
+    for (size_t i = 0; i < recording->step_count && is_enough; i++) {
+        const cs_recorded_step_t* step = &recording->steps[i];
+        fprintf(file, "{\"t\": %" PRIu64 ", \"events\": [", step->time);
 
-        for (size_t j = 0; j < step->m_eventCount && isEnough; j++) {
+        for (size_t j = 0; j < step->event_count && is_enough; j++) {
             fputs(j > 0 ? ", " : "", file);
-            isEnough = writeEvent(file, sm, recording->m_events[step->m_firstEvent + j]);
+            is_enough = write_event(file, sm, recording->events[step->first_event + j]);
         }
 
         fputc(']', file);
 
-        if (step->m_count > 1) {
-            fprintf(file, ", \"count\": %" PRIu64 ", \"last\": %" PRIu64 ", \"shortest\": %" PRIu64 ", \"longest\": %" PRIu64, step->m_count, step->m_last, step->m_shortest, step->m_longest);
+        if (step->count > 1) {
+            fprintf(file, ", \"count\": %" PRIu64 ", \"last\": %" PRIu64 ", \"shortest\": %" PRIu64 ", \"longest\": %" PRIu64, step->count, step->last, step->shortest, step->longest);
         }
 
         fputs("}\n", file);
     }
 
-    return isEnough;
+    return is_enough;
 }
 
 /**
  * Create a file beside another one, with a name that no other file has.
  * @param path The path of the other file.
- * @param temporaryPath Receives the path. It needs 16 characters more than the other one.
- * @param size The size of temporaryPath.
+ * @param temporary_path Receives the path. It needs 16 characters more than the other one.
+ * @param size The size of temporary_path.
  * @return The file, open for writing, or NULL.
  */
-static FILE* createTemporaryFile(const char* path, char* temporaryPath, size_t size) {
+static FILE* create_temporary_file(const char* path, char* temporary_path, size_t size) {
     FILE* file = NULL;
 
     for (int i = 0; i < NAME_ATTEMPTS && file == NULL; i++) {
         errno = 0;
-        snprintf(temporaryPath, size, "%s.%d.tmp", path, i);
-        file = fopen(temporaryPath, "wx");
+        snprintf(temporary_path, size, "%s.%d.tmp", path, i);
+        file = fopen(temporary_path, "wx");
 
         if (file == NULL && errno != EEXIST) {
             return NULL;
@@ -341,38 +341,38 @@ static FILE* createTemporaryFile(const char* path, char* temporaryPath, size_t s
     return file;
 }
 
-CsError csSaveTrace(const StateMachine* sm, const char* path) {
+cs_err_t cs_save_trace(const cs_state_machine_t* sm, const char* path) {
     if (sm == NULL || path == NULL) {
         return CS_ERR_INVALID_ARGUMENT;
     }
 
-    if (sm->m_recorder == NULL) {
+    if (sm->recorder == NULL) {
         return CS_ERR_NO_TRACE;
     }
 
     char target[PATH_MAX];
     path = realpath(path, target) != NULL ? target : path;
     size_t size = strlen(path) + 16;
-    char* temporaryPath = (char*)malloc(size);
-    Recording* recording = temporaryPath != NULL ? copyRecorder(sm->m_recorder) : NULL;
-    FILE* file = recording != NULL ? createTemporaryFile(path, temporaryPath, size) : NULL;
-    CsError error = recording != NULL ? CS_ERR_FILE_NOT_WRITTEN : CS_ERR_NO_MEMORY;
+    char* temporary_path = (char*)malloc(size);
+    cs_recording_t* recording = temporary_path != NULL ? cs_recorder_copy(sm->recorder) : NULL;
+    FILE* file = recording != NULL ? create_temporary_file(path, temporary_path, size) : NULL;
+    cs_err_t error = recording != NULL ? CS_ERR_FILE_NOT_WRITTEN : CS_ERR_NO_MEMORY;
 
     if (file != NULL) {
-        bool isEnough = writeTrace(file, sm, recording);
-        bool isWritten = ferror(file) == 0;
-        isWritten = fclose(file) == 0 && isWritten;
+        bool is_enough = write_trace(file, sm, recording);
+        bool is_written = ferror(file) == 0;
+        is_written = fclose(file) == 0 && is_written;
 
-        if (isEnough && isWritten && rename(temporaryPath, path) == 0) {
+        if (is_enough && is_written && rename(temporary_path, path) == 0) {
             error = CS_ERR_OK;
         } else {
-            error = isEnough ? CS_ERR_FILE_NOT_WRITTEN : CS_ERR_NO_MEMORY;
-            remove(temporaryPath);
+            error = is_enough ? CS_ERR_FILE_NOT_WRITTEN : CS_ERR_NO_MEMORY;
+            remove(temporary_path);
         }
     }
 
-    freeRecording(&recording);
-    free(temporaryPath);
+    cs_recorder_free_recording(&recording);
+    free(temporary_path);
 
     return error;
 }

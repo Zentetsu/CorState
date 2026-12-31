@@ -1,7 +1,7 @@
 {
     "files.associations": {
         "bitset": "c",
-        "genericlist.h": "c"
+        "generic_list.h": "c"
     },
     "C_Cpp.default.includePath": [
         "/home/zentetsu/miniconda3/envs/Project/include/"

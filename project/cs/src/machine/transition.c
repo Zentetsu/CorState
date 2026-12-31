@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -38,64 +38,64 @@
 
 #include <stdlib.h>
 
-Transition* csCreateTransition(int id) {
-    Transition* tr = (Transition*)malloc(sizeof(Transition));
+cs_transition_t* cs_create_transition(int id) {
+    cs_transition_t* tr = (cs_transition_t*)malloc(sizeof(cs_transition_t));
 
     if (tr == NULL) {
         return NULL;
     }
 
-    tr->m_id = id;
-    tr->m_idIn = -1;
-    tr->m_idOut = -1;
-    tr->m_evaluation = NULL;
-    tr->m_interrupt = false;
-    tr->m_owned = false;
+    tr->id = id;
+    tr->id_in = -1;
+    tr->id_out = -1;
+    tr->evaluation = NULL;
+    tr->interrupt = false;
+    tr->owned = false;
 
     return tr;
 }
 
-int csGetTrID(const Transition* transition) { return transition != NULL ? transition->m_id : CS_NO_ID; }
+int cs_get_tr_id(const cs_transition_t* transition) { return transition != NULL ? transition->id : CS_NO_ID; }
 
-void csSetTrInOutID(Transition* transition, int idIn, int idOut) {
+void cs_set_tr_in_out_id(cs_transition_t* transition, int id_in, int id_out) {
     if (transition != NULL) {
-        transition->m_idIn = idIn;
-        transition->m_idOut = idOut;
+        transition->id_in = id_in;
+        transition->id_out = id_out;
     }
 }
 
-void csGetTrInOutID(const Transition* transition, int* idIn, int* idOut) {
-    if (transition != NULL && idIn != NULL) {
-        *idIn = transition->m_idIn;
+void cs_get_tr_in_out_id(const cs_transition_t* transition, int* id_in, int* id_out) {
+    if (transition != NULL && id_in != NULL) {
+        *id_in = transition->id_in;
     }
 
-    if (transition != NULL && idOut != NULL) {
-        *idOut = transition->m_idOut;
+    if (transition != NULL && id_out != NULL) {
+        *id_out = transition->id_out;
     }
 }
 
-void csSetTrInterrupt(Transition* transition, bool interrupt) {
+void cs_set_tr_interrupt(cs_transition_t* transition, bool interrupt) {
     if (transition != NULL) {
-        transition->m_interrupt = interrupt;
+        transition->interrupt = interrupt;
     }
 }
 
-void csSetEvaluation(Transition* transition, int (*evaluation)(void)) {
+void cs_set_evaluation(cs_transition_t* transition, int (*evaluation)(void)) {
     if (transition != NULL) {
-        transition->m_evaluation = evaluation;
+        transition->evaluation = evaluation;
     }
 }
 
-int evaluate(const Transition* transition) {
-    if (transition->m_evaluation != NULL) {
-        return transition->m_evaluation();
+int cs_transition_evaluate(const cs_transition_t* transition) {
+    if (transition->evaluation != NULL) {
+        return transition->evaluation();
     }
 
     return 0;
 }
 
-void csFreeTransition(Transition** transition) {
-    if (transition != NULL && *transition != NULL && !(*transition)->m_owned) {
+void cs_free_transition(cs_transition_t** transition) {
+    if (transition != NULL && *transition != NULL && !(*transition)->owned) {
         free(*transition);
         *transition = NULL;
     }

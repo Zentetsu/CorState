@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -37,11 +37,11 @@ Date      	By	Comments
 
 """CorState, a lightweight and versatile State Machine library. See docs/BEHAVIOR.md for what a machine does."""
 
-from .CorStateError import ErrorCode, ErrorDetail, SMError
-from .State import State
-from .StateMachine import StateMachine
-from .Transition import Transition
-from .Types import FINAL, INITIAL, MAX_ID, Event, EventType, Status
+from .corstate_error import ErrorCode, ErrorDetail, SMError
+from .state import State
+from .state_machine import StateMachine
+from .transition import Transition
+from .types import FINAL, INITIAL, MAX_ID, Event, EventType, Status
 
 __version__ = "2.0.0"
 

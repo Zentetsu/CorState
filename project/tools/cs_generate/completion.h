@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,24 +34,24 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef COMPLETION_H
-#define COMPLETION_H
+#ifndef CS_COMPLETION_H
+#define CS_COMPLETION_H
 
 #include "scanner.h"
-#include "textFile.h"
+#include "text_file.h"
 
 /* What to add to a header or to a source. Each text is one or more whole lines, separated by empty ones, or NULL. */
-typedef struct Additions {
-    char* m_sections[SECTION_COUNT];
-    char* m_include; /* a line #include */
-} Additions;
+typedef struct {
+    char* sections[SECTION_COUNT];
+    char* include; /* a line #include */
+} cs_additions_t;
 
 /* Where declarations can go in a file. */
-typedef struct Region {
-    size_t m_start;
-    size_t m_end;
-    size_t m_depth; /* the number of #if open: 1 in the guard of a header, or else 0 */
-} Region;
+typedef struct {
+    size_t start;
+    size_t end;
+    size_t depth; /* the number of #if open: 1 in the guard of a header, or else 0 */
+} cs_region_t;
 
 /**
  * Find the part of a file inside its guard, #ifndef X, #define X and the last #endif. Without a guard, it is the whole file.
@@ -59,7 +59,7 @@ typedef struct Region {
  * @param size The size of the file.
  * @return The part.
  */
-Region findRegion(const Scan* scan, size_t size);
+cs_region_t csg_completion_find_region(const cs_scan_t* scan, size_t size);
 
 /**
  * Add lines to the end of a text, after an empty line.
@@ -67,7 +67,7 @@ Region findRegion(const Scan* scan, size_t size);
  * @param line The line, without a newline.
  * @return The new text, to free.
  */
-char* addLine(char* text, const char* line);
+char* csg_completion_add_line(char* text, const char* line);
 
 /**
  * Work out the new content of a file. Everything that it contains stays where it is: lines are only added between two others,
@@ -78,12 +78,12 @@ char* addLine(char* text, const char* line);
  * @param additions What to add.
  * @return Whether there is a safe place for each addition; if not, a message was printed.
  */
-bool completeFile(TextFile* file, const Scan* scan, const Additions* additions);
+bool csg_completion_complete_file(cs_text_file_t* file, const cs_scan_t* scan, const cs_additions_t* additions);
 
 /**
  * Free additions.
  * @param additions The additions.
  */
-void freeAdditions(Additions* additions);
+void csg_completion_free_additions(cs_additions_t* additions);
 
-#endif /* COMPLETION_H */
+#endif /* CS_COMPLETION_H */

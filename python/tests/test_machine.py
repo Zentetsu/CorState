@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -39,8 +39,8 @@ Date      	By	Comments
 
 import unittest
 
-from CorState import FINAL, INITIAL, MAX_ID, ErrorCode, SMError, State, StateMachine, Status, Transition
-from CorState.CorStateError import (
+from corstate import FINAL, INITIAL, MAX_ID, ErrorCode, SMError, State, StateMachine, Status, Transition
+from corstate.corstate_error import (
     SMAddingStateError,
     SMAddingTransitionError,
     SMArgumentError,
@@ -55,81 +55,81 @@ from .support import Robot
 class OldInterfaceTest(unittest.TestCase):
     """What a program written for the first versions does."""
 
-    def testImports(self):
+    def test_imports(self):
         """Both ways to import give the same classes."""
-        from CorState.State import State as stateClass
-        from CorState.StateMachine import StateMachine as machineClass
-        from CorState.Transition import Transition as transitionClass
+        from corstate.state import State as ModuleState
+        from corstate.state_machine import StateMachine as ModuleStateMachine
+        from corstate.transition import Transition as ModuleTransition
 
-        self.assertEqual((stateClass, machineClass, transitionClass), (State, StateMachine, Transition))
+        self.assertEqual((ModuleState, ModuleStateMachine, ModuleTransition), (State, StateMachine, Transition))
 
-    def testAutomaticIDs(self):
+    def test_automatic_ids(self):
         """A state and a transition without ID get the next number."""
         first, second = State(), State()
-        self.assertEqual(second.getID(), first.getID() + 1)
+        self.assertEqual(second.get_id(), first.get_id() + 1)
         first, second = Transition(), Transition()
-        self.assertEqual(second.getID(), first.getID() + 1)
+        self.assertEqual(second.get_id(), first.get_id() + 1)
 
-    def testSimpleMachine(self):
+    def test_simple_machine(self):
         """The machine of the old tests runs, with math.inf for the two ends and without any check asked."""
         calls = []
         machine = StateMachine("test")
         state, first, last = State(), Transition(), Transition()
-        machine.addState(state)
-        machine.addTransition(first)
-        machine.addTransition(last)
-        state.addAction(lambda: calls.append("move"))
-        first.setInOutID(float("inf"), state.getID())
-        first.addEvaluation(lambda: True)
-        last.setInOutID(state.getID(), -float("inf"))
-        last.addEvaluation(lambda: True)
+        machine.add_state(state)
+        machine.add_transition(first)
+        machine.add_transition(last)
+        state.add_action(lambda: calls.append("move"))
+        first.set_in_out_id(float("inf"), state.get_id())
+        first.add_evaluation(lambda: True)
+        last.set_in_out_id(state.get_id(), -float("inf"))
+        last.add_evaluation(lambda: True)
         self.assertIs(machine.start(), Status.FINISHED)
-        self.assertEqual((calls, machine.getName(), len(machine.getStates()), len(machine.getTransitions())), (["move"], "test", 1, 2))
+        self.assertEqual((calls, machine.get_name(), len(machine.get_states()), len(machine.get_transitions())), (["move"], "test", 1, 2))
         self.assertIn("State Machine name: test", repr(machine))
 
-    def testAddNothing(self):
-        """addState and addTransition without value add an empty one, which the check refuses."""
+    def test_add_nothing(self):
+        """add_state and add_transition without value add an empty one, which the check refuses."""
         machine = StateMachine("test")
-        machine.addState()
-        machine.addTransition()
-        self.assertEqual((len(machine.getStates()), len(machine.getTransitions())), (1, 1))
+        machine.add_state()
+        machine.add_transition()
+        self.assertEqual((len(machine.get_states()), len(machine.get_transitions())), (1, 1))
         with self.assertRaises(SMIntegrityError):
             machine.start()
 
-    def testRemove(self):
+    def test_remove(self):
         """An ID that does not exist is a KeyError, as before, and what is given back is a copy."""
         robot = Robot()
-        robot.addState(1)
-        robot.addTransition(0, INITIAL, 1)
-        robot.machine.getStates().clear()
-        robot.machine.getTransitions().clear()
-        robot.machine.removeState(1)
-        robot.machine.removeTransition(0)
-        self.assertEqual((robot.machine.getStates(), robot.machine.getTransitions()), ({}, {}))
+        robot.add_state(1)
+        robot.add_transition(0, INITIAL, 1)
+        robot.machine.get_states().clear()
+        robot.machine.get_transitions().clear()
+        robot.machine.remove_state(1)
+        robot.machine.remove_transition(0)
+        self.assertEqual((robot.machine.get_states(), robot.machine.get_transitions()), ({}, {}))
         with self.assertRaises(KeyError):
-            robot.machine.removeState(1)
+            robot.machine.remove_state(1)
         with self.assertRaises(KeyError):
-            robot.machine.removeTransition(0)
+            robot.machine.remove_transition(0)
 
 
 class MisuseTest(unittest.TestCase):
     """Wrong types, None, and the same object twice."""
 
-    def testWrongValues(self):
+    def test_wrong_values(self):
         """A wrong type is refused where it is given."""
         calls = [
             lambda: State("1"),
             lambda: State(True),
             lambda: State(1.0),
             lambda: Transition("1"),
-            lambda: State(1).addAction("move"),
-            lambda: State(1).setEncapsulation(1),
-            lambda: State(1).setEncapsulation(None),
-            lambda: State(1).setParent("2"),
-            lambda: Transition(1).addEvaluation(True),
-            lambda: Transition(1).setInterrupt("yes"),
-            lambda: StateMachine("robot").loadJSON(None),
-            lambda: StateMachine("robot").loadJSON(3),
+            lambda: State(1).add_action("move"),
+            lambda: State(1).set_encapsulation(1),
+            lambda: State(1).set_encapsulation(None),
+            lambda: State(1).set_parent("2"),
+            lambda: Transition(1).add_evaluation(True),
+            lambda: Transition(1).set_interrupt("yes"),
+            lambda: StateMachine("robot").load_json(None),
+            lambda: StateMachine("robot").load_json(3),
         ]
         for number, call in enumerate(calls):
             with self.subTest(number=number), self.assertRaises(SMArgumentError) as caught:
@@ -137,131 +137,131 @@ class MisuseTest(unittest.TestCase):
             self.assertIsInstance(caught.exception, TypeError)
             self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
 
-    def testAddWrongValues(self):
+    def test_add_wrong_values(self):
         """Only a state is added as a state, and only a transition as a transition."""
         machine = StateMachine("robot")
         for value in ("state", 1, Transition(1), State):
             with self.assertRaises(SMAddingStateError):
-                machine.addState(value)
+                machine.add_state(value)
         for value in ("transition", 1, State(1), Transition):
             with self.assertRaises(SMAddingTransitionError):
-                machine.addTransition(value)
+                machine.add_transition(value)
         with self.assertRaises(SMError):
-            machine.addState({"id": 1})
+            machine.add_state({"id": 1})
         with self.assertRaises(SMExtensionName):
-            machine.addState({"id": 1, "action": "move"})
-        self.assertEqual((machine.getStates(), machine.getTransitions()), ({}, {}))
+            machine.add_state({"id": 1, "action": "move"})
+        self.assertEqual((machine.get_states(), machine.get_transitions()), ({}, {}))
 
-    def testAddTwice(self):
+    def test_add_twice(self):
         """The same object is refused the second time, and accepted again once removed."""
         machine, state, transition = StateMachine("robot"), State(1), Transition(1)
-        machine.addState(state)
-        machine.addTransition(transition)
+        machine.add_state(state)
+        machine.add_transition(transition)
         with self.assertRaises(SMAddingStateError) as caught:
-            machine.addState(state)
+            machine.add_state(state)
         self.assertEqual(caught.exception.code, ErrorCode.ALREADY_ADDED)
         with self.assertRaises(SMAddingTransitionError) as caught:
-            machine.addTransition(transition)
+            machine.add_transition(transition)
         self.assertEqual(caught.exception.code, ErrorCode.ALREADY_ADDED)
-        machine.removeState(1)
-        machine.addState(state)
+        machine.remove_state(1)
+        machine.add_state(state)
 
-    def testMissingFunctions(self):
+    def test_missing_functions(self):
         """Every state without action and every transition without evaluation is named."""
         machine = StateMachine("robot")
-        machine.addState(State(1))
+        machine.add_state(State(1))
         first = Transition(0)
-        first.setInOutID(INITIAL, 1)
-        machine.addTransition(first)
+        first.set_in_out_id(INITIAL, 1)
+        machine.add_transition(first)
         with self.assertRaises(SMMissingFunctionError) as caught:
-            machine.checkIntegrity()
+            machine.check_integrity()
         self.assertEqual(caught.exception.message, "without action or evaluation: state 1 (unnamed), transition 0")
-        self.assertEqual(machine.getError(), caught.exception.getDetail())
+        self.assertEqual(machine.get_error(), caught.exception.get_detail())
 
 
 class IntegrityTest(unittest.TestCase):
     """The code of each refusal."""
 
-    def checkRefusal(self, code, states, transitions, strict=False):
+    def check_refusal(self, code, states, transitions, strict=False):
         """Check that a machine is refused, by the check and by the first step, without any call.
 
         Args:
             code (ErrorCode): code that is expected
-            states (list): arguments of Robot.addState
+            states (list): arguments of Robot.add_state
             transitions (list): origin and target of each transition, and whether it is an interrupt
             strict (bool, optional): value for the check. Defaults to False.
 
         """
         robot = Robot()
         for arguments in states:
-            robot.addState(*arguments)
+            robot.add_state(*arguments)
         for number, (origin, target, *interrupt) in enumerate(transitions):
-            robot.addTransition(number, origin, target, None, *interrupt)
+            robot.add_transition(number, origin, target, None, *interrupt)
         with self.assertRaises(SMIntegrityError) as caught:
-            robot.machine.checkIntegrity(strict)
+            robot.machine.check_integrity(strict)
         self.assertEqual(caught.exception.code, code, caught.exception.message)
-        self.assertEqual(robot.machine.getError().code, code)
+        self.assertEqual(robot.machine.get_error().code, code)
         with self.assertRaises(SMIntegrityError):
             robot.machine.step()
         self.assertEqual(robot.log, [])
 
-    def testCodes(self):
+    def test_codes(self):
         """Each rule has its own code."""
         start = (INITIAL, 1)
         inside = [(1, None, True), (2, 1)]
-        self.checkRefusal(ErrorCode.INITIAL_TRANSITION, [], [])
-        self.checkRefusal(ErrorCode.INITIAL_TRANSITION, [(1,)], [start, start])
-        self.checkRefusal(ErrorCode.INITIAL_TRANSITION, inside, [(INITIAL, -1), (-1, 2)])
-        self.checkRefusal(ErrorCode.INVALID_ID, [(-1,)], [start])
-        self.checkRefusal(ErrorCode.INVALID_ID, [(MAX_ID + 1,)], [start])
-        self.checkRefusal(ErrorCode.DUPLICATE_STATE, [(1,), (1,)], [start])
-        self.checkRefusal(ErrorCode.UNKNOWN_STATE, [(1,)], [start, (1, 4)])
-        self.checkRefusal(ErrorCode.UNKNOWN_STATE, [(1,)], [start, (4, 1)])
-        self.checkRefusal(ErrorCode.UNKNOWN_STATE, [(1,)], [start, (1, INITIAL)])
-        self.checkRefusal(ErrorCode.UNKNOWN_STATE, [(1,)], [start, (None, None)])
-        self.checkRefusal(ErrorCode.UNKNOWN_STATE, [(1,)], [start, (True, "1")])
-        self.checkRefusal(ErrorCode.FINAL_TRANSITION, [(1,)], [start], True)
-        self.checkRefusal(ErrorCode.ENCAPSULATION_ZERO, [(0, None, True), (1, 0)], [start])
-        self.checkRefusal(ErrorCode.INVALID_INTERRUPT, [(1,)], [start, (1, 1, True)])
-        self.checkRefusal(ErrorCode.INVALID_INTERRUPT, inside, [start, (-1, 2, True)])
-        self.checkRefusal(ErrorCode.NOT_ENCAPSULATING, [(1,), *[(3, None, True), (4, 3)]], [start, (1, -1)])
-        self.checkRefusal(ErrorCode.INVALID_EXIT, [*inside, (3,)], [start, (3, -1)])
-        self.checkRefusal(ErrorCode.INVALID_PARENT, [(1, 7)], [start])
-        self.checkRefusal(ErrorCode.INVALID_PARENT, [(1,), (2, 1)], [start])
-        self.checkRefusal(ErrorCode.INVALID_PARENT, [(1, None, True)], [start])
-        self.checkRefusal(ErrorCode.PARENT_LOOP, [(1,), (2, 3, True), (3, 2, True)], [start])
-        self.checkRefusal(ErrorCode.AMBIGUOUS_PARENT, [(1, None, True), (2,)], [start, (-1, 2), (1, 2)])
+        self.check_refusal(ErrorCode.INITIAL_TRANSITION, [], [])
+        self.check_refusal(ErrorCode.INITIAL_TRANSITION, [(1,)], [start, start])
+        self.check_refusal(ErrorCode.INITIAL_TRANSITION, inside, [(INITIAL, -1), (-1, 2)])
+        self.check_refusal(ErrorCode.INVALID_ID, [(-1,)], [start])
+        self.check_refusal(ErrorCode.INVALID_ID, [(MAX_ID + 1,)], [start])
+        self.check_refusal(ErrorCode.DUPLICATE_STATE, [(1,), (1,)], [start])
+        self.check_refusal(ErrorCode.UNKNOWN_STATE, [(1,)], [start, (1, 4)])
+        self.check_refusal(ErrorCode.UNKNOWN_STATE, [(1,)], [start, (4, 1)])
+        self.check_refusal(ErrorCode.UNKNOWN_STATE, [(1,)], [start, (1, INITIAL)])
+        self.check_refusal(ErrorCode.UNKNOWN_STATE, [(1,)], [start, (None, None)])
+        self.check_refusal(ErrorCode.UNKNOWN_STATE, [(1,)], [start, (True, "1")])
+        self.check_refusal(ErrorCode.FINAL_TRANSITION, [(1,)], [start], True)
+        self.check_refusal(ErrorCode.ENCAPSULATION_ZERO, [(0, None, True), (1, 0)], [start])
+        self.check_refusal(ErrorCode.INVALID_INTERRUPT, [(1,)], [start, (1, 1, True)])
+        self.check_refusal(ErrorCode.INVALID_INTERRUPT, inside, [start, (-1, 2, True)])
+        self.check_refusal(ErrorCode.NOT_ENCAPSULATING, [(1,), *[(3, None, True), (4, 3)]], [start, (1, -1)])
+        self.check_refusal(ErrorCode.INVALID_EXIT, [*inside, (3,)], [start, (3, -1)])
+        self.check_refusal(ErrorCode.INVALID_PARENT, [(1, 7)], [start])
+        self.check_refusal(ErrorCode.INVALID_PARENT, [(1,), (2, 1)], [start])
+        self.check_refusal(ErrorCode.INVALID_PARENT, [(1, None, True)], [start])
+        self.check_refusal(ErrorCode.PARENT_LOOP, [(1,), (2, 3, True), (3, 2, True)], [start])
+        self.check_refusal(ErrorCode.AMBIGUOUS_PARENT, [(1, None, True), (2,)], [start, (-1, 2), (1, 2)])
 
-    def testDuplicateTransition(self):
+    def test_duplicate_transition(self):
         """Two transitions with one ID are found by the check."""
         robot = Robot()
-        robot.addState(1)
-        robot.addTransition(0, INITIAL, 1)
-        robot.addTransition(0, 1, FINAL)
+        robot.add_state(1)
+        robot.add_transition(0, INITIAL, 1)
+        robot.add_transition(0, 1, FINAL)
         with self.assertRaises(SMIntegrityError) as caught:
-            robot.machine.checkIntegrity()
+            robot.machine.check_integrity()
         self.assertEqual(caught.exception.code, ErrorCode.DUPLICATE_TRANSITION)
 
-    def testParentsAreWorkedOutAgain(self):
-        """Parents worked out by a check are not given ones for the next check, nor told by getParent."""
+    def test_parents_are_worked_out_again(self):
+        """Parents worked out by a check are not given ones for the next check, nor told by get_parent."""
         robot = Robot()
-        robot.addState(1, encapsulation=True)
-        robot.addState(2)
-        robot.addTransition(0, INITIAL, 1)
-        robot.addTransition(1, -1, 2)
-        robot.machine.checkIntegrity()
-        self.assertIsNone(robot.machine.getStates()[2].getParent())
-        robot.addState(3)
-        robot.addTransition(2, 2, 3)
-        robot.addTransition(3, 3, -1)
-        robot.machine.checkIntegrity()
+        robot.add_state(1, encapsulation=True)
+        robot.add_state(2)
+        robot.add_transition(0, INITIAL, 1)
+        robot.add_transition(1, -1, 2)
+        robot.machine.check_integrity()
+        self.assertIsNone(robot.machine.get_states()[2].get_parent())
+        robot.add_state(3)
+        robot.add_transition(2, 2, 3)
+        robot.add_transition(3, 3, -1)
+        robot.machine.check_integrity()
 
-    def testDeepMachine(self):
+    def test_deep_machine(self):
         """A thousand levels are neither a problem of depth nor of time."""
         robot = Robot()
-        for stateId in range(1, 1001):
-            robot.addState(stateId, stateId - 1 or None, stateId < 1000)
-        robot.addTransition(0, INITIAL, 1000)
+        for state_id in range(1, 1001):
+            robot.add_state(state_id, state_id - 1 or None, state_id < 1000)
+        robot.add_transition(0, INITIAL, 1000)
         robot.machine.step()
         self.assertEqual(robot.log[-1], "a1000")
         self.assertEqual(len(robot.log), 1001)

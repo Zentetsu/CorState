@@ -55,7 +55,7 @@ The sources are also valid C++: `g++ -x c++` instead of `gcc` compiles them.
 To see whether the machine will find its functions, without running it, from `examples/blink/c` after the build above:
 
 ```console
-../../../build/project/tools/generateStateMachine --check blink.json
+../../../build/project/tools/cs_generate --check blink.json
 ```
 
 It prints nothing when they are all there.
@@ -90,25 +90,25 @@ The active state has a thick frame. The self-loop of the state 2 shows `× 99`.
 
 ## Watch it live
 
-A second program, `runLive.py` in Python and `mainLive.c` in C, runs the same machine with 500 blinks, in a little more than 10 seconds. Meanwhile, a
+A second program, `run_live.py` in Python and `main_live.c` in C, runs the same machine with 500 blinks, in a little more than 10 seconds. Meanwhile, a
 thread saves the trace every 0.1 s. In Python:
 
 ```console
 cd examples/blink/python
-PYTHONPATH=../../../python python3 runLive.py
+PYTHONPATH=../../../python python3 run_live.py
 ```
 
 In C, with the library built in `build/`, and not installed:
 
 ```console
 cd examples/blink/c
-gcc mainLive.c blink.c -o blinkLive -I../../../project/cs/include -L../../../build/project/cs -lCorState -rdynamic -pthread
-LD_LIBRARY_PATH=../../../build/project/cs ./blinkLive
+gcc main_live.c blink.c -o blink_live -I../../../project/cs/include -L../../../build/project/cs -lCorState -rdynamic -pthread
+LD_LIBRARY_PATH=../../../build/project/cs ./blink_live
 ```
 
-On macOS, the last line is `DYLD_LIBRARY_PATH=../../../build/project/cs ./blinkLive`.
+On macOS, the last line is `DYLD_LIBRARY_PATH=../../../build/project/cs ./blink_live`.
 
-With CMake and the library installed, it is `./build/blinkLive`.
+With CMake and the library installed, it is `./build/blink_live`.
 
 1. Open `blink.json` with the CorState designer, version 0.6.0 or later.
 2. Start the program, click **Replay…**, and turn on **Follow**.

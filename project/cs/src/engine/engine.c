@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -44,24 +44,24 @@
  * @param sm The state machine.
  * @return The ID of the state, or CS_NO_ID when nothing is active.
  */
-static int getActiveID(const StateMachine* sm) { return getListSize(sm->m_statesStack) > 0 ? *(int*)sm->m_statesStack->m_tail->m_data : CS_NO_ID; }
+static int get_active_id(const cs_state_machine_t* sm) { return cs_generic_list_get_size(sm->states_stack) > 0 ? *(int*)sm->states_stack->tail->data : CS_NO_ID; }
 
 /**
  * Check whether a stop was requested and not taken yet (B16).
  * @param sm The state machine.
  * @return Whether a stop is waiting.
  */
-static bool isStopRequested(StateMachine* sm) { return atomic_load(&sm->m_stopRequested); }
+static bool is_stop_requested(cs_state_machine_t* sm) { return atomic_load(&sm->stop_requested); }
 
 /**
  * End a machine, by a final transition or by a stop request, which is used up (B12, B16).
  * @param sm The state machine.
  * @return CS_STATUS_FINISHED.
  */
-static CsStatus finish(StateMachine* sm) {
-    atomic_store(&sm->m_stopRequested, false);
-    resetRun(sm);
-    reportEvent(sm, CS_EVENT_END, CS_NO_ID, CS_NO_ID);
+static cs_status_t finish(cs_state_machine_t* sm) {
+    atomic_store(&sm->stop_requested, false);
+    cs_state_machine_reset_run(sm);
+    cs_report_event(sm, CS_EVENT_END, CS_NO_ID, CS_NO_ID);
 
     return CS_STATUS_FINISHED;
 }
@@ -71,11 +71,11 @@ static CsStatus finish(StateMachine* sm) {
  * @param sm The state machine.
  * @return CS_STATUS_ERROR.
  */
-static CsStatus block(StateMachine* sm) {
-    int id = getActiveID(sm);
+static cs_status_t block(cs_state_machine_t* sm) {
+    int id = get_active_id(sm);
 
-    setBlockedError(sm, id != CS_NO_ID ? findState(sm, id) : NULL);
-    reportEvent(sm, CS_EVENT_ERROR, CS_NO_ID, id);
+    cs_report_set_blocked_error(sm, id != CS_NO_ID ? cs_state_machine_find_state(sm, id) : NULL);
+    cs_report_event(sm, CS_EVENT_ERROR, CS_NO_ID, id);
 
     return CS_STATUS_ERROR;
 }
@@ -85,14 +85,14 @@ static CsStatus block(StateMachine* sm) {
  * @param sm The state machine.
  * @return The status of the machine after the step.
  */
-static CsStatus runStep(StateMachine* sm) {
-    const Transition* transition = selectTransition(sm);
+static cs_status_t run_step(cs_state_machine_t* sm) {
+    const cs_transition_t* transition = cs_engine_select_transition(sm);
 
-    if (isStopRequested(sm)) {
+    if (is_stop_requested(sm)) {
         return finish(sm);
     }
 
-    return transition != NULL ? takeTransition(sm, transition) : block(sm);
+    return transition != NULL ? cs_engine_take_transition(sm, transition) : block(sm);
 }
 
 /**
@@ -101,64 +101,64 @@ static CsStatus runStep(StateMachine* sm) {
  * @param sm The state machine, whose trace is on.
  * @return The status of the machine after the step.
  */
-static CsStatus runRecordedStep(StateMachine* sm) {
-    beginRecordedStep(sm->m_recorder, getActiveID(sm) == CS_NO_ID);
-    CsStatus status = runStep(sm);
-    endRecordedStep(sm->m_recorder);
+static cs_status_t run_recorded_step(cs_state_machine_t* sm) {
+    cs_recorder_begin_recorded_step(sm->recorder, get_active_id(sm) == CS_NO_ID);
+    cs_status_t status = run_step(sm);
+    cs_recorder_end_recorded_step(sm->recorder);
 
     return status;
 }
 
-CsStatus csStep(StateMachine* sm) {
-    if (sm == NULL || refuseNestedCall(sm, NESTED_CALL_MESSAGE("csStep"))) {
+cs_status_t cs_step(cs_state_machine_t* sm) {
+    if (sm == NULL || cs_state_machine_refuse_nested_call(sm, CS_STATE_MACHINE_NESTED_CALL_MESSAGE("cs_step"))) {
         return CS_STATUS_ERROR;
     }
 
-    if (!sm->m_ready) {
-        setFixedError(sm, CS_ERR_NOT_CHECKED, "the machine is not ready: load it with csLoadJSONFile, or check it with csCheckStateMachineIntegrity");
+    if (!sm->ready) {
+        cs_report_set_fixed_error(sm, CS_ERR_NOT_CHECKED, "the machine is not ready: load it with cs_load_json_file, or check it with cs_check_state_machine_integrity");
 
         return CS_STATUS_ERROR;
     }
 
-    if (sm->m_status != CS_STATUS_RUNNING) {
-        return sm->m_status;
+    if (sm->status != CS_STATUS_RUNNING) {
+        return sm->status;
     }
 
-    sm->m_stepping = true;
-    sm->m_status = sm->m_recorder == NULL ? runStep(sm) : runRecordedStep(sm);
-    sm->m_stepping = false;
+    sm->stepping = true;
+    sm->status = sm->recorder == NULL ? run_step(sm) : run_recorded_step(sm);
+    sm->stepping = false;
 
-    return sm->m_status;
+    return sm->status;
 }
 
-CsStatus csStart(StateMachine* sm) {
-    CsStatus status = CS_STATUS_RUNNING;
+cs_status_t cs_start(cs_state_machine_t* sm) {
+    cs_status_t status = CS_STATUS_RUNNING;
 
-    if (sm == NULL || refuseNestedCall(sm, NESTED_CALL_MESSAGE("csStart"))) {
+    if (sm == NULL || cs_state_machine_refuse_nested_call(sm, CS_STATE_MACHINE_NESTED_CALL_MESSAGE("cs_start"))) {
         return CS_STATUS_ERROR;
     }
 
-    csRestart(sm);
+    cs_restart(sm);
 
     while (status == CS_STATUS_RUNNING) {
-        status = csStep(sm);
+        status = cs_step(sm);
     }
 
     return status;
 }
 
-void csRestart(StateMachine* sm) {
-    if (sm == NULL || refuseNestedCall(sm, NESTED_CALL_MESSAGE("csRestart"))) {
+void cs_restart(cs_state_machine_t* sm) {
+    if (sm == NULL || cs_state_machine_refuse_nested_call(sm, CS_STATE_MACHINE_NESTED_CALL_MESSAGE("cs_restart"))) {
         return;
     }
 
-    clearError(sm);
-    resetRun(sm);
+    cs_report_clear_error(sm);
+    cs_state_machine_reset_run(sm);
 }
 
-void csStop(StateMachine* sm) {
+void cs_stop(cs_state_machine_t* sm) {
     if (sm != NULL) {
-        atomic_store(&sm->m_stopRequested, true);
+        atomic_store(&sm->stop_requested, true);
     }
 }
 
@@ -168,30 +168,30 @@ void csStop(StateMachine* sm) {
  * @param transition The transition.
  * @return Whether it is not to be tried.
  */
-static bool isUselessExit(const StateMachine* sm, const Transition* transition) {
-    return transition->m_interrupt && transition->m_idOut == -transition->m_idIn && transition->m_idIn == getActiveID(sm) && sm->m_situation == SITUATION_DONE;
+static bool is_useless_exit(const cs_state_machine_t* sm, const cs_transition_t* transition) {
+    return transition->interrupt && transition->id_out == -transition->id_in && transition->id_in == get_active_id(sm) && sm->situation == SITUATION_DONE;
 }
 
 /**
  * Try the transitions of one kind that start at the same place, in file order (B4).
  * @param sm The state machine.
- * @param idIn The place they start at.
+ * @param id_in The place they start at.
  * @param interrupt Whether to try the interrupts, or the others.
  * @return The first one that is possible, or NULL.
  */
-static const Transition* tryTransitions(StateMachine* sm, int idIn, bool interrupt) {
-    for (const NodeDict* node = sm->m_transitions->m_head; node != NULL; node = node->m_next) {
-        const Transition* transition = (const Transition*)node->m_data;
+static const cs_transition_t* try_transitions(cs_state_machine_t* sm, int id_in, bool interrupt) {
+    for (const cs_node_dict_t* node = sm->transitions->head; node != NULL; node = node->next) {
+        const cs_transition_t* transition = (const cs_transition_t*)node->data;
 
-        if (transition->m_idIn != idIn || transition->m_interrupt != interrupt || isUselessExit(sm, transition)) {
+        if (transition->id_in != id_in || transition->interrupt != interrupt || is_useless_exit(sm, transition)) {
             continue;
         }
 
-        if (isStopRequested(sm)) {
+        if (is_stop_requested(sm)) {
             return NULL;
         }
 
-        if (evaluate(transition) != 0) {
+        if (cs_transition_evaluate(transition) != 0) {
             return transition;
         }
     }
@@ -199,22 +199,22 @@ static const Transition* tryTransitions(StateMachine* sm, int idIn, bool interru
     return NULL;
 }
 
-const Transition* selectTransition(StateMachine* sm) {
-    int active = getActiveID(sm);
+const cs_transition_t* cs_engine_select_transition(cs_state_machine_t* sm) {
+    int active = get_active_id(sm);
 
     if (active == CS_NO_ID) {
-        return tryTransitions(sm, CS_INITIAL, false);
+        return try_transitions(sm, CS_INITIAL, false);
     }
 
-    for (const NodeList* node = sm->m_statesStack->m_head; node != NULL; node = node->m_next) {
-        const Transition* transition = tryTransitions(sm, *(int*)node->m_data, true);
+    for (const cs_node_list_t* node = sm->states_stack->head; node != NULL; node = node->next) {
+        const cs_transition_t* transition = try_transitions(sm, *(int*)node->data, true);
 
         if (transition != NULL) {
             return transition;
         }
     }
 
-    return tryTransitions(sm, sm->m_situation == SITUATION_ENTERED ? -active : active, false);
+    return try_transitions(sm, sm->situation == SITUATION_ENTERED ? -active : active, false);
 }
 
 /**
@@ -224,11 +224,11 @@ const Transition* selectTransition(StateMachine* sm) {
  * @param level The number of states above the one wanted, from 0 for the outermost.
  * @return The state.
  */
-static const State* getStateAtLevel(const StateMachine* sm, int id, int level) {
-    const State* state = findState(sm, id);
+static const cs_state_t* get_state_at_level(const cs_state_machine_t* sm, int id, int level) {
+    const cs_state_t* state = cs_state_machine_find_state(sm, id);
 
-    for (int depth = getDepth(sm, id); depth > level; depth--) {
-        state = findState(sm, state->m_parentId);
+    for (int depth = cs_parents_get_depth(sm, id); depth > level; depth--) {
+        state = cs_state_machine_find_state(sm, state->parent_id);
     }
 
     return state;
@@ -239,13 +239,13 @@ static const State* getStateAtLevel(const StateMachine* sm, int id, int level) {
  * @param sm The state machine.
  * @param id The ID of the state to reach.
  */
-static void goToState(StateMachine* sm, int id) {
-    while (getListSize(sm->m_statesStack) > 0 && !isInside(sm, id, getActiveID(sm))) {
-        popLastToSpare(sm->m_statesStack, sm->m_spareStack);
+static void go_to_state(cs_state_machine_t* sm, int id) {
+    while (cs_generic_list_get_size(sm->states_stack) > 0 && !cs_parents_is_inside(sm, id, get_active_id(sm))) {
+        cs_generic_list_pop_last_to_spare(sm->states_stack, sm->spare_stack);
     }
 
-    for (int level = getListSize(sm->m_statesStack); level <= getDepth(sm, id) && !isStopRequested(sm); level++) {
-        enterState(sm, getStateAtLevel(sm, id, level));
+    for (int level = cs_generic_list_get_size(sm->states_stack); level <= cs_parents_get_depth(sm, id) && !is_stop_requested(sm); level++) {
+        cs_engine_enter_state(sm, get_state_at_level(sm, id, level));
     }
 }
 
@@ -254,37 +254,37 @@ static void goToState(StateMachine* sm, int id) {
  * @param sm The state machine.
  * @param id The ID of the encapsulating state, which is active.
  */
-static void finishInner(StateMachine* sm, int id) {
-    while (getListSize(sm->m_statesStack) > 0 && getActiveID(sm) != id) {
-        popLastToSpare(sm->m_statesStack, sm->m_spareStack);
+static void finish_inner(cs_state_machine_t* sm, int id) {
+    while (cs_generic_list_get_size(sm->states_stack) > 0 && get_active_id(sm) != id) {
+        cs_generic_list_pop_last_to_spare(sm->states_stack, sm->spare_stack);
     }
 
-    sm->m_situation = SITUATION_DONE;
-    reportEvent(sm, CS_EVENT_INNER_FINISHED, CS_NO_ID, id);
+    sm->situation = SITUATION_DONE;
+    cs_report_event(sm, CS_EVENT_INNER_FINISHED, CS_NO_ID, id);
 }
 
-CsStatus takeTransition(StateMachine* sm, const Transition* transition) {
-    reportEvent(sm, CS_EVENT_TRANSITION, transition->m_id, getActiveID(sm));
+cs_status_t cs_engine_take_transition(cs_state_machine_t* sm, const cs_transition_t* transition) {
+    cs_report_event(sm, CS_EVENT_TRANSITION, transition->id, get_active_id(sm));
 
-    if (transition->m_idOut == CS_FINAL) {
+    if (transition->id_out == CS_FINAL) {
         return finish(sm);
     }
 
-    if (transition->m_idOut < 0) {
-        finishInner(sm, -transition->m_idOut);
+    if (transition->id_out < 0) {
+        finish_inner(sm, -transition->id_out);
     } else {
-        goToState(sm, transition->m_idOut);
+        go_to_state(sm, transition->id_out);
     }
 
-    return isStopRequested(sm) ? finish(sm) : CS_STATUS_RUNNING;
+    return is_stop_requested(sm) ? finish(sm) : CS_STATUS_RUNNING;
 }
 
-void enterState(StateMachine* sm, const State* state) {
-    pushFromSpare(sm->m_statesStack, sm->m_spareStack, (void*)&state->m_id);
-    sm->m_situation = state->m_encapsulatedModule ? SITUATION_ENTERED : SITUATION_NONE;
-    reportEvent(sm, CS_EVENT_STATE_ENTERED, CS_NO_ID, state->m_id);
+void cs_engine_enter_state(cs_state_machine_t* sm, const cs_state_t* state) {
+    cs_generic_list_push_from_spare(sm->states_stack, sm->spare_stack, (void*)&state->id);
+    sm->situation = state->encapsulated_module ? SITUATION_ENTERED : SITUATION_NONE;
+    cs_report_event(sm, CS_EVENT_STATE_ENTERED, CS_NO_ID, state->id);
 
-    if (!isStopRequested(sm)) {
-        runAction(state);
+    if (!is_stop_requested(sm)) {
+        cs_state_run_action(state);
     }
 }

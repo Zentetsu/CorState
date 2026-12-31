@@ -1,11 +1,11 @@
 """
-File: Parents.py
+File: parents.py
 Created Date: Tuesday, December 22nd 2026, 9:04:11 pm
 Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -39,15 +39,15 @@ Date      	By	Comments
 
 from typing import Dict, List, Optional
 
-from .CorStateError import ErrorCode, SMIntegrityError
-from .State import State
-from .Transition import Transition
-from .Types import FINAL, INITIAL
+from .corstate_error import ErrorCode, SMIntegrityError
+from .state import State
+from .transition import Transition
+from .types import FINAL, INITIAL
 
 PARENT_ADVICE = "; no state has a `parent` key, so the machine may not be read as it was drawn: add `parent` keys"
 
 
-def hasParents(states: List[State]) -> bool:
+def has_parents(states: List[State]) -> bool:
     """Check whether the parents are given, by one state at least.
 
     Args:
@@ -57,10 +57,10 @@ def hasParents(states: List[State]) -> bool:
         bool: False when they have to be worked out
 
     """
-    return any(state.getParent() is not None for state in states)
+    return any(state.get_parent() is not None for state in states)
 
 
-def inferParents(states: Dict[int, State], transitions: List[Transition]) -> Dict[int, Optional[int]]:
+def infer_parents(states: Dict[int, State], transitions: List[Transition]) -> Dict[int, Optional[int]]:
     """Work out the parents by following the transitions from the start of each level.
 
     Args:
@@ -74,10 +74,10 @@ def inferParents(states: Dict[int, State], transitions: List[Transition]) -> Dic
         SMIntegrityError: when a state is reached at two levels
 
     """
-    targets = {stateId: [] for stateId in states}
+    targets = {state_id: [] for state_id in states}
     waiting = []
     for transition in transitions:
-        origin, target = transition.getInOutID()
+        origin, target = transition.get_in_out_id()
         if target == FINAL or target < 0:
             continue
         if origin == INITIAL:
@@ -89,17 +89,17 @@ def inferParents(states: Dict[int, State], transitions: List[Transition]) -> Dic
 
     levels = {}
     while waiting:
-        stateId, level = waiting.pop()
-        if stateId not in levels:
-            levels[stateId] = level
-            waiting += [(target, level) for target in targets[stateId]]
-        elif levels[stateId] != level:
-            raise SMIntegrityError(ErrorCode.AMBIGUOUS_PARENT, f"state {states[stateId].getLabel()} is reached at two levels{PARENT_ADVICE}", stateId)
+        state_id, level = waiting.pop()
+        if state_id not in levels:
+            levels[state_id] = level
+            waiting += [(target, level) for target in targets[state_id]]
+        elif levels[state_id] != level:
+            raise SMIntegrityError(ErrorCode.AMBIGUOUS_PARENT, f"state {states[state_id].get_label()} is reached at two levels{PARENT_ADVICE}", state_id)
 
-    return {stateId: levels.get(stateId) for stateId in states}
+    return {state_id: levels.get(state_id) for state_id in states}
 
 
-def findLoop(parents: Dict[int, Optional[int]]) -> Optional[int]:
+def find_loop(parents: Dict[int, Optional[int]]) -> Optional[int]:
     """Look for states that contain each other.
 
     Args:
@@ -110,31 +110,31 @@ def findLoop(parents: Dict[int, Optional[int]]) -> Optional[int]:
 
     """
     safe = {None}
-    for stateId in parents:
+    for state_id in parents:
         path = {}
-        while stateId not in safe:
-            if stateId in path:
-                return stateId
-            path[stateId] = True
-            stateId = parents[stateId]
+        while state_id not in safe:
+            if state_id in path:
+                return state_id
+            path[state_id] = True
+            state_id = parents[state_id]
         safe.update(path)
     return None
 
 
-def findPath(parents: Dict[int, Optional[int]], stateId: int) -> List[int]:
+def find_path(parents: Dict[int, Optional[int]], state_id: int) -> List[int]:
     """List a state and those that contain it.
 
     Args:
         parents (Dict[int, Optional[int]]): container of each state, without loop
-        stateId (int): ID of the state
+        state_id (int): ID of the state
 
     Returns:
         List[int]: IDs, from the outermost container to the state itself
 
     """
     path = []
-    while stateId is not None:
-        path.append(stateId)
-        stateId = parents[stateId]
+    while state_id is not None:
+        path.append(state_id)
+        state_id = parents[state_id]
     path.reverse()
     return path

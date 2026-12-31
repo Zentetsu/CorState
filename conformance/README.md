@@ -16,15 +16,15 @@ cases that the Python and the C version must both pass.
 
     python3 conformance/run.py reference         # the model: must always pass
     python3 conformance/run.py cs                # the C library of this repository, project/cs
-    python3 conformance/run.py python            # the Python package of this repository, python/CorState
+    python3 conformance/run.py python            # the Python package of this repository, python/corstate
     python3 conformance/run.py python -v b9 d2   # cases starting with b9 or d2, with traces
 
-The `cs` target compiles the sources of `project/cs` with `targets/csHarness.c` in a
-temporary folder, and loads each case with `csLoadJSONFile`, then drives it with
-`csStep`. It only needs a C compiler. Every case must pass.
+The `cs` target compiles the sources of `project/cs` with `targets/cs_harness.c` in a
+temporary folder, and loads each case with `cs_load_json_file`, then drives it with
+`cs_step`. It only needs a C compiler. Every case must pass.
 
 The `python` target writes each case as a machine file, with a Python file that holds its
-functions, in a new temporary folder. It loads the machine with `loadJSON`, then drives it with
+functions, in a new temporary folder. It loads the machine with `load_json`, then drives it with
 `step`. A case with its own `text` names a C header and a C source, which C does not read when
 it loads: the target puts the name of the Python file in their place. Every case must pass.
 

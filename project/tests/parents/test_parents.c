@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -41,106 +41,106 @@
 #include "support/support.h"
 #include "unity.h"
 
-static StateMachine* sm = NULL;
+static cs_state_machine_t* sm = NULL;
 
 /**
  * Create a machine before each test.
  */
-void setUp(void) { sm = csCreateStateMachine("parents"); }
+void setUp(void) { sm = cs_create_state_machine("parents"); }
 
 /**
  * Free the machine after each test.
  */
-void tearDown(void) { csFreeStateMachine(&sm); }
+void tearDown(void) { cs_free_state_machine(&sm); }
 
 /**
  * Build a machine of three levels without parents: 1 -> 2 { 3 { 4 -> 5 } }, and the state 6 that nothing reaches.
  */
-static void buildThreeLevels(void) {
+static void build_three_levels(void) {
     for (int id = 1; id <= 6; id++) {
-        addState(sm, id, CS_NO_ID, id == 2 || id == 3, NULL);
+        cs_support_add_state(sm, id, CS_NO_ID, id == 2 || id == 3, NULL);
     }
 
-    addTransition(sm, 0, CS_INITIAL, 1, NULL);
-    addTransition(sm, 1, 1, 2, NULL);
-    addTransition(sm, 2, -2, 3, NULL);
-    addTransition(sm, 3, -3, 4, NULL);
-    addTransition(sm, 4, 4, 5, NULL);
-    addTransition(sm, 5, 5, -3, NULL);
-    addTransition(sm, 6, 3, -2, NULL);
-    addTransition(sm, 7, 2, CS_FINAL, NULL);
+    cs_support_add_transition(sm, 0, CS_INITIAL, 1, NULL);
+    cs_support_add_transition(sm, 1, 1, 2, NULL);
+    cs_support_add_transition(sm, 2, -2, 3, NULL);
+    cs_support_add_transition(sm, 3, -3, 4, NULL);
+    cs_support_add_transition(sm, 4, 4, 5, NULL);
+    cs_support_add_transition(sm, 5, 5, -3, NULL);
+    cs_support_add_transition(sm, 6, 3, -2, NULL);
+    cs_support_add_transition(sm, 7, 2, CS_FINAL, NULL);
 }
 
 /**
  * The container of each state is found at any depth, and a state never reached is at the top level.
  */
-static void testInferParents(void) {
+static void test_infer_parents(void) {
     const int parents[] = {CS_NO_ID, CS_NO_ID, 2, 3, 3, CS_NO_ID};
 
-    buildThreeLevels();
-    TEST_ASSERT_FALSE(hasParents(sm));
-    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, inferParents(sm));
-    TEST_ASSERT_TRUE(hasParents(sm));
+    build_three_levels();
+    TEST_ASSERT_FALSE(cs_parents_has_parents(sm));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_OK, cs_parents_infer(sm));
+    TEST_ASSERT_TRUE(cs_parents_has_parents(sm));
 
     for (int id = 1; id <= 6; id++) {
-        TEST_ASSERT_EQUAL_INT(parents[id - 1], findState(sm, id)->m_parentId);
+        TEST_ASSERT_EQUAL_INT(parents[id - 1], cs_state_machine_find_state(sm, id)->parent_id);
     }
 }
 
 /**
  * A state reached at two levels is refused, and the message asks for parent keys.
  */
-static void testAmbiguousParent(void) {
-    buildThreeLevels();
-    addTransition(sm, 8, 1, 4, NULL);
+static void test_ambiguous_parent(void) {
+    build_three_levels();
+    cs_support_add_transition(sm, 8, 1, 4, NULL);
 
-    TEST_ASSERT_EQUAL_INT(CS_ERR_AMBIGUOUS_PARENT, inferParents(sm));
-    TEST_ASSERT_EQUAL_INT(4, csGetError(sm)->m_stateId);
-    TEST_ASSERT_NOT_NULL(strstr(csGetError(sm)->m_message, "add `parent` keys"));
+    TEST_ASSERT_EQUAL_INT(CS_ERR_AMBIGUOUS_PARENT, cs_parents_infer(sm));
+    TEST_ASSERT_EQUAL_INT(4, cs_get_error(sm)->state_id);
+    TEST_ASSERT_NOT_NULL(strstr(cs_get_error(sm)->message, "add `parent` keys"));
 }
 
 /**
  * Inferred parents are forgotten before a new check, given ones are not.
  */
-static void testForgetInferredParents(void) {
-    buildThreeLevels();
-    inferParents(sm);
-    TEST_ASSERT_TRUE(strlen(getParentAdvice(sm)) > 0);
+static void test_forget_inferred_parents(void) {
+    build_three_levels();
+    cs_parents_infer(sm);
+    TEST_ASSERT_TRUE(strlen(cs_parents_get_parent_advice(sm)) > 0);
 
-    forgetInferredParents(sm);
-    TEST_ASSERT_FALSE(hasParents(sm));
-    TEST_ASSERT_EQUAL_STRING("", getParentAdvice(sm));
+    cs_parents_forget_inferred(sm);
+    TEST_ASSERT_FALSE(cs_parents_has_parents(sm));
+    TEST_ASSERT_EQUAL_STRING("", cs_parents_get_parent_advice(sm));
 
-    csSetStParent(findState(sm, 3), 2);
-    forgetInferredParents(sm);
-    TEST_ASSERT_EQUAL_INT(2, findState(sm, 3)->m_parentId);
+    cs_set_st_parent(cs_state_machine_find_state(sm, 3), 2);
+    cs_parents_forget_inferred(sm);
+    TEST_ASSERT_EQUAL_INT(2, cs_state_machine_find_state(sm, 3)->parent_id);
 }
 
 /**
  * A state is inside all its containers, but not inside itself nor its neighbours.
  */
-static void testIsInside(void) {
-    buildThreeLevels();
-    inferParents(sm);
+static void test_is_inside(void) {
+    build_three_levels();
+    cs_parents_infer(sm);
 
-    TEST_ASSERT_TRUE(isInside(sm, 4, 3));
-    TEST_ASSERT_TRUE(isInside(sm, 4, 2));
-    TEST_ASSERT_FALSE(isInside(sm, 4, 4));
-    TEST_ASSERT_FALSE(isInside(sm, 4, 5));
-    TEST_ASSERT_FALSE(isInside(sm, 2, 3));
-    TEST_ASSERT_FALSE(isInside(sm, 1, 2));
+    TEST_ASSERT_TRUE(cs_parents_is_inside(sm, 4, 3));
+    TEST_ASSERT_TRUE(cs_parents_is_inside(sm, 4, 2));
+    TEST_ASSERT_FALSE(cs_parents_is_inside(sm, 4, 4));
+    TEST_ASSERT_FALSE(cs_parents_is_inside(sm, 4, 5));
+    TEST_ASSERT_FALSE(cs_parents_is_inside(sm, 2, 3));
+    TEST_ASSERT_FALSE(cs_parents_is_inside(sm, 1, 2));
 }
 
 /**
  * The depth is the number of containers.
  */
-static void testGetDepth(void) {
-    buildThreeLevels();
-    inferParents(sm);
+static void test_get_depth(void) {
+    build_three_levels();
+    cs_parents_infer(sm);
 
-    TEST_ASSERT_EQUAL_INT(0, getDepth(sm, 2));
-    TEST_ASSERT_EQUAL_INT(1, getDepth(sm, 3));
-    TEST_ASSERT_EQUAL_INT(2, getDepth(sm, 5));
+    TEST_ASSERT_EQUAL_INT(0, cs_parents_get_depth(sm, 2));
+    TEST_ASSERT_EQUAL_INT(1, cs_parents_get_depth(sm, 3));
+    TEST_ASSERT_EQUAL_INT(2, cs_parents_get_depth(sm, 5));
 }
 
 /**
@@ -148,8 +148,8 @@ static void testGetDepth(void) {
  * @param argument Receives the error code.
  * @return NULL.
  */
-static void* checkInThread(void* argument) {
-    *(CsError*)argument = inferParents(sm);
+static void* check_in_thread(void* argument) {
+    *(cs_err_t*)argument = cs_parents_infer(sm);
 
     return NULL;
 }
@@ -157,24 +157,24 @@ static void* checkInThread(void* argument) {
 /**
  * The parents of a long chain of states are worked out on a small stack: its length does not depend on the file.
  */
-static void testLongChain(void) {
+static void test_long_chain(void) {
     pthread_attr_t attributes;
     pthread_t thread;
-    CsError error = CS_ERR_BLOCKED;
+    cs_err_t error = CS_ERR_BLOCKED;
 
     for (int id = 1; id <= 3000; id++) {
-        addState(sm, id, CS_NO_ID, false, NULL);
-        addTransition(sm, id, id == 1 ? CS_INITIAL : id - 1, id, NULL);
+        cs_support_add_state(sm, id, CS_NO_ID, false, NULL);
+        cs_support_add_transition(sm, id, id == 1 ? CS_INITIAL : id - 1, id, NULL);
     }
 
     pthread_attr_init(&attributes);
     TEST_ASSERT_EQUAL_INT(0, pthread_attr_setstacksize(&attributes, 128 * 1024));
-    TEST_ASSERT_EQUAL_INT(0, pthread_create(&thread, &attributes, checkInThread, &error));
+    TEST_ASSERT_EQUAL_INT(0, pthread_create(&thread, &attributes, check_in_thread, &error));
     pthread_join(thread, NULL);
     pthread_attr_destroy(&attributes);
 
     TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, error);
-    TEST_ASSERT_TRUE(findState(sm, 3000)->m_parentInferred);
+    TEST_ASSERT_TRUE(cs_state_machine_find_state(sm, 3000)->parent_inferred);
 }
 
 /**
@@ -184,12 +184,12 @@ static void testLongChain(void) {
 int main(void) {
     UNITY_BEGIN();
 
-    RUN_TEST(testInferParents);
-    RUN_TEST(testAmbiguousParent);
-    RUN_TEST(testForgetInferredParents);
-    RUN_TEST(testIsInside);
-    RUN_TEST(testGetDepth);
-    RUN_TEST(testLongChain);
+    RUN_TEST(test_infer_parents);
+    RUN_TEST(test_ambiguous_parent);
+    RUN_TEST(test_forget_inferred_parents);
+    RUN_TEST(test_is_inside);
+    RUN_TEST(test_get_depth);
+    RUN_TEST(test_long_chain);
 
     return UNITY_END();
 }

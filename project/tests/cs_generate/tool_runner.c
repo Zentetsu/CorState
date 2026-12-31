@@ -1,11 +1,11 @@
 /*
- * File: toolRunner.c
+ * File: tool_runner.c
  * Created Date: Tuesday, December 22nd 2026, 4:47:17 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,7 +34,7 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#include "generateStateMachine/toolRunner.h"
+#include "cs_generate/tool_runner.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,7 +48,7 @@
 
 static char folder[1024];
 static char texts[TEXT_COUNT][TEXT_SIZE];
-static int nextText = 0;
+static int next_text = 0;
 
 /**
  * Open a file of the folder of the test.
@@ -56,7 +56,7 @@ static int nextText = 0;
  * @param mode The mode of fopen.
  * @return The file, or NULL.
  */
-static FILE* openFile(const char* name, const char* mode) {
+static FILE* open_file(const char* name, const char* mode) {
     char path[2048];
 
     snprintf(path, sizeof(path), "%s/%s", folder, name);
@@ -64,7 +64,7 @@ static FILE* openFile(const char* name, const char* mode) {
     return fopen(path, mode);
 }
 
-void openFolder(void) {
+void cs_tool_runner_open_folder(void) {
     snprintf(folder, sizeof(folder), "%s/tool_XXXXXX", CS_TEST_OUTPUT_DIR);
 
     if (mkdtemp(folder) == NULL) {
@@ -78,23 +78,23 @@ void openFolder(void) {
     }
 }
 
-void closeFolder(void) {
-    if (runCommand("chmod -R u+w . && rm -rf \"$(dirname \"$PWD\")\"") != 0) {
+void cs_tool_runner_close_folder(void) {
+    if (cs_tool_runner_run_command("chmod -R u+w . && rm -rf \"$(dirname \"$PWD\")\"") != 0) {
         abort();
     }
 }
 
-void putFile(const char* name, const char* text) {
-    FILE* file = openFile(name, "w");
+void cs_tool_runner_put_file(const char* name, const char* text) {
+    FILE* file = open_file(name, "w");
 
     if (file == NULL || fputs(text, file) < 0 || fclose(file) != 0) {
         abort();
     }
 }
 
-const char* getFile(const char* name) {
-    FILE* file = openFile(name, "r");
-    char* text = texts[nextText];
+const char* cs_tool_runner_get_file(const char* name) {
+    FILE* file = open_file(name, "r");
+    char* text = texts[next_text];
 
     if (file == NULL) {
         return NULL;
@@ -102,22 +102,22 @@ const char* getFile(const char* name) {
 
     text[fread(text, 1, TEXT_SIZE - 1, file)] = '\0';
     fclose(file);
-    nextText = (nextText + 1) % TEXT_COUNT;
+    next_text = (next_text + 1) % TEXT_COUNT;
 
     return text;
 }
 
-void putMachine(const char* header, const char* source, const char* action, const char* in, const char* out) {
+void cs_tool_runner_put_machine(const char* header, const char* source, const char* action, const char* in, const char* out) {
     char text[4096];
 
     snprintf(text, sizeof(text),
              "{\"SM\": {\"path\": [\"%s\", \"%s\"], \"StateMachine\": {\"Variable\": {}, \"State\": {\"s\": {\"id\": 1, \"action\": \"%s\"}}, \"Transition\": {"
              "\"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"%s\"}, \"out\": {\"id\": 1, \"id_in\": 1, \"id_out\": \"inf\", \"evaluation\": \"%s\"}}}}}",
              header, source, action, in, out);
-    putFile("machine.json", text);
+    cs_tool_runner_put_file("machine.json", text);
 }
 
-int runCommand(const char* command) {
+int cs_tool_runner_run_command(const char* command) {
     char line[8192];
 
     snprintf(line, sizeof(line), "cd \"%s\" && { %s; } >output 2>errors", folder, command);
@@ -126,10 +126,10 @@ int runCommand(const char* command) {
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
-int runTool(const char* arguments) {
+int cs_tool_runner_run_tool(const char* arguments) {
     char command[3072];
 
     snprintf(command, sizeof(command), "\"%s\" %s", CS_TOOL_PATH, arguments);
 
-    return runCommand(command);
+    return cs_tool_runner_run_command(command);
 }

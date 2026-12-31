@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -38,13 +38,13 @@
 
 /* The functions named by test_2.json. */
 
-static int enteredS0 = 0;
-static int enteredS2 = 0;
+static int entered_s0 = 0;
+static int entered_s2 = 0;
 
 /**
  * Action of the state s0.
  */
-CS_ACTION(fa20) { enteredS0 = 1; }
+CS_ACTION(fa20) { entered_s0 = 1; }
 
 /**
  * Action of the state s1.
@@ -54,7 +54,7 @@ CS_ACTION(fa21) {}
 /**
  * Action of the state s2.
  */
-CS_ACTION(fa22) { enteredS2 = 1; }
+CS_ACTION(fa22) { entered_s2 = 1; }
 
 /**
  * Action of the state s3.
@@ -81,7 +81,7 @@ CS_EVALUATION(ft20) { return 1; }
  * Evaluation of the transition t0, true once s0 was entered.
  * @return Whether that state was entered.
  */
-CS_EVALUATION(ft21) { return enteredS0; }
+CS_EVALUATION(ft21) { return entered_s0; }
 
 /**
  * Evaluation of the transition t1.
@@ -93,7 +93,7 @@ CS_EVALUATION(ft22) { return 1; }
  * Evaluation of the transition t2, true once s2 was entered.
  * @return Whether that state was entered.
  */
-CS_EVALUATION(ft23) { return enteredS2; }
+CS_EVALUATION(ft23) { return entered_s2; }
 
 /**
  * Evaluation of the transition t3.

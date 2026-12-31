@@ -1,11 +1,11 @@
 /*
- * File: csHarness.c
+ * File: cs_harness.c
  * Created Date: Tuesday, December 22nd 2026, 3:41:28 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -40,7 +40,7 @@
  * Arguments: <JSON file> <strict> <number of starts> <steps for each start, or 0 to run until the end>
  *            <function that requests a stop: A<n>, E<n> or -> [<trace file> <size of the trace> <grouped>]
  *
- * The file names the functions csAction<n> and csEvaluation<n>, numbered from 0. Standard input, one line per
+ * The file names the functions cs_action<n> and cs_evaluation<n>, numbered from 0. Standard input, one line per
  * evaluation, in that order:
  *   <number of answers> <answers...>
  *
@@ -65,20 +65,20 @@
 #define MAX_STEPS 1000
 
 static int answers[MAX][MAX_ANSWERS];
-static int answerCount[MAX];
-static int nextAnswer[MAX];
-static StateMachine* sm = NULL;
-static char stopLetter = '-';
-static int stopNumber = -1;
+static int answer_count[MAX];
+static int next_answer[MAX];
+static cs_state_machine_t* sm = NULL;
+static char stop_letter = '-';
+static int stop_number = -1;
 
 /**
  * Request a stop, if the function that is running is the one that must do it.
  * @param letter A for an action, E for an evaluation.
  * @param n The number of the function.
  */
-static void stopIfAsked(char letter, int n) {
-    if (letter == stopLetter && n == stopNumber) {
-        csStop(sm);
+static void stop_if_asked(char letter, int n) {
+    if (letter == stop_letter && n == stop_number) {
+        cs_stop(sm);
     }
 }
 
@@ -86,9 +86,9 @@ static void stopIfAsked(char letter, int n) {
  * Report the call of an action.
  * @param n The number of the action.
  */
-static void logAction(int n) {
+static void log_action(int n) {
     printf("A %d\n", n);
-    stopIfAsked('A', n);
+    stop_if_asked('A', n);
 }
 
 /**
@@ -96,20 +96,20 @@ static void logAction(int n) {
  * @param n The number of the evaluation.
  * @return The answer.
  */
-static int logEvaluation(int n) {
+static int log_evaluation(int n) {
     printf("E %d\n", n);
-    int answer = answers[n][nextAnswer[n]];
-    if (nextAnswer[n] < answerCount[n] - 1) {
-        nextAnswer[n]++;
+    int answer = answers[n][next_answer[n]];
+    if (next_answer[n] < answer_count[n] - 1) {
+        next_answer[n]++;
     }
-    stopIfAsked('E', n);
+    stop_if_asked('E', n);
     return answer;
 }
 
 /* The library finds functions without arguments by their names: one pair per number is needed. */
-#define PAIR(n)                              \
-    CS_ACTION(csAction##n) { logAction(n); } \
-    CS_EVALUATION(csEvaluation##n) { return logEvaluation(n); }
+#define PAIR(n)                                \
+    CS_ACTION(cs_action##n) { log_action(n); } \
+    CS_EVALUATION(cs_evaluation##n) { return log_evaluation(n); }
 PAIR(0)
 PAIR(1)
 PAIR(2)
@@ -147,7 +147,7 @@ PAIR(31)
  * Read the answers of the evaluations from the standard input.
  * @return Whether the input was right.
  */
-static bool readAnswers(void) {
+static bool read_answers(void) {
     int count = 0;
 
     for (int n = 0; scanf("%d", &count) == 1; n++) {
@@ -155,7 +155,7 @@ static bool readAnswers(void) {
             return false;
         }
 
-        answerCount[n] = count;
+        answer_count[n] = count;
         for (int i = 0; i < count; i++) {
             if (scanf("%d", &answers[n][i]) != 1) {
                 return false;
@@ -171,12 +171,12 @@ static bool readAnswers(void) {
  * @param steps The number of steps, or 0 to run until the end.
  * @return The word for the result.
  */
-static const char* runSteps(int steps) {
+static const char* run_steps(int steps) {
     const char* words[] = {"running", "finished", "error"};
-    CsStatus status = CS_STATUS_RUNNING;
+    cs_status_t status = CS_STATUS_RUNNING;
 
     for (int i = 0; i < (steps > 0 ? steps : MAX_STEPS); i++) {
-        status = csStep(sm);
+        status = cs_step(sm);
         puts("step");
         if (steps == 0 && status != CS_STATUS_RUNNING) {
             break;
@@ -194,39 +194,39 @@ static const char* runSteps(int steps) {
  */
 int main(int argc, char* argv[]) {
     setvbuf(stdout, NULL, _IONBF, 0);
-    bool isTraced = argc == 9;
-    if ((argc != 6 && !isTraced) || !readAnswers()) {
-        fputs("csHarness: bad input\n", stderr);
+    bool is_traced = argc == 9;
+    if ((argc != 6 && !is_traced) || !read_answers()) {
+        fputs("cs_harness: bad input\n", stderr);
         return 2;
     }
 
-    stopLetter = argv[5][0];
-    stopNumber = atoi(argv[5] + 1);
-    sm = csCreateStateMachine("conformance");
-    CsError error = csLoadJSONFile(sm, argv[1], atoi(argv[2]) != 0);
+    stop_letter = argv[5][0];
+    stop_number = atoi(argv[5] + 1);
+    sm = cs_create_state_machine("conformance");
+    cs_err_t error = cs_load_json_file(sm, argv[1], atoi(argv[2]) != 0);
 
     if (error != CS_ERR_OK) {
         puts("refused");
     } else {
         const char* result = "";
-        if (isTraced && csStartTrace(sm, atoi(argv[7]), atoi(argv[8]) != 0) != CS_ERR_OK) {
+        if (is_traced && cs_start_trace(sm, atoi(argv[7]), atoi(argv[8]) != 0) != CS_ERR_OK) {
             return 3;
         }
         for (int i = 0; i < atoi(argv[3]); i++) {
             if (i > 0) {
                 puts("(start-again)");
-                csRestart(sm);
+                cs_restart(sm);
             }
-            result = runSteps(atoi(argv[4]));
+            result = run_steps(atoi(argv[4]));
         }
         puts(result);
-        if (isTraced && csSaveTrace(sm, argv[6]) != CS_ERR_OK) {
+        if (is_traced && cs_save_trace(sm, argv[6]) != CS_ERR_OK) {
             return 3;
         }
     }
 
-    printf("blocked %d\ncode %d\nmessage\n%s", csGetError(sm)->m_stateId, csGetError(sm)->m_code, csGetError(sm)->m_message);
-    csFreeStateMachine(&sm);
+    printf("blocked %d\ncode %d\nmessage\n%s", cs_get_error(sm)->state_id, cs_get_error(sm)->code, cs_get_error(sm)->message);
+    cs_free_state_machine(&sm);
 
     return 0;
 }

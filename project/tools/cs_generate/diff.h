@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,16 +34,16 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef DIFF_H
-#define DIFF_H
+#ifndef CS_DIFF_H
+#define CS_DIFF_H
 
 /**
  * Print what changes in a file, on the standard output, as diff -u and patch write it. Nothing is printed when the texts are the
  * same.
  * @param path The path to the file.
- * @param oldText What it contains.
- * @param newText What it would contain.
+ * @param old_text What it contains.
+ * @param new_text What it would contain.
  */
-void printDiff(const char* path, const char* oldText, const char* newText);
+void csg_diff_print(const char* path, const char* old_text, const char* new_text);
 
-#endif /* DIFF_H */
+#endif /* CS_DIFF_H */

@@ -1,11 +1,11 @@
 /*
- * File: robotMachine.hpp
+ * File: robot_machine.hpp
  * Created Date: Tuesday, December 22nd 2026, 4:09:11 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Fri Dec 25 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -46,7 +46,7 @@
 #define HAND_UNDERSCORE ""
 #endif
 
-/* The functions named by robot.json, as a C++ program declares them. robotMachine.h is its C twin, where they are written in the same way. */
+/* The functions named by robot.json, as a C++ program declares them. robot_machine.h is its C twin, where they are written in the same way. */
 
 /**
  * Action of the state read: note that the configuration was read.
@@ -55,7 +55,7 @@ CS_ACTION(readConfig);
 
 /**
  * Evaluation of the transition go.
- * @return Whether the configuration is valid, as chosen by setConfigValid.
+ * @return Whether the configuration is valid, as chosen by set_config_valid.
  */
 CS_EVALUATION(validConfig);
 
@@ -81,38 +81,38 @@ CS_ACTION(moveRobot);
 }
 
 /**
- * Action named by robot_old.json that is not written with a macro, so csLoadJSONFile does not find it.
+ * Action named by robot_old.json that is not written with a macro, so cs_load_json_file does not find it.
  */
 void forgottenMacro() asm("forgottenMacro");
 
 /**
- * Action named by robot_hand.json, written by hand under the symbol that csLoadJSONFile looks for.
+ * Action named by robot_hand.json, written by hand under the symbol that cs_load_json_file looks for.
  */
-extern "C" void csAction_moveByHand();
+extern "C" void cs_action_moveByHand();
 
 /**
- * Evaluation named by robot_hand.json, written by hand under the symbol that csLoadJSONFile looks for.
+ * Evaluation named by robot_hand.json, written by hand under the symbol that cs_load_json_file looks for.
  * @return 1, always true.
  */
-int validByHand() asm(HAND_UNDERSCORE "csEvaluation_validByHand");
+int validByHand() asm(HAND_UNDERSCORE "cs_evaluation_validByHand");
 
 /* What only the tests call needs no macro. */
 
 /**
  * Forget the actions that ran, and make the configuration valid.
  */
-void resetRobot();
+void reset_robot();
 
 /**
  * Choose the answer of validConfig.
- * @param isValid 1 for a valid configuration, 0 for a wrong one.
+ * @param is_valid 1 for a valid configuration, 0 for a wrong one.
  */
-void setConfigValid(int isValid);
+void set_config_valid(int is_valid);
 
 /**
  * Get the actions that ran.
  * @return One word for each, separated by one space.
  */
-const char* getRobotLog();
+const char* get_robot_log();
 
 #endif /* ROBOT_MACHINE_HPP */

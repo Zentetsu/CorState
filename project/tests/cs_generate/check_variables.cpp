@@ -1,11 +1,11 @@
 /*
- * File: checkVariables.cpp
+ * File: check_variables.cpp
  * Created Date: Wednesday, December 23rd 2026, 10:05:00 am
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -52,21 +52,21 @@ static const int* const integers[] = {&one, &hundred, &minusZero, &maximum, &min
 static const double* const reals[] = {&half, &tenth, &sum, &beyond, &light};
 
 /**
- * Compare the variables that generateStateMachine wrote, once compiled, with the values of the machine file.
+ * Compare the variables that cs_generate wrote, once compiled, with the values of the machine file.
  * @return The number of wrong values.
  */
 int main(void) {
-    const int wantedIntegers[] = {1, 100, 0, 2147483647, -2147483647 - 1};
-    const double wantedReals[] = {0.5, -0.1, 0.30000000000000004, 2147483646.5, 1.5e-300};
-    int wrongCount = !*flags[0] + *flags[1];
+    const int wanted_integers[] = {1, 100, 0, 2147483647, -2147483647 - 1};
+    const double wanted_reals[] = {0.5, -0.1, 0.30000000000000004, 2147483646.5, 1.5e-300};
+    int wrong_count = !*flags[0] + *flags[1];
 
     for (int i = 0; i < 5; i++) {
-        wrongCount += *integers[i] != wantedIntegers[i];
-        wrongCount += memcmp(reals[i], &wantedReals[i], sizeof(double)) != 0;
+        wrong_count += *integers[i] != wanted_integers[i];
+        wrong_count += memcmp(reals[i], &wanted_reals[i], sizeof(double)) != 0;
     }
 
-    wrongCount += *texts[0] != "caf\303\251 \"1\"";
-    printf("%d wrong values\n", wrongCount);
+    wrong_count += *texts[0] != "caf\303\251 \"1\"";
+    printf("%d wrong values\n", wrong_count);
 
-    return wrongCount;
+    return wrong_count;
 }

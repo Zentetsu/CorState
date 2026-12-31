@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Fri Dec 25 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -44,63 +44,63 @@
 #include "util.h"
 
 /* What a pair of braces contains. */
-typedef enum ScopeType {
+typedef enum {
     SCOPE_C,         /* extern "C" { } */
     SCOPE_CPP,       /* extern "C++" { } */
     SCOPE_NAMESPACE, /* namespace { } */
     SCOPE_BODY,      /* a function body, after which the declaration is over */
     SCOPE_OTHER      /* a class, an enumeration, a list of values: the declaration goes on after it */
-} ScopeType;
+} scope_type_t;
 
 /* What the next pair of parentheses is, from the word before it. */
-typedef enum GroupType { GROUP_PARAMETERS, GROUP_ATTRIBUTE, GROUP_LABEL, GROUP_TYPE, GROUP_MACRO } GroupType;
+typedef enum { GROUP_PARAMETERS, GROUP_ATTRIBUTE, GROUP_LABEL, GROUP_TYPE, GROUP_MACRO } group_type_t;
 
 /* The declaration being read, up to its semicolon or its body. */
-typedef struct Declaration {
-    size_t m_tokenCount;
-    size_t m_start;         /* the first word */
-    Token m_word;           /* the last word */
-    bool m_isAfterType;     /* the last token can end a type */
-    bool m_isWordAfterType; /* the last word follows a type, as the name of a function does */
-    bool m_isWordLast;      /* nothing follows the last word yet */
-    bool m_hasParameters;   /* a pair of parentheses was seen */
-    bool m_isAssigned;      /* what follows is a value */
-    bool m_isTypedef;
-    bool m_isNamespace;
-    bool m_isOperator; /* defines an operator, whose name may contain = */
-    bool m_isStatic;
-    bool m_isInline;
-    bool m_isExtern;
-    bool m_isWordUnknown; /* the last word is not of the language */
-    bool m_isUnsure;      /* another one was not */
-    bool m_hasAttribute;
-    bool m_isExternC;
-    bool m_isExternCpp;
-    GroupType m_group;
-    FunctionMacro m_macro;
-    Token m_function; /* the function found, of length 0 when there is none */
-} Declaration;
+typedef struct {
+    size_t token_count;
+    size_t start;            /* the first word */
+    cs_token_t word;         /* the last word */
+    bool is_after_type;      /* the last token can end a type */
+    bool is_word_after_type; /* the last word follows a type, as the name of a function does */
+    bool is_word_last;       /* nothing follows the last word yet */
+    bool has_parameters;     /* a pair of parentheses was seen */
+    bool is_assigned;        /* what follows is a value */
+    bool is_typedef;
+    bool is_namespace;
+    bool is_operator; /* defines an operator, whose name may contain = */
+    bool is_static;
+    bool is_inline;
+    bool is_extern;
+    bool is_word_unknown; /* the last word is not of the language */
+    bool is_unsure;       /* another one was not */
+    bool has_attribute;
+    bool is_extern_c;
+    bool is_extern_cpp;
+    group_type_t group;
+    cs_function_macro_t macro;
+    cs_token_t function; /* the function found, of length 0 when there is none */
+} declaration_t;
 
-typedef struct Scanner {
-    const char* m_text;
-    Scan* m_scan;
-    ScopeType* m_scopes;
-    size_t m_scopeCount;
-    size_t m_parentheses;
-    size_t m_brackets;
-    size_t m_angles;           /* of the parameters of a template */
-    size_t m_angleParentheses; /* open between these angles, where < and > compare */
-    size_t m_conditions;
-    size_t m_skipped; /* the number of #if open when #if 0 was met, or 0 */
-    bool m_isLineStart;
-    bool m_isUnsure; /* a word alone on its line may be a macro that opens extern "C" */
-    bool m_isInDirective;
-    Directive m_directive;
-    size_t m_argumentStart;
-    Declaration m_declaration;
-    char* m_label; /* of the function of the declaration, or NULL when there is none */
-    size_t m_labelLength;
-} Scanner;
+typedef struct {
+    const char* text;
+    cs_scan_t* scan;
+    scope_type_t* scopes;
+    size_t scope_count;
+    size_t parentheses;
+    size_t brackets;
+    size_t angles;            /* of the parameters of a template */
+    size_t angle_parentheses; /* open between these angles, where < and > compare */
+    size_t conditions;
+    size_t skipped; /* the number of #if open when #if 0 was met, or 0 */
+    bool is_line_start;
+    bool is_unsure; /* a word alone on its line may be a macro that opens extern "C" */
+    bool is_in_directive;
+    cs_directive_t directive;
+    size_t argument_start;
+    declaration_t declaration;
+    char* label; /* of the function of the declaration, or NULL when there is none */
+    size_t label_length;
+} scanner_t;
 
 /**
  * Note why the text cannot be completed. Only the first reason is kept.
@@ -108,16 +108,16 @@ typedef struct Scanner {
  * @param position Where it is.
  * @param problem The reason.
  */
-static void setProblem(Scanner* scanner, const char* position, const char* problem) {
-    if (scanner->m_scan->m_problem != NULL) {
+static void set_problem(scanner_t* scanner, const char* position, const char* problem) {
+    if (scanner->scan->problem != NULL) {
         return;
     }
 
-    scanner->m_scan->m_problem = problem;
-    scanner->m_scan->m_problemLine = 1;
+    scanner->scan->problem = problem;
+    scanner->scan->problem_line = 1;
 
-    for (const char* character = scanner->m_text; character < position; character++) {
-        scanner->m_scan->m_problemLine += *character == '\n';
+    for (const char* character = scanner->text; character < position; character++) {
+        scanner->scan->problem_line += *character == '\n';
     }
 }
 
@@ -127,9 +127,9 @@ static void setProblem(Scanner* scanner, const char* position, const char* probl
  * @param type The type.
  * @return Whether it is.
  */
-static bool isInScope(const Scanner* scanner, ScopeType type) {
-    for (size_t i = 0; i < scanner->m_scopeCount; i++) {
-        if (scanner->m_scopes[i] == type) {
+static bool is_in_scope(const scanner_t* scanner, scope_type_t type) {
+    for (size_t i = 0; i < scanner->scope_count; i++) {
+        if (scanner->scopes[i] == type) {
             return true;
         }
     }
@@ -142,17 +142,17 @@ static bool isInScope(const Scanner* scanner, ScopeType type) {
  * @param scanner The scanner.
  * @return Whether they are read.
  */
-static bool isReading(const Scanner* scanner) { return !isInScope(scanner, SCOPE_BODY) && !isInScope(scanner, SCOPE_OTHER); }
+static bool is_reading(const scanner_t* scanner) { return !is_in_scope(scanner, SCOPE_BODY) && !is_in_scope(scanner, SCOPE_OTHER); }
 
 /**
  * Check whether the current declaration is in a block extern "C". The innermost block decides.
  * @param scanner The scanner.
  * @return Whether it is.
  */
-static bool isInExternC(const Scanner* scanner) {
-    for (size_t i = scanner->m_scopeCount; i > 0; i--) {
-        if (scanner->m_scopes[i - 1] == SCOPE_C || scanner->m_scopes[i - 1] == SCOPE_CPP) {
-            return scanner->m_scopes[i - 1] == SCOPE_C;
+static bool is_in_extern_c(const scanner_t* scanner) {
+    for (size_t i = scanner->scope_count; i > 0; i--) {
+        if (scanner->scopes[i - 1] == SCOPE_C || scanner->scopes[i - 1] == SCOPE_CPP) {
+            return scanner->scopes[i - 1] == SCOPE_C;
         }
     }
 
@@ -163,36 +163,36 @@ static bool isInExternC(const Scanner* scanner) {
  * Forget the current declaration.
  * @param scanner The scanner.
  */
-static void resetDeclaration(Scanner* scanner) {
-    memset(&scanner->m_declaration, 0, sizeof(Declaration));
-    free(scanner->m_label);
-    scanner->m_label = NULL;
+static void reset_declaration(scanner_t* scanner) {
+    memset(&scanner->declaration, 0, sizeof(declaration_t));
+    free(scanner->label);
+    scanner->label = NULL;
 }
 
 /**
  * Read a part of a label, or of the value of a macro. A string with a backslash is a name that nothing defines, as it is not worked out.
  * @param token The part.
- * @return Its text, or its name between two PART_NAME, to free, or NULL when it is neither a string nor a name.
+ * @return Its text, or its name between two CS_SCANNER_PART_NAME, to free, or NULL when it is neither a string nor a name.
  */
-static char* readPart(const Token* token) {
-    if (isToken(token, "CS_ACTION_PREFIX")) {
-        return formatText("%s", CS_ACTION_PREFIX);
+static char* read_part(const cs_token_t* token) {
+    if (csg_tokenizer_is_token(token, "CS_ACTION_PREFIX")) {
+        return csg_util_format_text("%s", CS_ACTION_PREFIX);
     }
-    if (isToken(token, "CS_EVALUATION_PREFIX")) {
-        return formatText("%s", CS_EVALUATION_PREFIX);
+    if (csg_tokenizer_is_token(token, "CS_EVALUATION_PREFIX")) {
+        return csg_util_format_text("%s", CS_EVALUATION_PREFIX);
     }
-    if (token->m_type == TOKEN_STRING && memchr(token->m_start, '\\', token->m_length) != NULL) {
-        return formatText("%c%c%c", PART_NAME, PART_ESCAPED, PART_NAME);
+    if (token->type == TOKEN_STRING && memchr(token->start, '\\', token->length) != NULL) {
+        return csg_util_format_text("%c%c%c", CS_SCANNER_PART_NAME, CS_SCANNER_PART_ESCAPED, CS_SCANNER_PART_NAME);
     }
-    if (token->m_type == TOKEN_STRING && token->m_length >= 2) {
-        char* text = copyText(token->m_start + 1, token->m_length - 2);
+    if (token->type == TOKEN_STRING && token->length >= 2) {
+        char* text = csg_util_copy_text(token->start + 1, token->length - 2);
         for (char* character = text; *character != '\0'; character++) {
-            *character = *character == PART_OPEN || *character == PART_CLOSE ? ' ' : *character;
+            *character = *character == CS_SCANNER_PART_OPEN || *character == CS_SCANNER_PART_CLOSE ? ' ' : *character;
         }
         return text;
     }
 
-    return token->m_type == TOKEN_WORD ? formatText("%c%.*s%c", PART_NAME, (int)token->m_length, token->m_start, PART_NAME) : NULL;
+    return token->type == TOKEN_WORD ? csg_util_format_text("%c%.*s%c", CS_SCANNER_PART_NAME, (int)token->length, token->start, CS_SCANNER_PART_NAME) : NULL;
 }
 
 /**
@@ -200,38 +200,38 @@ static char* readPart(const Token* token) {
  * @param scanner The scanner.
  * @return Whether it is.
  */
-static bool isInLabel(const Scanner* scanner) { return scanner->m_parentheses > 0 && scanner->m_declaration.m_group == GROUP_LABEL && isReading(scanner); }
+static bool is_in_label(const scanner_t* scanner) { return scanner->parentheses > 0 && scanner->declaration.group == GROUP_LABEL && is_reading(scanner); }
 
 /**
  * Add a text to the label being read.
  * @param scanner The scanner.
  * @param text The text.
  */
-static void extendLabel(Scanner* scanner, const char* text) {
+static void extend_label(scanner_t* scanner, const char* text) {
     size_t length = strlen(text);
 
-    scanner->m_labelLength = scanner->m_label != NULL ? scanner->m_labelLength : 0;
+    scanner->label_length = scanner->label != NULL ? scanner->label_length : 0;
 
     for (size_t i = 0; i <= length; i++) {
-        scanner->m_label = (char*)growArray(scanner->m_label, scanner->m_labelLength + i, sizeof(char));
-        scanner->m_label[scanner->m_labelLength + i] = text[i];
+        scanner->label = (char*)csg_util_grow_array(scanner->label, scanner->label_length + i, sizeof(char));
+        scanner->label[scanner->label_length + i] = text[i];
     }
 
-    scanner->m_labelLength += length;
+    scanner->label_length += length;
 }
 
 /**
  * Close and open what may be there or not in the label being read.
  * @param scanner The scanner.
- * @param isClosing Whether to close it.
- * @param isOpening Whether to open another one, after that.
+ * @param is_closing Whether to close it.
+ * @param is_opening Whether to open another one, after that.
  */
-static void groupLabel(Scanner* scanner, bool isClosing, bool isOpening) {
-    const char close[] = {PART_CLOSE, '\0'};
-    const char open[] = {PART_OPEN, '\0'};
+static void group_label(scanner_t* scanner, bool is_closing, bool is_opening) {
+    const char close[] = {CS_SCANNER_PART_CLOSE, '\0'};
+    const char open[] = {CS_SCANNER_PART_OPEN, '\0'};
 
-    extendLabel(scanner, isClosing ? close : "");
-    extendLabel(scanner, isOpening ? open : "");
+    extend_label(scanner, is_closing ? close : "");
+    extend_label(scanner, is_opening ? open : "");
 }
 
 /**
@@ -239,13 +239,13 @@ static void groupLabel(Scanner* scanner, bool isClosing, bool isOpening) {
  * @param scanner The scanner.
  * @param token The token.
  */
-static void readLabel(Scanner* scanner, const Token* token) {
-    char* part = readPart(token);
+static void read_label(scanner_t* scanner, const cs_token_t* token) {
+    char* part = read_part(token);
 
     if (part != NULL) {
-        extendLabel(scanner, part);
-    } else if (isToken(token, ",")) {
-        groupLabel(scanner, true, true);
+        extend_label(scanner, part);
+    } else if (csg_tokenizer_is_token(token, ",")) {
+        group_label(scanner, true, true);
     }
 
     free(part);
@@ -256,49 +256,49 @@ static void readLabel(Scanner* scanner, const Token* token) {
  * @param scanner The scanner.
  * @param token The sign that ends the function.
  */
-static void endFunction(Scanner* scanner, const Token* token) {
-    Declaration* declaration = &scanner->m_declaration;
-    Scan* scan = scanner->m_scan;
-    const char marks[] = {PART_OPEN, PART_CLOSE, '\0'};
-    bool isLabelled = scanner->m_label != NULL && scanner->m_label[strspn(scanner->m_label, marks)] != '\0';
-    char* label = isLabelled ? copyText(scanner->m_label, scanner->m_labelLength) : NULL;
-    bool isExternC = declaration->m_isExternC || (!declaration->m_isExternCpp && isInExternC(scanner));
-    bool isInNamespace = isInScope(scanner, SCOPE_NAMESPACE);
-    bool isNamed = declaration->m_function.m_length > 0;
+static void end_function(scanner_t* scanner, const cs_token_t* token) {
+    declaration_t* declaration = &scanner->declaration;
+    cs_scan_t* scan = scanner->scan;
+    const char marks[] = {CS_SCANNER_PART_OPEN, CS_SCANNER_PART_CLOSE, '\0'};
+    bool is_labelled = scanner->label != NULL && scanner->label[strspn(scanner->label, marks)] != '\0';
+    char* label = is_labelled ? csg_util_copy_text(scanner->label, scanner->label_length) : NULL;
+    bool is_extern_c = declaration->is_extern_c || (!declaration->is_extern_cpp && is_in_extern_c(scanner));
+    bool is_in_namespace = is_in_scope(scanner, SCOPE_NAMESPACE);
+    bool is_named = declaration->function.length > 0;
 
-    if (isNamed && (!isInNamespace || isExternC || label != NULL || declaration->m_macro != MACRO_NONE)) {
-        ScannedFunction function = {
-            .m_name = copyText(declaration->m_function.m_start, declaration->m_function.m_length),
-            .m_label = label,
-            .m_macro = declaration->m_macro,
-            .m_start = declaration->m_start,
-            .m_end = (size_t)(token->m_start - scanner->m_text),
-            .m_isDefined = isToken(token, "{"),
-            .m_isStatic = declaration->m_isStatic,
-            .m_isInline = declaration->m_isInline,
-            .m_isExtern = declaration->m_isExtern,
-            .m_isExternC = isExternC,
-            .m_isUnsure = scanner->m_isUnsure || declaration->m_isUnsure || declaration->m_isWordUnknown,
-            .m_hasAttribute = declaration->m_hasAttribute,
-            .m_depth = scanner->m_conditions,
-            .m_isInNamespace = isInNamespace,
+    if (is_named && (!is_in_namespace || is_extern_c || label != NULL || declaration->macro != MACRO_NONE)) {
+        cs_scanned_function_t function = {
+            .name = csg_util_copy_text(declaration->function.start, declaration->function.length),
+            .label = label,
+            .macro = declaration->macro,
+            .start = declaration->start,
+            .end = (size_t)(token->start - scanner->text),
+            .is_defined = csg_tokenizer_is_token(token, "{"),
+            .is_static = declaration->is_static,
+            .is_inline = declaration->is_inline,
+            .is_extern = declaration->is_extern,
+            .is_extern_c = is_extern_c,
+            .is_unsure = scanner->is_unsure || declaration->is_unsure || declaration->is_word_unknown,
+            .has_attribute = declaration->has_attribute,
+            .depth = scanner->conditions,
+            .is_in_namespace = is_in_namespace,
         };
-        scan->m_functions = (ScannedFunction*)growArray(scan->m_functions, scan->m_functionCount, sizeof(ScannedFunction));
-        scan->m_functions[scan->m_functionCount] = function;
-        scan->m_functionCount++;
+        scan->functions = (cs_scanned_function_t*)csg_util_grow_array(scan->functions, scan->function_count, sizeof(cs_scanned_function_t));
+        scan->functions[scan->function_count] = function;
+        scan->function_count++;
     } else {
         free(label);
-        if (isNamed && isToken(token, "{")) {
-            scan->m_hiddenNames = (char**)growArray(scan->m_hiddenNames, scan->m_hiddenCount, sizeof(char*));
-            scan->m_hiddenNames[scan->m_hiddenCount] = copyText(declaration->m_function.m_start, declaration->m_function.m_length);
-            scan->m_hiddenCount++;
+        if (is_named && csg_tokenizer_is_token(token, "{")) {
+            scan->hidden_names = (char**)csg_util_grow_array(scan->hidden_names, scan->hidden_count, sizeof(char*));
+            scan->hidden_names[scan->hidden_count] = csg_util_copy_text(declaration->function.start, declaration->function.length);
+            scan->hidden_count++;
         }
     }
 
-    declaration->m_macro = MACRO_NONE;
-    declaration->m_function.m_length = 0;
-    free(scanner->m_label);
-    scanner->m_label = NULL;
+    declaration->macro = MACRO_NONE;
+    declaration->function.length = 0;
+    free(scanner->label);
+    scanner->label = NULL;
 }
 
 /**
@@ -306,13 +306,13 @@ static void endFunction(Scanner* scanner, const Token* token) {
  * @param scanner The scanner.
  * @param token Its last token.
  */
-static void endDeclaration(Scanner* scanner, const Token* token) {
-    Scan* scan = scanner->m_scan;
+static void end_declaration(scanner_t* scanner, const cs_token_t* token) {
+    cs_scan_t* scan = scanner->scan;
 
-    scan->m_itemEnds = (size_t*)growArray(scan->m_itemEnds, scan->m_itemCount, sizeof(size_t));
-    scan->m_itemEnds[scan->m_itemCount] = (size_t)(token->m_start - scanner->m_text) + token->m_length;
-    scan->m_itemCount++;
-    resetDeclaration(scanner);
+    scan->item_ends = (size_t*)csg_util_grow_array(scan->item_ends, scan->item_count, sizeof(size_t));
+    scan->item_ends[scan->item_count] = (size_t)(token->start - scanner->text) + token->length;
+    scan->item_count++;
+    reset_declaration(scanner);
 }
 
 /**
@@ -320,40 +320,40 @@ static void endDeclaration(Scanner* scanner, const Token* token) {
  * @param scanner The scanner.
  * @param token The word.
  */
-static void readWord(Scanner* scanner, const Token* token) {
-    Declaration* declaration = &scanner->m_declaration;
-    Scan* scan = scanner->m_scan;
+static void read_word(scanner_t* scanner, const cs_token_t* token) {
+    declaration_t* declaration = &scanner->declaration;
+    cs_scan_t* scan = scanner->scan;
 
-    if (isTokenIn(token, " __attribute__ __attribute __declspec alignas _Alignas noexcept throw ")) {
-        declaration->m_hasAttribute = declaration->m_hasAttribute || !isTokenIn(token, " alignas _Alignas noexcept throw ");
-        declaration->m_group = GROUP_ATTRIBUTE;
+    if (csg_tokenizer_is_token_in(token, " __attribute__ __attribute __declspec alignas _Alignas noexcept throw ")) {
+        declaration->has_attribute = declaration->has_attribute || !csg_tokenizer_is_token_in(token, " alignas _Alignas noexcept throw ");
+        declaration->group = GROUP_ATTRIBUTE;
         return;
     }
-    if (isTokenIn(token, " asm __asm__ __asm ")) {
-        declaration->m_group = GROUP_LABEL;
+    if (csg_tokenizer_is_token_in(token, " asm __asm__ __asm ")) {
+        declaration->group = GROUP_LABEL;
         return;
     }
 
-    scan->m_names = (char**)growArray(scan->m_names, scan->m_nameCount, sizeof(char*));
-    scan->m_names[scan->m_nameCount] = copyText(token->m_start, token->m_length);
-    scan->m_nameCount++;
+    scan->names = (char**)csg_util_grow_array(scan->names, scan->name_count, sizeof(char*));
+    scan->names[scan->name_count] = csg_util_copy_text(token->start, token->length);
+    scan->name_count++;
 
-    declaration->m_group = isTokenIn(token, " decltype typeof __typeof__ __typeof _Atomic ") ? GROUP_TYPE : GROUP_PARAMETERS;
-    declaration->m_isTypedef = declaration->m_isTypedef || isToken(token, "typedef") || isToken(token, "using");
-    declaration->m_isNamespace = declaration->m_isNamespace || isToken(token, "namespace");
-    declaration->m_isOperator = declaration->m_isOperator || isToken(token, "operator");
-    declaration->m_isStatic = declaration->m_isStatic || isToken(token, "static");
-    declaration->m_isInline = declaration->m_isInline || isTokenIn(token, " inline __inline __inline__ constexpr consteval ");
-    declaration->m_isExtern = declaration->m_isExtern || isToken(token, "extern");
-    declaration->m_isUnsure = declaration->m_isUnsure || declaration->m_isWordUnknown;
-    declaration->m_isWordUnknown =
-        !isTokenIn(token,
-                   " CS_ACTION CS_EVALUATION static inline __inline __inline__ constexpr consteval extern void int bool _Bool char short long signed unsigned float double auto const volatile "
-                   "override final try ");
-    declaration->m_isWordAfterType = declaration->m_isAfterType;
-    declaration->m_word = *token;
-    declaration->m_isWordLast = true;
-    declaration->m_isAfterType = true;
+    declaration->group = csg_tokenizer_is_token_in(token, " decltype typeof __typeof__ __typeof _Atomic ") ? GROUP_TYPE : GROUP_PARAMETERS;
+    declaration->is_typedef = declaration->is_typedef || csg_tokenizer_is_token(token, "typedef") || csg_tokenizer_is_token(token, "using");
+    declaration->is_namespace = declaration->is_namespace || csg_tokenizer_is_token(token, "namespace");
+    declaration->is_operator = declaration->is_operator || csg_tokenizer_is_token(token, "operator");
+    declaration->is_static = declaration->is_static || csg_tokenizer_is_token(token, "static");
+    declaration->is_inline = declaration->is_inline || csg_tokenizer_is_token_in(token, " inline __inline __inline__ constexpr consteval ");
+    declaration->is_extern = declaration->is_extern || csg_tokenizer_is_token(token, "extern");
+    declaration->is_unsure = declaration->is_unsure || declaration->is_word_unknown;
+    declaration->is_word_unknown = !csg_tokenizer_is_token_in(
+        token,
+        " CS_ACTION CS_EVALUATION static inline __inline __inline__ constexpr consteval extern void int bool _Bool char short long signed unsigned float double auto const volatile "
+        "override final try ");
+    declaration->is_word_after_type = declaration->is_after_type;
+    declaration->word = *token;
+    declaration->is_word_last = true;
+    declaration->is_after_type = true;
 }
 
 /**
@@ -361,12 +361,12 @@ static void readWord(Scanner* scanner, const Token* token) {
  * @param scanner The scanner.
  * @param token The string.
  */
-static void readString(Scanner* scanner, const Token* token) {
-    Declaration* declaration = &scanner->m_declaration;
+static void read_string(scanner_t* scanner, const cs_token_t* token) {
+    declaration_t* declaration = &scanner->declaration;
 
-    if (declaration->m_isWordLast && isToken(&declaration->m_word, "extern")) {
-        declaration->m_isExternC = isToken(token, "\"C\"");
-        declaration->m_isExternCpp = isToken(token, "\"C++\"");
+    if (declaration->is_word_last && csg_tokenizer_is_token(&declaration->word, "extern")) {
+        declaration->is_extern_c = csg_tokenizer_is_token(token, "\"C\"");
+        declaration->is_extern_cpp = csg_tokenizer_is_token(token, "\"C++\"");
     }
 }
 
@@ -376,31 +376,31 @@ static void readString(Scanner* scanner, const Token* token) {
  * @param scanner The scanner.
  * @param token The parenthesis.
  */
-static void openParenthesis(Scanner* scanner, const Token* token) {
-    Declaration* declaration = &scanner->m_declaration;
+static void open_parenthesis(scanner_t* scanner, const cs_token_t* token) {
+    declaration_t* declaration = &scanner->declaration;
 
-    if (isInLabel(scanner)) {
-        groupLabel(scanner, false, true);
+    if (is_in_label(scanner)) {
+        group_label(scanner, false, true);
     }
 
-    scanner->m_parentheses++;
+    scanner->parentheses++;
 
-    if (scanner->m_parentheses > 1 || declaration->m_group != GROUP_PARAMETERS) {
+    if (scanner->parentheses > 1 || declaration->group != GROUP_PARAMETERS) {
         return;
     }
 
-    if (declaration->m_isWordLast && isTokenIn(&declaration->m_word, " CS_ACTION CS_EVALUATION ")) {
-        declaration->m_macro = isToken(&declaration->m_word, "CS_ACTION") ? MACRO_ACTION : MACRO_EVALUATION;
-        declaration->m_group = GROUP_MACRO;
-    } else if (declaration->m_isWordLast && declaration->m_isWordAfterType && !declaration->m_isAssigned && !declaration->m_isTypedef) {
-        endFunction(scanner, token);
-        declaration->m_function = declaration->m_word;
-        declaration->m_isWordUnknown = false;
+    if (declaration->is_word_last && csg_tokenizer_is_token_in(&declaration->word, " CS_ACTION CS_EVALUATION ")) {
+        declaration->macro = csg_tokenizer_is_token(&declaration->word, "CS_ACTION") ? MACRO_ACTION : MACRO_EVALUATION;
+        declaration->group = GROUP_MACRO;
+    } else if (declaration->is_word_last && declaration->is_word_after_type && !declaration->is_assigned && !declaration->is_typedef) {
+        end_function(scanner, token);
+        declaration->function = declaration->word;
+        declaration->is_word_unknown = false;
     }
 
-    declaration->m_hasParameters = true;
-    declaration->m_isAfterType = false;
-    declaration->m_isWordLast = false;
+    declaration->has_parameters = true;
+    declaration->is_after_type = false;
+    declaration->is_word_last = false;
 }
 
 /**
@@ -408,20 +408,20 @@ static void openParenthesis(Scanner* scanner, const Token* token) {
  * @param scanner The scanner.
  * @param token The parenthesis.
  */
-static void closeParenthesis(Scanner* scanner, const Token* token) {
-    if (scanner->m_parentheses == 0) {
-        setProblem(scanner, token->m_start, "a parenthesis is closed but was not opened");
+static void close_parenthesis(scanner_t* scanner, const cs_token_t* token) {
+    if (scanner->parentheses == 0) {
+        set_problem(scanner, token->start, "a parenthesis is closed but was not opened");
         return;
     }
 
-    scanner->m_parentheses--;
+    scanner->parentheses--;
 
-    if (isInLabel(scanner)) {
-        groupLabel(scanner, true, false);
+    if (is_in_label(scanner)) {
+        group_label(scanner, true, false);
     }
 
-    if (scanner->m_parentheses == 0) {
-        scanner->m_declaration.m_group = GROUP_PARAMETERS;
+    if (scanner->parentheses == 0) {
+        scanner->declaration.group = GROUP_PARAMETERS;
     }
 }
 
@@ -430,27 +430,27 @@ static void closeParenthesis(Scanner* scanner, const Token* token) {
  * @param scanner The scanner.
  * @param token The brace.
  */
-static void openBrace(Scanner* scanner, const Token* token) {
-    const Declaration* declaration = &scanner->m_declaration;
-    ScopeType type = SCOPE_OTHER;
+static void open_brace(scanner_t* scanner, const cs_token_t* token) {
+    const declaration_t* declaration = &scanner->declaration;
+    scope_type_t type = SCOPE_OTHER;
 
-    if (isReading(scanner) && scanner->m_parentheses == 0 && !declaration->m_isAssigned) {
-        if (declaration->m_tokenCount == 2 && (declaration->m_isExternC || declaration->m_isExternCpp)) {
-            type = declaration->m_isExternC ? SCOPE_C : SCOPE_CPP;
-        } else if (declaration->m_isNamespace) {
+    if (is_reading(scanner) && scanner->parentheses == 0 && !declaration->is_assigned) {
+        if (declaration->token_count == 2 && (declaration->is_extern_c || declaration->is_extern_cpp)) {
+            type = declaration->is_extern_c ? SCOPE_C : SCOPE_CPP;
+        } else if (declaration->is_namespace) {
             type = SCOPE_NAMESPACE;
-        } else if (declaration->m_hasParameters || declaration->m_tokenCount == 0) {
+        } else if (declaration->has_parameters || declaration->token_count == 0) {
             type = SCOPE_BODY;
-            endFunction(scanner, token);
+            end_function(scanner, token);
         }
     }
 
-    scanner->m_scopes = (ScopeType*)growArray(scanner->m_scopes, scanner->m_scopeCount, sizeof(ScopeType));
-    scanner->m_scopes[scanner->m_scopeCount] = type;
-    scanner->m_scopeCount++;
+    scanner->scopes = (scope_type_t*)csg_util_grow_array(scanner->scopes, scanner->scope_count, sizeof(scope_type_t));
+    scanner->scopes[scanner->scope_count] = type;
+    scanner->scope_count++;
 
     if (type != SCOPE_OTHER) {
-        resetDeclaration(scanner);
+        reset_declaration(scanner);
     }
 }
 
@@ -459,25 +459,25 @@ static void openBrace(Scanner* scanner, const Token* token) {
  * @param scanner The scanner.
  * @param token The brace.
  */
-static void closeBrace(Scanner* scanner, const Token* token) {
-    if (scanner->m_scopeCount == 0) {
-        setProblem(scanner, token->m_start, "a brace is closed but was not opened");
+static void close_brace(scanner_t* scanner, const cs_token_t* token) {
+    if (scanner->scope_count == 0) {
+        set_problem(scanner, token->start, "a brace is closed but was not opened");
         return;
     }
 
-    scanner->m_scopeCount--;
+    scanner->scope_count--;
 
-    if (!isReading(scanner)) {
+    if (!is_reading(scanner)) {
         return;
     }
 
-    if (scanner->m_scopes[scanner->m_scopeCount] == SCOPE_BODY) {
-        endDeclaration(scanner, token);
-    } else if (scanner->m_scopes[scanner->m_scopeCount] == SCOPE_OTHER) {
-        scanner->m_declaration.m_isAfterType = true;
-        scanner->m_declaration.m_isWordLast = false;
+    if (scanner->scopes[scanner->scope_count] == SCOPE_BODY) {
+        end_declaration(scanner, token);
+    } else if (scanner->scopes[scanner->scope_count] == SCOPE_OTHER) {
+        scanner->declaration.is_after_type = true;
+        scanner->declaration.is_word_last = false;
     } else {
-        resetDeclaration(scanner);
+        reset_declaration(scanner);
     }
 }
 
@@ -486,25 +486,25 @@ static void closeBrace(Scanner* scanner, const Token* token) {
  * @param scanner The scanner.
  * @param token The sign, neither a brace nor a parenthesis.
  */
-static void readSign(Scanner* scanner, const Token* token) {
-    Declaration* declaration = &scanner->m_declaration;
+static void read_sign(scanner_t* scanner, const cs_token_t* token) {
+    declaration_t* declaration = &scanner->declaration;
 
-    if (*token->m_start == ';') {
-        endFunction(scanner, token);
-        endDeclaration(scanner, token);
+    if (*token->start == ';') {
+        end_function(scanner, token);
+        end_declaration(scanner, token);
         return;
     }
 
-    if (*token->m_start == ',') {
-        endFunction(scanner, token);
-        declaration->m_isAssigned = false;
-    } else if (*token->m_start == '=' && !declaration->m_isOperator) {
-        endFunction(scanner, token);
-        declaration->m_isAssigned = true;
+    if (*token->start == ',') {
+        end_function(scanner, token);
+        declaration->is_assigned = false;
+    } else if (*token->start == '=' && !declaration->is_operator) {
+        end_function(scanner, token);
+        declaration->is_assigned = true;
     }
 
-    declaration->m_isAfterType = strchr("*&>,", *token->m_start) != NULL;
-    declaration->m_isWordLast = false;
+    declaration->is_after_type = strchr("*&>,", *token->start) != NULL;
+    declaration->is_word_last = false;
 }
 
 /**
@@ -513,20 +513,20 @@ static void readSign(Scanner* scanner, const Token* token) {
  * @param token The token.
  * @return Whether the token was one of these.
  */
-static bool readTemplate(Scanner* scanner, const Token* token) {
-    const Declaration* declaration = &scanner->m_declaration;
-    bool isOpening = isToken(token, "<");
+static bool read_template(scanner_t* scanner, const cs_token_t* token) {
+    const declaration_t* declaration = &scanner->declaration;
+    bool is_opening = csg_tokenizer_is_token(token, "<");
 
-    if (scanner->m_angles == 0 && !(isOpening && declaration->m_isWordLast && isToken(&declaration->m_word, "template"))) {
+    if (scanner->angles == 0 && !(is_opening && declaration->is_word_last && csg_tokenizer_is_token(&declaration->word, "template"))) {
         return false;
     }
 
-    scanner->m_angleParentheses += isToken(token, "(");
-    scanner->m_angleParentheses -= scanner->m_angleParentheses > 0 && isToken(token, ")");
+    scanner->angle_parentheses += csg_tokenizer_is_token(token, "(");
+    scanner->angle_parentheses -= scanner->angle_parentheses > 0 && csg_tokenizer_is_token(token, ")");
 
-    if (scanner->m_angleParentheses == 0) {
-        scanner->m_angles += isOpening;
-        scanner->m_angles -= isToken(token, ">");
+    if (scanner->angle_parentheses == 0) {
+        scanner->angles += is_opening;
+        scanner->angles -= csg_tokenizer_is_token(token, ">");
     }
 
     return true;
@@ -538,17 +538,17 @@ static bool readTemplate(Scanner* scanner, const Token* token) {
  * @param token The token.
  * @return Whether the token was one of these.
  */
-static bool readBracket(Scanner* scanner, const Token* token) {
-    bool isSign = token->m_type == TOKEN_SIGN;
+static bool read_bracket(scanner_t* scanner, const cs_token_t* token) {
+    bool is_sign = token->type == TOKEN_SIGN;
 
-    if (isSign && *token->m_start == '[') {
-        scanner->m_declaration.m_hasAttribute = true;
-        scanner->m_brackets++;
+    if (is_sign && *token->start == '[') {
+        scanner->declaration.has_attribute = true;
+        scanner->brackets++;
         return true;
     }
 
-    if (scanner->m_brackets > 0) {
-        scanner->m_brackets -= isSign && *token->m_start == ']';
+    if (scanner->brackets > 0) {
+        scanner->brackets -= is_sign && *token->start == ']';
         return true;
     }
 
@@ -560,49 +560,49 @@ static bool readBracket(Scanner* scanner, const Token* token) {
  * @param scanner The scanner.
  * @param token The token.
  */
-static void readCode(Scanner* scanner, const Token* token) {
-    Scan* scan = scanner->m_scan;
-    char sign = token->m_type == TOKEN_SIGN ? *token->m_start : '\0';
-    size_t offset = (size_t)(token->m_start - scanner->m_text);
+static void read_code(scanner_t* scanner, const cs_token_t* token) {
+    cs_scan_t* scan = scanner->scan;
+    char sign = token->type == TOKEN_SIGN ? *token->start : '\0';
+    size_t offset = (size_t)(token->start - scanner->text);
 
-    scan->m_firstCode = scan->m_lastCode == 0 ? offset : scan->m_firstCode;
-    scan->m_lastCode = offset + token->m_length;
+    scan->first_code = scan->last_code == 0 ? offset : scan->first_code;
+    scan->last_code = offset + token->length;
 
     if (sign == '{') {
-        openBrace(scanner, token);
+        open_brace(scanner, token);
         return;
     }
     if (sign == '}') {
-        closeBrace(scanner, token);
+        close_brace(scanner, token);
         return;
     }
-    if (!isReading(scanner)) {
+    if (!is_reading(scanner)) {
         return;
     }
 
-    scanner->m_declaration.m_start = scanner->m_declaration.m_tokenCount == 0 ? offset : scanner->m_declaration.m_start;
-    scanner->m_declaration.m_tokenCount++;
+    scanner->declaration.start = scanner->declaration.token_count == 0 ? offset : scanner->declaration.start;
+    scanner->declaration.token_count++;
 
-    if (readTemplate(scanner, token) || readBracket(scanner, token)) {
+    if (read_template(scanner, token) || read_bracket(scanner, token)) {
         return;
     }
 
     if (sign == '(') {
-        openParenthesis(scanner, token);
+        open_parenthesis(scanner, token);
     } else if (sign == ')') {
-        closeParenthesis(scanner, token);
-    } else if (isInLabel(scanner)) {
-        readLabel(scanner, token);
-    } else if (scanner->m_parentheses > 0) {
-        if (token->m_type == TOKEN_WORD && scanner->m_declaration.m_group == GROUP_MACRO) {
-            scanner->m_declaration.m_function = *token;
+        close_parenthesis(scanner, token);
+    } else if (is_in_label(scanner)) {
+        read_label(scanner, token);
+    } else if (scanner->parentheses > 0) {
+        if (token->type == TOKEN_WORD && scanner->declaration.group == GROUP_MACRO) {
+            scanner->declaration.function = *token;
         }
-    } else if (token->m_type == TOKEN_WORD) {
-        readWord(scanner, token);
-    } else if (token->m_type == TOKEN_STRING) {
-        readString(scanner, token);
-    } else if (token->m_type == TOKEN_SIGN) {
-        readSign(scanner, token);
+    } else if (token->type == TOKEN_WORD) {
+        read_word(scanner, token);
+    } else if (token->type == TOKEN_STRING) {
+        read_string(scanner, token);
+    } else if (token->type == TOKEN_SIGN) {
+        read_sign(scanner, token);
     }
 }
 
@@ -611,12 +611,12 @@ static void readCode(Scanner* scanner, const Token* token) {
  * @param scanner The scanner.
  * @param token The sign #.
  */
-static void startDirective(Scanner* scanner, const Token* token) {
-    scanner->m_isInDirective = true;
-    scanner->m_directive.m_keyword = NULL;
-    scanner->m_argumentStart = 0;
-    scanner->m_directive.m_start = (size_t)(token->m_start - scanner->m_text);
-    scanner->m_directive.m_end = scanner->m_directive.m_start + 1;
+static void start_directive(scanner_t* scanner, const cs_token_t* token) {
+    scanner->is_in_directive = true;
+    scanner->directive.keyword = NULL;
+    scanner->argument_start = 0;
+    scanner->directive.start = (size_t)(token->start - scanner->text);
+    scanner->directive.end = scanner->directive.start + 1;
 }
 
 /**
@@ -624,59 +624,59 @@ static void startDirective(Scanner* scanner, const Token* token) {
  * @param scanner The scanner.
  * @param token The token.
  */
-static void readDirective(Scanner* scanner, const Token* token) {
-    Directive* directive = &scanner->m_directive;
-    size_t end = (size_t)(token->m_start - scanner->m_text) + token->m_length;
+static void read_directive(scanner_t* scanner, const cs_token_t* token) {
+    cs_directive_t* directive = &scanner->directive;
+    size_t end = (size_t)(token->start - scanner->text) + token->length;
 
-    if (directive->m_keyword == NULL) {
-        directive->m_keyword = copyText(token->m_start, token->m_length);
+    if (directive->keyword == NULL) {
+        directive->keyword = csg_util_copy_text(token->start, token->length);
     } else {
-        scanner->m_argumentStart = scanner->m_argumentStart > 0 ? scanner->m_argumentStart : (size_t)(token->m_start - scanner->m_text);
+        scanner->argument_start = scanner->argument_start > 0 ? scanner->argument_start : (size_t)(token->start - scanner->text);
     }
 
-    directive->m_end = end;
+    directive->end = end;
 }
 
 /**
  * End a line of the preprocessor, and follow the conditions. After the name of a function, each branch may have its own label.
  * @param scanner The scanner.
  */
-static void endDirective(Scanner* scanner) {
-    Directive* directive = &scanner->m_directive;
-    Scan* scan = scanner->m_scan;
+static void end_directive(scanner_t* scanner) {
+    cs_directive_t* directive = &scanner->directive;
+    cs_scan_t* scan = scanner->scan;
 
-    scanner->m_isInDirective = false;
-    directive->m_keyword = directive->m_keyword != NULL ? directive->m_keyword : copyText("", 0);
-    directive->m_argument = scanner->m_argumentStart > 0 ? copyText(scanner->m_text + scanner->m_argumentStart, directive->m_end - scanner->m_argumentStart) : copyText("", 0);
+    scanner->is_in_directive = false;
+    directive->keyword = directive->keyword != NULL ? directive->keyword : csg_util_copy_text("", 0);
+    directive->argument = scanner->argument_start > 0 ? csg_util_copy_text(scanner->text + scanner->argument_start, directive->end - scanner->argument_start) : csg_util_copy_text("", 0);
 
-    if (strncmp(directive->m_keyword, "if", 2) == 0) {
-        scanner->m_conditions++;
-        if (scanner->m_skipped == 0 && strcmp(directive->m_keyword, "if") == 0 && strcmp(directive->m_argument, "0") == 0) {
-            scanner->m_skipped = scanner->m_conditions;
+    if (strncmp(directive->keyword, "if", 2) == 0) {
+        scanner->conditions++;
+        if (scanner->skipped == 0 && strcmp(directive->keyword, "if") == 0 && strcmp(directive->argument, "0") == 0) {
+            scanner->skipped = scanner->conditions;
         }
-    } else if (strncmp(directive->m_keyword, "el", 2) == 0 && scanner->m_skipped == scanner->m_conditions) {
-        scanner->m_skipped = 0;
-    } else if (strcmp(directive->m_keyword, "endif") == 0) {
-        scanner->m_skipped = scanner->m_skipped == scanner->m_conditions ? 0 : scanner->m_skipped;
-        if (scanner->m_conditions == 0) {
-            setProblem(scanner, scanner->m_text + directive->m_start, "#endif without #if");
+    } else if (strncmp(directive->keyword, "el", 2) == 0 && scanner->skipped == scanner->conditions) {
+        scanner->skipped = 0;
+    } else if (strcmp(directive->keyword, "endif") == 0) {
+        scanner->skipped = scanner->skipped == scanner->conditions ? 0 : scanner->skipped;
+        if (scanner->conditions == 0) {
+            set_problem(scanner, scanner->text + directive->start, "#endif without #if");
         } else {
-            scanner->m_conditions--;
+            scanner->conditions--;
         }
     }
 
-    bool isCondition = strncmp(directive->m_keyword, "if", 2) == 0 || strncmp(directive->m_keyword, "el", 2) == 0 || strcmp(directive->m_keyword, "endif") == 0;
-    bool isAfterFunction = scanner->m_parentheses == 0 && scanner->m_declaration.m_function.m_length > 0 && isReading(scanner);
+    bool is_condition = strncmp(directive->keyword, "if", 2) == 0 || strncmp(directive->keyword, "el", 2) == 0 || strcmp(directive->keyword, "endif") == 0;
+    bool is_after_function = scanner->parentheses == 0 && scanner->declaration.function.length > 0 && is_reading(scanner);
 
-    if (isCondition && (isInLabel(scanner) || isAfterFunction)) {
-        groupLabel(scanner, *directive->m_keyword == 'e', strcmp(directive->m_keyword, "endif") != 0);
+    if (is_condition && (is_in_label(scanner) || is_after_function)) {
+        group_label(scanner, *directive->keyword == 'e', strcmp(directive->keyword, "endif") != 0);
     }
 
-    directive->m_depth = scanner->m_conditions;
-    directive->m_isSkipped = scanner->m_skipped > 0;
-    scan->m_directives = (Directive*)growArray(scan->m_directives, scan->m_directiveCount, sizeof(Directive));
-    scan->m_directives[scan->m_directiveCount] = *directive;
-    scan->m_directiveCount++;
+    directive->depth = scanner->conditions;
+    directive->is_skipped = scanner->skipped > 0;
+    scan->directives = (cs_directive_t*)csg_util_grow_array(scan->directives, scan->directive_count, sizeof(cs_directive_t));
+    scan->directives[scan->directive_count] = *directive;
+    scan->directive_count++;
 }
 
 /**
@@ -684,18 +684,18 @@ static void endDirective(Scanner* scanner) {
  * @param scanner The scanner.
  * @param offset The start of the line.
  */
-static void addFreeLine(Scanner* scanner, size_t offset) {
-    Scan* scan = scanner->m_scan;
-    bool isFree = scanner->m_declaration.m_tokenCount == 0 && scanner->m_skipped == 0;
+static void add_free_line(scanner_t* scanner, size_t offset) {
+    cs_scan_t* scan = scanner->scan;
+    bool is_free = scanner->declaration.token_count == 0 && scanner->skipped == 0;
 
-    if (!isFree || !isReading(scanner) || isInScope(scanner, SCOPE_NAMESPACE)) {
+    if (!is_free || !is_reading(scanner) || is_in_scope(scanner, SCOPE_NAMESPACE)) {
         return;
     }
 
-    scan->m_freeLines = (FreeLine*)growArray(scan->m_freeLines, scan->m_freeLineCount, sizeof(FreeLine));
-    scan->m_freeLines[scan->m_freeLineCount].m_offset = offset;
-    scan->m_freeLines[scan->m_freeLineCount].m_depth = scanner->m_conditions;
-    scan->m_freeLineCount++;
+    scan->free_lines = (cs_free_line_t*)csg_util_grow_array(scan->free_lines, scan->free_line_count, sizeof(cs_free_line_t));
+    scan->free_lines[scan->free_line_count].offset = offset;
+    scan->free_lines[scan->free_line_count].depth = scanner->conditions;
+    scan->free_line_count++;
 }
 
 /**
@@ -703,27 +703,27 @@ static void addFreeLine(Scanner* scanner, size_t offset) {
  * @param scanner The scanner.
  * @param token The comment.
  */
-static void readMarker(Scanner* scanner, const Token* token) {
+static void read_marker(scanner_t* scanner, const cs_token_t* token) {
     static const char* const titles[SECTION_COUNT] = {"VARIABLE DEFINITION", "STATE DEFINITION", "TRANSITION DEFINITION"};
     static const char* const around = "/* \t\r\n-=";
-    Scan* scan = scanner->m_scan;
-    size_t length = token->m_length;
+    cs_scan_t* scan = scanner->scan;
+    size_t length = token->length;
     size_t start = 0;
 
-    while (start < length && strchr(around, token->m_start[start]) != NULL) {
+    while (start < length && strchr(around, token->start[start]) != NULL) {
         start++;
     }
-    while (length > start && strchr(around, token->m_start[length - 1]) != NULL) {
+    while (length > start && strchr(around, token->start[length - 1]) != NULL) {
         length--;
     }
 
     for (int section = 0; section < SECTION_COUNT; section++) {
-        if (length - start == strlen(titles[section]) && strncmp(token->m_start + start, titles[section], length - start) == 0) {
-            size_t offset = (size_t)(token->m_start - scanner->m_text);
-            Marker marker = {(Section)section, offset, offset + token->m_length};
-            scan->m_markers = (Marker*)growArray(scan->m_markers, scan->m_markerCount, sizeof(Marker));
-            scan->m_markers[scan->m_markerCount] = marker;
-            scan->m_markerCount++;
+        if (length - start == strlen(titles[section]) && strncmp(token->start + start, titles[section], length - start) == 0) {
+            size_t offset = (size_t)(token->start - scanner->text);
+            cs_marker_t marker = {(cs_section_t)section, offset, offset + token->length};
+            scan->markers = (cs_marker_t*)csg_util_grow_array(scan->markers, scan->marker_count, sizeof(cs_marker_t));
+            scan->markers[scan->marker_count] = marker;
+            scan->marker_count++;
         }
     }
 }
@@ -733,52 +733,52 @@ static void readMarker(Scanner* scanner, const Token* token) {
  * @param scanner The scanner.
  * @param token The token.
  */
-static void readAnyToken(Scanner* scanner, const Token* token) {
-    if (token->m_type == TOKEN_NEWLINE || token->m_type == TOKEN_END) {
-        if (scanner->m_isInDirective) {
-            endDirective(scanner);
+static void read_any_token(scanner_t* scanner, const cs_token_t* token) {
+    if (token->type == TOKEN_NEWLINE || token->type == TOKEN_END) {
+        if (scanner->is_in_directive) {
+            end_directive(scanner);
         }
 
-        scanner->m_isUnsure = scanner->m_isUnsure || (scanner->m_declaration.m_tokenCount == 1 && scanner->m_declaration.m_isWordUnknown);
+        scanner->is_unsure = scanner->is_unsure || (scanner->declaration.token_count == 1 && scanner->declaration.is_word_unknown);
 
-        scanner->m_isLineStart = true;
-        addFreeLine(scanner, (size_t)(token->m_start - scanner->m_text) + token->m_length);
+        scanner->is_line_start = true;
+        add_free_line(scanner, (size_t)(token->start - scanner->text) + token->length);
         return;
     }
 
-    if (token->m_problem != NULL && (token->m_type == TOKEN_COMMENT || (!scanner->m_isInDirective && scanner->m_skipped == 0))) {
-        setProblem(scanner, token->m_start, token->m_problem);
+    if (token->problem != NULL && (token->type == TOKEN_COMMENT || (!scanner->is_in_directive && scanner->skipped == 0))) {
+        set_problem(scanner, token->start, token->problem);
     }
 
-    if (token->m_type == TOKEN_COMMENT) {
-        if (!scanner->m_isInDirective && scanner->m_skipped == 0 && isReading(scanner)) {
-            readMarker(scanner, token);
+    if (token->type == TOKEN_COMMENT) {
+        if (!scanner->is_in_directive && scanner->skipped == 0 && is_reading(scanner)) {
+            read_marker(scanner, token);
         }
         return;
     }
 
-    if (scanner->m_isInDirective) {
-        readDirective(scanner, token);
-    } else if (scanner->m_isLineStart && isToken(token, "#")) {
-        startDirective(scanner, token);
-    } else if (scanner->m_skipped == 0) {
-        readCode(scanner, token);
+    if (scanner->is_in_directive) {
+        read_directive(scanner, token);
+    } else if (scanner->is_line_start && csg_tokenizer_is_token(token, "#")) {
+        start_directive(scanner, token);
+    } else if (scanner->skipped == 0) {
+        read_code(scanner, token);
     }
 
-    scanner->m_isLineStart = false;
+    scanner->is_line_start = false;
 }
 
-char* joinParts(const char* text) {
-    char* parts = copyText("", 0);
+char* csg_scanner_join_parts(const char* text) {
+    char* parts = csg_util_copy_text("", 0);
     size_t position = 0;
 
-    for (Token token = readToken(text, &position); token.m_type != TOKEN_END; token = readToken(text, &position)) {
-        if (token.m_type == TOKEN_COMMENT || token.m_type == TOKEN_NEWLINE) {
+    for (cs_token_t token = csg_tokenizer_read_token(text, &position); token.type != TOKEN_END; token = csg_tokenizer_read_token(text, &position)) {
+        if (token.type == TOKEN_COMMENT || token.type == TOKEN_NEWLINE) {
             continue;
         }
 
-        char* part = readPart(&token);
-        char* longer = part != NULL ? formatText("%s%s", parts, part) : NULL;
+        char* part = read_part(&token);
+        char* longer = part != NULL ? csg_util_format_text("%s%s", parts, part) : NULL;
 
         free(part);
         free(parts);
@@ -792,65 +792,65 @@ char* joinParts(const char* text) {
     return parts;
 }
 
-Scan scanText(const char* text) {
-    Scan scan;
-    Scanner scanner;
-    Token token = {TOKEN_NEWLINE, text, 0, NULL};
+cs_scan_t csg_scanner_scan_text(const char* text) {
+    cs_scan_t scan;
+    scanner_t scanner;
+    cs_token_t token = {TOKEN_NEWLINE, text, 0, NULL};
     size_t position = strncmp(text, "\xEF\xBB\xBF", 3) == 0 ? 3 : 0;
 
     memset(&scan, 0, sizeof(scan));
     memset(&scanner, 0, sizeof(scanner));
-    scanner.m_text = text;
-    scanner.m_scan = &scan;
-    scanner.m_isLineStart = true;
-    addFreeLine(&scanner, position);
+    scanner.text = text;
+    scanner.scan = &scan;
+    scanner.is_line_start = true;
+    add_free_line(&scanner, position);
 
-    while (token.m_type != TOKEN_END) {
-        token = readToken(text, &position);
-        readAnyToken(&scanner, &token);
-    }
-
-    if (scanner.m_scopeCount > 0 || scanner.m_parentheses > 0 || scanner.m_brackets > 0 || scanner.m_angles > 0) {
-        setProblem(&scanner, token.m_start, "a brace, a parenthesis or a bracket is not closed");
-    }
-    if (token.m_start > text && token.m_start[-1] == '\\') {
-        setProblem(&scanner, token.m_start, "the last line ends with a backslash");
-    }
-    if (scanner.m_conditions > 0) {
-        setProblem(&scanner, token.m_start, "#if without #endif");
-    }
-    if (scan.m_lastCode == 0) {
-        scan.m_firstCode = strlen(text);
+    while (token.type != TOKEN_END) {
+        token = csg_tokenizer_read_token(text, &position);
+        read_any_token(&scanner, &token);
     }
 
-    free(scanner.m_scopes);
-    free(scanner.m_label);
+    if (scanner.scope_count > 0 || scanner.parentheses > 0 || scanner.brackets > 0 || scanner.angles > 0) {
+        set_problem(&scanner, token.start, "a brace, a parenthesis or a bracket is not closed");
+    }
+    if (token.start > text && token.start[-1] == '\\') {
+        set_problem(&scanner, token.start, "the last line ends with a backslash");
+    }
+    if (scanner.conditions > 0) {
+        set_problem(&scanner, token.start, "#if without #endif");
+    }
+    if (scan.last_code == 0) {
+        scan.first_code = strlen(text);
+    }
+
+    free(scanner.scopes);
+    free(scanner.label);
 
     return scan;
 }
 
-void freeScan(Scan* scan) {
-    for (size_t i = 0; i < scan->m_functionCount; i++) {
-        free(scan->m_functions[i].m_name);
-        free(scan->m_functions[i].m_label);
+void csg_scanner_free_scan(cs_scan_t* scan) {
+    for (size_t i = 0; i < scan->function_count; i++) {
+        free(scan->functions[i].name);
+        free(scan->functions[i].label);
     }
-    for (size_t i = 0; i < scan->m_hiddenCount; i++) {
-        free(scan->m_hiddenNames[i]);
+    for (size_t i = 0; i < scan->hidden_count; i++) {
+        free(scan->hidden_names[i]);
     }
-    for (size_t i = 0; i < scan->m_nameCount; i++) {
-        free(scan->m_names[i]);
+    for (size_t i = 0; i < scan->name_count; i++) {
+        free(scan->names[i]);
     }
-    for (size_t i = 0; i < scan->m_directiveCount; i++) {
-        free(scan->m_directives[i].m_keyword);
-        free(scan->m_directives[i].m_argument);
+    for (size_t i = 0; i < scan->directive_count; i++) {
+        free(scan->directives[i].keyword);
+        free(scan->directives[i].argument);
     }
 
-    free(scan->m_functions);
-    free(scan->m_hiddenNames);
-    free(scan->m_names);
-    free(scan->m_itemEnds);
-    free(scan->m_markers);
-    free(scan->m_directives);
-    free(scan->m_freeLines);
+    free(scan->functions);
+    free(scan->hidden_names);
+    free(scan->names);
+    free(scan->item_ends);
+    free(scan->markers);
+    free(scan->directives);
+    free(scan->free_lines);
     memset(scan, 0, sizeof(*scan));
 }

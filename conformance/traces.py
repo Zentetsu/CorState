@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -55,14 +55,14 @@ import sys
 sys.dont_write_bytecode = True
 
 from reference.model import LoadError, StrictJSON
-from run import TARGETS, loadCases
+from run import TARGETS, load_cases
 
 ROOMS = [(1000, True), (1000, False), (5, True)]
 DATE = re.compile(rb'"date": "\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"')
 TIME = re.compile(rb'(?<=[{ ]"t": )\d+|(?<="last": )\d+|(?<="shortest": )\d+|(?<="longest": )\d+')
 
 
-def hideTimes(content):
+def hide_times(content):
     """Put a mark in the place of the date and of the times.
 
     Args:
@@ -75,7 +75,7 @@ def hideTimes(content):
     return TIME.sub(b"*", DATE.sub(b'"date": "*"', content, count=1))
 
 
-def findWrongLine(content, wanted):
+def find_wrong_line(content, wanted):
     """Find the first line that differs.
 
     Args:
@@ -88,15 +88,15 @@ def findWrongLine(content, wanted):
     """
     if content == wanted:
         return None
-    lines, wantedLines = content.split(b"\n"), wanted.split(b"\n")
+    lines, wanted_lines = content.split(b"\n"), wanted.split(b"\n")
     number = 0
-    while number < min(len(lines), len(wantedLines)) and lines[number] == wantedLines[number]:
+    while number < min(len(lines), len(wanted_lines)) and lines[number] == wanted_lines[number]:
         number += 1
-    texts = [some[number].decode("utf-8", "replace") if number < len(some) else "the end" for some in (lines, wantedLines)]
+    texts = [some[number].decode("utf-8", "replace") if number < len(some) else "the end" for some in (lines, wanted_lines)]
     return "line %d is %s\n      instead of %s" % (number + 1, texts[0], texts[1])
 
 
-def findWrongTimes(content):
+def find_wrong_times(content):
     """Check what the marks hide: strict JSON, and times that agree with each other.
 
     Args:
@@ -114,14 +114,14 @@ def findWrongTimes(content):
             return "line %d: %s" % (number, error)
         gaps = line.get("count", 1) - 1
         last = line.get("last", line["t"])
-        isOrdered = now <= line["t"] <= last
-        if not isOrdered or not line.get("shortest", 0) * gaps <= last - line["t"] <= line.get("longest", 0) * gaps:
+        is_ordered = now <= line["t"] <= last
+        if not is_ordered or not line.get("shortest", 0) * gaps <= last - line["t"] <= line.get("longest", 0) * gaps:
             return "line %d: the times do not agree: %s" % (number, text)
         now = last
     return None
 
 
-def checkExpectations(case, content):
+def check_expectations(case, content):
     """Compare the file of a scenario with the lines written by hand.
 
     Args:
@@ -138,7 +138,7 @@ def checkExpectations(case, content):
         return "the first line is %s\n      instead of %s" % (lines[0], expect["first"])
     if '"lost": %d,' % expect["lost"] not in lines[0]:
         return "%d steps should be lost: %s" % (expect["lost"], lines[0])
-    return findWrongLine("\n".join(lines[1:]).encode(), "\n".join(expect["steps"]).encode())
+    return find_wrong_line("\n".join(lines[1:]).encode(), "\n".join(expect["steps"]).encode())
 
 
 def check(target, reference, case, room):
@@ -159,10 +159,10 @@ def check(target, reference, case, room):
     if outcome.saved is None or not DATE.search(outcome.saved):
         return "no trace: %s %s" % (outcome.result, outcome.message), outcome.saved, wanted
 
-    content = hideTimes(outcome.saved)
-    problem = findWrongLine(content, hideTimes(wanted)) or findWrongTimes(outcome.saved)
+    content = hide_times(outcome.saved)
+    problem = find_wrong_line(content, hide_times(wanted)) or find_wrong_times(outcome.saved)
     if not problem and "trace" in case:
-        problem = checkExpectations(case, content)
+        problem = check_expectations(case, content)
     return problem, outcome.saved, wanted
 
 
@@ -179,8 +179,8 @@ def main():
     parser.add_argument("-v", "--verbose", action="store_true", help="show the files that differ")
     options = parser.parse_args()
 
-    runs = [(case, room) for case in loadCases(options.cases) if case["expect"]["result"] != "refused" for room in ROOMS]
-    runs += [(case, (case["trace"]["size"], case["trace"]["grouped"])) for case in loadCases(options.cases, "scenarios")]
+    runs = [(case, room) for case in load_cases(options.cases) if case["expect"]["result"] != "refused" for room in ROOMS]
+    runs += [(case, (case["trace"]["size"], case["trace"]["grouped"])) for case in load_cases(options.cases, "scenarios")]
     if not runs:
         sys.exit("no such case")
 
@@ -191,20 +191,20 @@ def main():
         print("target %s skipped: %s" % (options.target, reason))
         return 0
 
-    failureCount = 0
+    failure_count = 0
     try:
         for case, room in runs:
             problem, content, wanted = check(target, reference, case, room)
             if problem:
-                failureCount += 1
+                failure_count += 1
                 print("%s, room for %d, %s: %s" % (case["name"], room[0], "grouped" if room[1] else "not grouped", problem))
             if problem and options.verbose:
                 print("--- %s\n%s--- the model\n%s" % (options.target, (content or b"").decode("utf-8", "replace"), wanted.decode("utf-8")))
     finally:
         target.close()
 
-    print("%s: %d traces of %d cases and scenarios, %d different" % (options.target, len(runs), len({case["name"] for case, _ in runs}), failureCount))
-    return 1 if failureCount else 0
+    print("%s: %d traces of %d cases and scenarios, %d different" % (options.target, len(runs), len({case["name"] for case, _ in runs}), failure_count))
+    return 1 if failure_count else 0
 
 
 if __name__ == "__main__":

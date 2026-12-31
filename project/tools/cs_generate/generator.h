@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Fri Dec 25 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,10 +34,10 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef GENERATOR_H
-#define GENERATOR_H
+#ifndef CS_GENERATOR_H
+#define CS_GENERATOR_H
 
-#include "machineFile.h"
+#include "machine_file.h"
 #include "sources.h"
 #include "util.h"
 
@@ -49,7 +49,7 @@
  * @return EXIT_DONE; EXIT_NOT_FOUND when such functions remain; or EXIT_BAD_SOURCE after a message: then no file has changed,
  * unless another message says so.
  */
-ExitCode createFunctions(const MachineFile* machine, System system);
+cs_exit_code_t csg_generator_create_functions(const cs_machine_file_t* machine, cs_system_t system);
 
 /**
  * Print the functions that the library would not find, on the standard output: one for each line, with its name, a tab and the
@@ -59,6 +59,6 @@ ExitCode createFunctions(const MachineFile* machine, System system);
  * @param system The system that the code is for.
  * @return EXIT_DONE when every function is found, EXIT_NOT_FOUND, or EXIT_BAD_SOURCE after a message.
  */
-ExitCode checkMachine(const MachineFile* machine, System system);
+cs_exit_code_t csg_generator_check_machine(const cs_machine_file_t* machine, cs_system_t system);
 
-#endif /* GENERATOR_H */
+#endif /* CS_GENERATOR_H */

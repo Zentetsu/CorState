@@ -1,10 +1,10 @@
-# File: checkBlink.cmake
+# File: check_blink.cmake
 # Created Date: Wednesday, December 23rd 2026, 10:20:00 pm
 # Author: Zentetsu
 #
 # ----
 #
-# Last Modified: Thu Dec 24 2026
+# Last Modified: Thu Dec 31 2026
 # Modified By: Zentetsu
 #
 # ----
@@ -36,7 +36,7 @@
 # of the library. The traces of both versions must be the one expected, times apart. The live programs must have saved it
 # during their run too: every file that they saved is kept, and checked.
 #
-#   cmake -DSOURCE= -DBUILD= -DWORK= -DC_COMPILER= -DC_FLAGS= [-DCXX_COMPILER=] [-DTOOL=] [-DPYTHON=] -P checkBlink.cmake
+#   cmake -DSOURCE= -DBUILD= -DWORK= -DC_COMPILER= -DC_FLAGS= [-DCXX_COMPILER=] [-DTOOL=] [-DPYTHON=] -P check_blink.cmake
 
 # Give the lines of the steps, for a number of blinks after the first one.
 function(expect repeated steps)
@@ -49,16 +49,16 @@ function(expect repeated steps)
 " PARENT_SCOPE)
 endfunction()
 
-# What the Python programs run with: the pauses are shorter, and each file saved is kept, as exampleHooks.h does in C.
+# What the Python programs run with: the pauses are shorter, and each file saved is kept, as example_hooks.h does in C.
 set(PYTHON_HOOKS [=[
 import itertools, runpy, shutil, sys, time
-from CorState import StateMachine
-sleep, saveTrace, numbers = time.sleep, StateMachine.saveTrace, itertools.count()
+from corstate import StateMachine
+sleep, save_trace, numbers = time.sleep, StateMachine.save_trace, itertools.count()
 time.sleep = lambda duration: sleep(duration / 10)
-def saveAndKeep(machine, path):
-    saveTrace(machine, path)
+def save_and_keep(machine, path):
+    save_trace(machine, path)
     shutil.copyfile(path, "saved.%d.jsonl" % next(numbers))
-StateMachine.saveTrace = saveAndKeep
+StateMachine.save_trace = save_and_keep
 sys.path.insert(0, ".")
 runpy.run_path(sys.argv[1])
 ]=])
@@ -73,7 +73,7 @@ function(run folder output)
 endfunction()
 
 # Read a trace, with marks in the place of the date and of the times, and separate its first line from its steps.
-function(readTrace path first steps)
+function(read_trace path first steps)
     file(READ ${path} text)
     string(REGEX REPLACE "\"date\": \"[^\"]*\"" "\"date\": \"*\"" text "${text}")
     string(REGEX REPLACE "\"(t|last|shortest|longest)\": [0-9]+" "\"\\1\": *" text "${text}")
@@ -86,12 +86,12 @@ function(readTrace path first steps)
 endfunction()
 
 # Check what a program printed and saved, and give the first line of its trace.
-function(check folder printed wantedPrint repeated trace)
-    if(NOT printed MATCHES "^${wantedPrint}$")
+function(check folder printed wanted_print repeated trace)
+    if(NOT printed MATCHES "^${wanted_print}$")
         message(FATAL_ERROR "in ${folder}, the program printed: ${printed}")
     endif()
     expect(${repeated} wanted)
-    readTrace(${folder}/blink.trace.jsonl first steps)
+    read_trace(${folder}/blink.trace.jsonl first steps)
     if(NOT steps STREQUAL wanted)
         message(FATAL_ERROR "in ${folder}, the trace is:\n${steps}\ninstead of:\n${wanted}")
     endif()
@@ -100,16 +100,16 @@ endfunction()
 
 # Check every file that a live program saved: complete lines, the same machine, the beginning of the run, and each time as many steps
 # at least. The count of a line that is not over yet is any number. One of them at least was saved when the light was blinking.
-function(checkSaves folder count)
+function(check_saves folder count)
     expect(* wanted)
     string(REGEX REPLACE ", \"count\": [^}]*}" "}" wanted "${wanted}")
-    readTrace(${folder}/blink.trace.jsonl wantedFirst steps)
+    read_trace(${folder}/blink.trace.jsonl wanted_first steps)
     set(before 0)
-    set(blinkingCount 0)
+    set(blinking_count 0)
     math(EXPR last "${count} - 1")
 
     foreach(number RANGE ${last})
-        readTrace(${folder}/saved.${number}.jsonl first steps)
+        read_trace(${folder}/saved.${number}.jsonl first steps)
         string(REGEX MATCHALL "\"count\": [0-9]+" repeats "${steps}")
         string(REGEX MATCHALL "\n" lines "${steps}")
         list(LENGTH lines total)
@@ -119,30 +119,30 @@ function(checkSaves folder count)
         endforeach()
         string(REGEX REPLACE ", \"count\": [0-9]+, \"last\": \\*, \"shortest\": \\*, \"longest\": \\*}" "}" steps "${steps}")
         string(FIND "${wanted}" "${steps}" place)
-        if(NOT first STREQUAL wantedFirst OR NOT place EQUAL 0 OR total LESS before)
+        if(NOT first STREQUAL wanted_first OR NOT place EQUAL 0 OR total LESS before)
             file(READ ${folder}/saved.${number}.jsonl text)
             message(FATAL_ERROR "in ${folder}, the save ${number}, after one of ${before} steps, is wrong:\n${text}")
         endif()
         if(total GREATER 4 AND total LESS 503)
-            math(EXPR blinkingCount "${blinkingCount} + 1")
+            math(EXPR blinking_count "${blinking_count} + 1")
         endif()
         set(before ${total})
     endforeach()
 
-    if(blinkingCount EQUAL 0)
+    if(blinking_count EQUAL 0)
         message(FATAL_ERROR "in ${folder}, no save was made while the light was blinking")
     endif()
-    message("${folder}: ${count} saves, ${blinkingCount} while the light was blinking")
+    message("${folder}: ${count} saves, ${blinking_count} while the light was blinking")
 endfunction()
 
 # Check a live program: what it printed, its last trace, and all those that it saved during the run.
-function(checkLive folder printed trace)
+function(check_live folder printed trace)
     check(${folder} "${printed}" "off after 500 blinks\nsaved [0-9]+ times during the run\n" 499 first)
     string(REGEX REPLACE ".*saved ([0-9]+) times.*" "\\1" count "${printed}")
     if(count EQUAL 0)
         message(FATAL_ERROR "in ${folder}, nothing was saved during the run")
     endif()
-    checkSaves(${folder} ${count})
+    check_saves(${folder} ${count})
     set(${trace} "${first}" PARENT_SCOPE)
 endfunction()
 
@@ -153,18 +153,18 @@ file(COPY ${SOURCE}/examples/blink/c ${SOURCE}/examples/blink/python DESTINATION
 
 run(${WORK} printed ${CMAKE_COMMAND} --install ${BUILD} --prefix ${WORK}/installed)
 run(${WORK}/c printed ${CMAKE_COMMAND} -S . -B build -DCMAKE_PREFIX_PATH=${WORK}/installed -DCMAKE_C_COMPILER=${C_COMPILER}
-    "-DCMAKE_C_FLAGS=${C_FLAGS} -Wall -Wextra -Werror -I${WORK}/installed/include -include ${SOURCE}/project/tests/examples/exampleHooks.h")
+    "-DCMAKE_C_FLAGS=${C_FLAGS} -Wall -Wextra -Werror -I${WORK}/installed/include -include ${SOURCE}/project/tests/examples/example_hooks.h")
 run(${WORK}/c printed ${CMAKE_COMMAND} --build build)
 run(${WORK}/c printed ./build/blink)
-check(${WORK}/c "${printed}" "off after 100 blinks\n" 99 traceOfC)
-run(${WORK}/c printed ./build/blinkLive)
-checkLive(${WORK}/c "${printed}" liveTrace)
-if(NOT traceOfC STREQUAL liveTrace)
-    message(FATAL_ERROR "the live program describes another machine:\n${liveTrace}")
+check(${WORK}/c "${printed}" "off after 100 blinks\n" 99 trace_of_c)
+run(${WORK}/c printed ./build/blink_live)
+check_live(${WORK}/c "${printed}" live_trace)
+if(NOT trace_of_c STREQUAL live_trace)
+    message(FATAL_ERROR "the live program describes another machine:\n${live_trace}")
 endif()
 
 if(CXX_COMPILER)
-    foreach(program IN ITEMS main mainLive)
+    foreach(program IN ITEMS main main_live)
         run(${WORK}/c printed ${CXX_COMPILER} -x c++ -Wall -Wextra -Werror -fsyntax-only -I${WORK}/installed/include ${program}.c blink.c)
     endforeach()
 endif()
@@ -176,14 +176,14 @@ endif()
 if(PYTHON)
     set(ENV{PYTHONPATH} ${SOURCE}/python)
     set(ENV{PYTHONDONTWRITEBYTECODE} 1)
-    run(${WORK}/python printed ${PYTHON} -m CorState.generate --check blink.json)
+    run(${WORK}/python printed ${PYTHON} -m corstate.generate --check blink.json)
     run(${WORK}/python printed ${PYTHON} -c "${PYTHON_HOOKS}" run.py)
-    check(${WORK}/python "${printed}" "off after 100 blinks\n" 99 traceOfPython)
-    if(NOT traceOfC STREQUAL traceOfPython)
-        message(FATAL_ERROR "the machines differ:\n${traceOfC}\n${traceOfPython}")
+    check(${WORK}/python "${printed}" "off after 100 blinks\n" 99 trace_of_python)
+    if(NOT trace_of_c STREQUAL trace_of_python)
+        message(FATAL_ERROR "the machines differ:\n${trace_of_c}\n${trace_of_python}")
     endif()
-    run(${WORK}/python printed ${PYTHON} -c "${PYTHON_HOOKS}" runLive.py)
-    checkLive(${WORK}/python "${printed}" liveTrace)
+    run(${WORK}/python printed ${PYTHON} -c "${PYTHON_HOOKS}" run_live.py)
+    check_live(${WORK}/python "${printed}" live_trace)
 else()
     message("no Python 3.9 or later: only the C version is checked")
 endif()

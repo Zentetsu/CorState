@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -40,12 +40,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "container/genericList.h"
+#include "container/generic_list.h"
 
 /* Held while cJSON reads a text. */
-static pthread_mutex_t parserLock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t parser_lock = PTHREAD_MUTEX_INITIALIZER;
 
-bool readContent(FILE* file, char** text, size_t* size) {
+bool cs_content_read(FILE* file, char** text, size_t* size) {
     size_t capacity = 4096;
     size_t length = 1;
     *text = (char*)malloc(capacity);
@@ -74,7 +74,7 @@ bool readContent(FILE* file, char** text, size_t* size) {
     return *text != NULL;
 }
 
-size_t getCharacterLength(const char* characters, size_t size) {
+size_t cs_content_get_character_length(const char* characters, size_t size) {
     const unsigned char* text = (const unsigned char*)characters;
     unsigned char first = text[0];
     size_t length = 0;
@@ -101,10 +101,10 @@ size_t getCharacterLength(const char* characters, size_t size) {
         }
     }
 
-    bool isTooLong = (first == 0xE0 && text[1] < 0xA0) || (first == 0xF0 && text[1] < 0x90);
-    bool isTooLarge = (first == 0xED && text[1] > 0x9F) || (first == 0xF4 && text[1] > 0x8F);
+    bool is_too_long = (first == 0xE0 && text[1] < 0xA0) || (first == 0xF0 && text[1] < 0x90);
+    bool is_too_large = (first == 0xED && text[1] > 0x9F) || (first == 0xF4 && text[1] > 0x8F);
 
-    return isTooLong || isTooLarge ? 0 : length;
+    return is_too_long || is_too_large ? 0 : length;
 }
 
 /**
@@ -114,11 +114,11 @@ size_t getCharacterLength(const char* characters, size_t size) {
  * @param index Receives the place of what is returned.
  * @return What is wrong, or NULL.
  */
-static const char* findEncodingProblem(const char* text, size_t size, size_t* index) {
+static const char* find_encoding_problem(const char* text, size_t size, size_t* index) {
     size_t length = 0;
 
     for (*index = 0; *index < size; *index += length) {
-        length = getCharacterLength(text + *index, size - *index);
+        length = cs_content_get_character_length(text + *index, size - *index);
 
         if (length == 0) {
             return "bytes that are not UTF-8";
@@ -137,14 +137,14 @@ static const char* findEncodingProblem(const char* text, size_t size, size_t* in
  * @param character The character.
  * @return Whether it is one.
  */
-static bool isDigit(char character) { return character >= '0' && character <= '9'; }
+static bool is_digit(char character) { return character >= '0' && character <= '9'; }
 
 /**
  * Read the four hexadecimal digits of an escaped character.
  * @param digits The digits, inside a text that ends with a NUL character.
  * @return The value, or -1 when they are not four digits.
  */
-static int readHexadecimal(const char* digits) {
+static int read_hexadecimal(const char* digits) {
     const char* const all = "0123456789abcdef0123456789ABCDEF";
     int value = 0;
 
@@ -166,7 +166,7 @@ static int readHexadecimal(const char* digits) {
  * @param cursor The place of the backslash, moved after the character. It is not moved when there is a problem.
  * @return What is wrong, or NULL.
  */
-static const char* skipEscape(const char** cursor) {
+static const char* skip_escape(const char** cursor) {
     const char* text = *cursor;
 
     if (text[1] != '\0' && strchr("\"\\/bfnrt", text[1]) != NULL) {
@@ -178,9 +178,9 @@ static const char* skipEscape(const char** cursor) {
         return "a backslash that escapes nothing of JSON";
     }
 
-    int value = readHexadecimal(text + 2);
-    bool isFirstHalf = value >= 0xD800 && value <= 0xDBFF;
-    int second = isFirstHalf && text[6] == '\\' && text[7] == 'u' ? readHexadecimal(text + 8) : -1;
+    int value = read_hexadecimal(text + 2);
+    bool is_first_half = value >= 0xD800 && value <= 0xDBFF;
+    int second = is_first_half && text[6] == '\\' && text[7] == 'u' ? read_hexadecimal(text + 8) : -1;
 
     if (value < 0) {
         return "\\u without four hexadecimal digits";
@@ -194,7 +194,7 @@ static const char* skipEscape(const char** cursor) {
         return "half of a surrogate pair";
     }
 
-    *cursor += isFirstHalf ? 12 : 6;
+    *cursor += is_first_half ? 12 : 6;
 
     return NULL;
 }
@@ -204,7 +204,7 @@ static const char* skipEscape(const char** cursor) {
  * @param cursor The place of its first quote, moved after the last one, or to the problem.
  * @return What is wrong, or NULL.
  */
-static const char* skipString(const char** cursor) {
+static const char* skip_string(const char** cursor) {
     const char* problem = NULL;
     (*cursor)++;
 
@@ -218,7 +218,7 @@ static const char* skipString(const char** cursor) {
         }
 
         if (**cursor == '\\') {
-            problem = skipEscape(cursor);
+            problem = skip_escape(cursor);
         } else {
             (*cursor)++;
         }
@@ -234,10 +234,10 @@ static const char* skipString(const char** cursor) {
  * @param cursor The place of the first one, moved after the last one.
  * @return Whether there was one.
  */
-static bool skipDigits(const char** cursor) {
+static bool skip_digits(const char** cursor) {
     const char* start = *cursor;
 
-    while (isDigit(**cursor)) {
+    while (is_digit(**cursor)) {
         (*cursor)++;
     }
 
@@ -249,7 +249,7 @@ static bool skipDigits(const char** cursor) {
  * @param cursor The place of its first character, moved after the last one. It is not moved when there is a problem.
  * @return What is wrong, or NULL.
  */
-static const char* skipNumber(const char** cursor) {
+static const char* skip_number(const char** cursor) {
     const char* end = *cursor + (**cursor == '-');
     const char* start = end;
 
@@ -261,7 +261,7 @@ static const char* skipNumber(const char** cursor) {
         return "NaN or Infinity, which are not numbers of JSON";
     }
 
-    if (!skipDigits(&end)) {
+    if (!skip_digits(&end)) {
         return *end == '.' ? "a number without a digit before its point" : "- without a number";
     }
 
@@ -272,7 +272,7 @@ static const char* skipNumber(const char** cursor) {
     if (*end == '.') {
         end++;
 
-        if (!skipDigits(&end)) {
+        if (!skip_digits(&end)) {
             return "a number without a digit after its point";
         }
     }
@@ -281,7 +281,7 @@ static const char* skipNumber(const char** cursor) {
         end++;
         end += *end == '+' || *end == '-';
 
-        if (!skipDigits(&end)) {
+        if (!skip_digits(&end)) {
             return "a number without a digit after its e";
         }
     }
@@ -296,11 +296,11 @@ static const char* skipNumber(const char** cursor) {
  * @param cursor The place of its first character, moved after the last one, or to the problem.
  * @return What is wrong, or NULL.
  */
-static const char* skipSimpleValue(const char** cursor) {
+static const char* skip_simple_value(const char** cursor) {
     const char* const words[] = {"true", "false", "null"};
 
     if (**cursor == '"') {
-        return skipString(cursor);
+        return skip_string(cursor);
     }
 
     for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++) {
@@ -310,8 +310,8 @@ static const char* skipSimpleValue(const char** cursor) {
         }
     }
 
-    if (isDigit(**cursor) || (**cursor != '\0' && strchr("+-.NI", **cursor) != NULL)) {
-        return skipNumber(cursor);
+    if (is_digit(**cursor) || (**cursor != '\0' && strchr("+-.NI", **cursor) != NULL)) {
+        return skip_number(cursor);
     }
 
     return "a value is expected";
@@ -322,12 +322,12 @@ static const char* skipSimpleValue(const char** cursor) {
  * @param cursor The place of the key, moved after the colon, or to the problem.
  * @return What is wrong, or NULL.
  */
-static const char* skipKey(const char** cursor) {
+static const char* skip_key(const char** cursor) {
     if (**cursor != '"') {
         return "a key between quotes is expected";
     }
 
-    const char* problem = skipString(cursor);
+    const char* problem = skip_string(cursor);
 
     if (problem == NULL) {
         *cursor += strspn(*cursor, " \t\r\n");
@@ -346,7 +346,7 @@ static const char* skipKey(const char** cursor) {
  * @param depth The number of them, reduced.
  * @return What is wrong, or NULL.
  */
-static const char* skipAfterValue(const char** cursor, const char* closings, size_t* depth) {
+static const char* skip_after_value(const char** cursor, const char* closings, size_t* depth) {
     *cursor += strspn(*cursor, " \t\r\n");
 
     while (*depth > 0 && **cursor == closings[*depth - 1]) {
@@ -380,23 +380,23 @@ static const char* skipAfterValue(const char** cursor, const char* closings, siz
  * @param cursor The start of the text, moved to the problem.
  * @return What is wrong, or NULL.
  */
-static const char* findSyntaxProblem(const char** cursor) {
-    char closings[MAX_NESTING];
+static const char* find_syntax_problem(const char** cursor) {
+    char closings[CS_CONTENT_MAX_NESTING];
     size_t depth = 0;
     const char* problem = strncmp(*cursor, "\xEF\xBB\xBF", 3) == 0 ? "a byte order mark" : NULL;
-    bool isDone = false;
+    bool is_done = false;
     *cursor += problem == NULL ? strspn(*cursor, " \t\r\n") : 0;
 
-    while (problem == NULL && !isDone) {
-        bool isContainer = false;
+    while (problem == NULL && !is_done) {
+        bool is_container = false;
 
         if (depth > 0 && closings[depth - 1] == '}') {
-            problem = skipKey(cursor);
+            problem = skip_key(cursor);
             *cursor += problem == NULL ? strspn(*cursor, " \t\r\n") : 0;
         }
 
         if (problem == NULL && (**cursor == '{' || **cursor == '[')) {
-            if (depth == MAX_NESTING) {
+            if (depth == CS_CONTENT_MAX_NESTING) {
                 return "more than 64 levels of objects and lists";
             }
 
@@ -404,44 +404,44 @@ static const char* findSyntaxProblem(const char** cursor) {
             depth++;
             (*cursor)++;
             *cursor += strspn(*cursor, " \t\r\n");
-            isContainer = **cursor != closings[depth - 1];
+            is_container = **cursor != closings[depth - 1];
         } else if (problem == NULL) {
-            problem = skipSimpleValue(cursor);
+            problem = skip_simple_value(cursor);
         }
 
-        if (problem == NULL && !isContainer) {
-            problem = skipAfterValue(cursor, closings, &depth);
-            isDone = depth == 0;
+        if (problem == NULL && !is_container) {
+            problem = skip_after_value(cursor, closings, &depth);
+            is_done = depth == 0;
         }
     }
 
     return problem;
 }
 
-TextProblem findTextProblem(const char* text, size_t size) {
-    TextProblem problem = {NULL, 1, 1};
+cs_text_problem_t cs_content_find_text_problem(const char* text, size_t size) {
+    cs_text_problem_t problem = {NULL, 1, 1};
     size_t index = 0;
-    problem.m_text = findEncodingProblem(text, size, &index);
+    problem.text = find_encoding_problem(text, size, &index);
 
-    if (problem.m_text == NULL) {
+    if (problem.text == NULL) {
         const char* cursor = text;
-        problem.m_text = findSyntaxProblem(&cursor);
+        problem.text = find_syntax_problem(&cursor);
         index = (size_t)(cursor - text);
     }
 
-    for (size_t i = 0; i < index && problem.m_text != NULL; i++) {
-        bool isFirstByte = ((unsigned char)text[i] & 0xC0) != 0x80;
-        problem.m_column = text[i] == '\n' ? 1 : problem.m_column + isFirstByte;
-        problem.m_line += text[i] == '\n';
+    for (size_t i = 0; i < index && problem.text != NULL; i++) {
+        bool is_first_byte = ((unsigned char)text[i] & 0xC0) != 0x80;
+        problem.column = text[i] == '\n' ? 1 : problem.column + is_first_byte;
+        problem.line += text[i] == '\n';
     }
 
     return problem;
 }
 
-cJSON* parseText(const char* text) {
-    pthread_mutex_lock(&parserLock);
+cJSON* cs_content_parse_text(const char* text) {
+    pthread_mutex_lock(&parser_lock);
     cJSON* root = cJSON_ParseWithOpts(text, NULL, true);
-    pthread_mutex_unlock(&parserLock);
+    pthread_mutex_unlock(&parser_lock);
 
     return root;
 }
@@ -452,7 +452,7 @@ cJSON* parseText(const char* text) {
  * @param b The address of the second text.
  * @return A negative number, 0 or a positive number, as strcmp.
  */
-static int compareTexts(const void* a, const void* b) { return strcmp(*(const char* const*)a, *(const char* const*)b); }
+static int compare_texts(const void* a, const void* b) { return strcmp(*(const char* const*)a, *(const char* const*)b); }
 
 /**
  * List a text of each child of an object, sorted: equal ones are then neighbours, which avoids comparing each with all.
@@ -461,7 +461,7 @@ static int compareTexts(const void* a, const void* b) { return strcmp(*(const ch
  * @param count Receives the number of texts.
  * @return The texts, to free, or NULL without memory.
  */
-static const char** sortTexts(const cJSON* parent, const char* key, size_t* count) {
+static const char** sort_texts(const cJSON* parent, const char* key, size_t* count) {
     const char** texts = (const char**)malloc(((size_t)cJSON_GetArraySize(parent) + 1) * sizeof(char*));
     *count = 0;
 
@@ -475,7 +475,7 @@ static const char** sortTexts(const cJSON* parent, const char* key, size_t* coun
     }
 
     if (texts != NULL) {
-        qsort(texts, *count, sizeof(char*), compareTexts);
+        qsort(texts, *count, sizeof(char*), compare_texts);
     }
 
     return texts;
@@ -487,9 +487,9 @@ static const char** sortTexts(const cJSON* parent, const char* key, size_t* coun
  * @param key Receives the key, unchanged when there is none.
  * @return Whether there was enough memory.
  */
-static bool findRepeatedKeyIn(const cJSON* object, const char** key) {
+static bool find_repeated_key_in(const cJSON* object, const char** key) {
     size_t count = 0;
-    const char** keys = sortTexts(object, NULL, &count);
+    const char** keys = sort_texts(object, NULL, &count);
 
     for (size_t i = 1; i < count && keys != NULL; i++) {
         if (strcmp(keys[i - 1], keys[i]) == 0) {
@@ -508,9 +508,9 @@ static bool findRepeatedKeyIn(const cJSON* object, const char** key) {
  * @param containers The list, completed.
  * @return Whether there was enough memory.
  */
-static bool addContainers(const cJSON* parent, List* containers) {
+static bool add_containers(const cJSON* parent, cs_list_t* containers) {
     for (cJSON* item = parent->child; item != NULL; item = item->next) {
-        if ((cJSON_IsObject(item) || cJSON_IsArray(item)) && !addToList(containers, item)) {
+        if ((cJSON_IsObject(item) || cJSON_IsArray(item)) && !cs_generic_list_add(containers, item)) {
             return false;
         }
     }
@@ -518,30 +518,30 @@ static bool addContainers(const cJSON* parent, List* containers) {
     return true;
 }
 
-bool findRepeatedKey(const cJSON* root, const char** key) {
-    List* containers = createList(NO_TYPE);
-    bool isDone = containers != NULL && addToList(containers, (void*)root);
+bool cs_content_find_repeated_key(const cJSON* root, const char** key) {
+    cs_list_t* containers = cs_generic_list_create(CS_DATA_TYPE_NO_TYPE);
+    bool is_done = containers != NULL && cs_generic_list_add(containers, (void*)root);
     *key = NULL;
 
-    for (const NodeList* node = isDone ? containers->m_head : NULL; node != NULL && isDone && *key == NULL; node = node->m_next) {
-        const cJSON* container = (const cJSON*)node->m_data;
-        isDone = (!cJSON_IsObject(container) || findRepeatedKeyIn(container, key)) && addContainers(container, containers);
+    for (const cs_node_list_t* node = is_done ? containers->head : NULL; node != NULL && is_done && *key == NULL; node = node->next) {
+        const cJSON* container = (const cJSON*)node->data;
+        is_done = (!cJSON_IsObject(container) || find_repeated_key_in(container, key)) && add_containers(container, containers);
     }
 
-    freeList(&containers);
+    cs_generic_list_free(&containers);
 
-    return isDone;
+    return is_done;
 }
 
-bool findSharedName(const cJSON* states, const cJSON* transitions, const char** name) {
-    size_t actionCount = 0;
-    size_t evaluationCount = 0;
-    const char** actions = sortTexts(states, "action", &actionCount);
-    const char** evaluations = sortTexts(transitions, "evaluation", &evaluationCount);
-    bool isDone = actions != NULL && evaluations != NULL;
+bool cs_content_find_shared_name(const cJSON* states, const cJSON* transitions, const char** name) {
+    size_t action_count = 0;
+    size_t evaluation_count = 0;
+    const char** actions = sort_texts(states, "action", &action_count);
+    const char** evaluations = sort_texts(transitions, "evaluation", &evaluation_count);
+    bool is_done = actions != NULL && evaluations != NULL;
     *name = NULL;
 
-    for (size_t i = 0, j = 0; isDone && i < actionCount && j < evaluationCount && *name == NULL;) {
+    for (size_t i = 0, j = 0; is_done && i < action_count && j < evaluation_count && *name == NULL;) {
         int order = strcmp(actions[i], evaluations[j]);
 
         if (order == 0) {
@@ -556,10 +556,10 @@ bool findSharedName(const cJSON* states, const cJSON* transitions, const char** 
     free(actions);
     free(evaluations);
 
-    return isDone;
+    return is_done;
 }
 
-bool isFunctionName(const char* name) {
+bool cs_content_is_function_name(const char* name) {
     size_t length = strspn(name, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
 
     return length > 0 && name[length] == '\0' && !(name[0] >= '0' && name[0] <= '9');

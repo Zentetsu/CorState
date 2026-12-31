@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -42,16 +42,16 @@
  * @param key The key.
  * @return The index of the entry, or -1 when no entry has this key.
  */
-static int findKey(const Dict* dict, const void* key) {
-    EqFunc eqfct = eqTest(dict->m_kType);
+static int find_key(const cs_dict_t* dict, const void* key) {
+    cs_eq_func_t eqfct = cs_data_type_eq_test(dict->k_type);
     int index = 0;
 
     if (eqfct == NULL) {
         return -1;
     }
 
-    for (const NodeDict* node = dict->m_head; node != NULL; node = node->m_next) {
-        if (eqfct(node->m_key, key)) {
+    for (const cs_node_dict_t* node = dict->head; node != NULL; node = node->next) {
+        if (eqfct(node->key, key)) {
             return index;
         }
 
@@ -61,132 +61,132 @@ static int findKey(const Dict* dict, const void* key) {
     return -1;
 }
 
-Dict* createDict(int dType, int kType) {
-    Dict* dict = (Dict*)malloc(sizeof(Dict));
+cs_dict_t* cs_dictionary_create(int d_type, int k_type) {
+    cs_dict_t* dict = (cs_dict_t*)malloc(sizeof(cs_dict_t));
 
     if (dict == NULL) {
         return NULL;
     }
 
-    dict->m_keys = createList(kType);
+    dict->keys = cs_generic_list_create(k_type);
 
-    if (dict->m_keys == NULL) {
+    if (dict->keys == NULL) {
         free(dict);
 
         return NULL;
     }
 
-    dict->m_head = NULL;
-    dict->m_tail = NULL;
-    dict->m_size = 0;
-    dict->m_dType = dType;
-    dict->m_kType = kType;
+    dict->head = NULL;
+    dict->tail = NULL;
+    dict->size = 0;
+    dict->d_type = d_type;
+    dict->k_type = k_type;
 
     return dict;
 }
 
-int getDictSize(Dict* dict) { return dict->m_size; }
+int cs_dictionary_get_size(cs_dict_t* dict) { return dict->size; }
 
-bool addToDict(Dict* dict, void* data, void* key) {
-    NodeDict* node = (NodeDict*)malloc(sizeof(NodeDict));
+bool cs_dictionary_add(cs_dict_t* dict, void* data, void* key) {
+    cs_node_dict_t* node = (cs_node_dict_t*)malloc(sizeof(cs_node_dict_t));
 
     if (node == NULL) {
         return false;
     }
 
-    if (!addToList(dict->m_keys, key)) {
+    if (!cs_generic_list_add(dict->keys, key)) {
         free(node);
 
         return false;
     }
 
-    node->m_data = data;
-    node->m_key = key;
-    node->m_next = NULL;
+    node->data = data;
+    node->key = key;
+    node->next = NULL;
 
-    if (dict->m_head == NULL) {
-        dict->m_head = node;
-        dict->m_tail = node;
+    if (dict->head == NULL) {
+        dict->head = node;
+        dict->tail = node;
     } else {
-        dict->m_tail->m_next = node;
-        dict->m_tail = node;
+        dict->tail->next = node;
+        dict->tail = node;
     }
 
-    dict->m_size++;
+    dict->size++;
 
     return true;
 }
 
-void removeFromDictIndex(Dict* dict, int index) {
-    if (index < 0 || index >= dict->m_size) {
+void cs_dictionary_remove_by_index(cs_dict_t* dict, int index) {
+    if (index < 0 || index >= dict->size) {
         return;
     }
 
-    NodeDict* node = dict->m_head;
-    NodeDict* prev = NULL;
+    cs_node_dict_t* node = dict->head;
+    cs_node_dict_t* prev = NULL;
 
     for (int i = 0; i < index; i++) {
         prev = node;
-        node = node->m_next;
+        node = node->next;
     }
 
     if (prev == NULL) {
-        dict->m_head = node->m_next;
+        dict->head = node->next;
     } else {
-        prev->m_next = node->m_next;
+        prev->next = node->next;
     }
 
-    if (dict->m_tail == node) {
-        dict->m_tail = prev;
+    if (dict->tail == node) {
+        dict->tail = prev;
     }
 
-    removeFromListIndex(dict->m_keys, index);
+    cs_generic_list_remove_by_index(dict->keys, index);
 
     free(node);
-    dict->m_size--;
+    dict->size--;
 }
 
-void removeFromDictKey(Dict* dict, void* key) {
-    int index = findKey(dict, key);
+void cs_dictionary_remove_by_key(cs_dict_t* dict, void* key) {
+    int index = find_key(dict, key);
 
     if (index != -1) {
-        removeFromDictIndex(dict, index);
+        cs_dictionary_remove_by_index(dict, index);
     }
 }
 
-void* getFromDictIndex(Dict* dict, int index) {
-    if (index < 0 || index >= dict->m_size) {
+void* cs_dictionary_get_by_index(cs_dict_t* dict, int index) {
+    if (index < 0 || index >= dict->size) {
         return NULL;
     }
 
-    NodeDict* node = dict->m_head;
+    cs_node_dict_t* node = dict->head;
 
     for (int i = 0; i < index; i++) {
-        node = node->m_next;
+        node = node->next;
     }
 
-    return node->m_data;
+    return node->data;
 }
 
-void* getFromDictKey(Dict* dict, void* key) { return getFromDictIndex(dict, findKey(dict, key)); }
+void* cs_dictionary_get_by_key(cs_dict_t* dict, void* key) { return cs_dictionary_get_by_index(dict, find_key(dict, key)); }
 
-void freeDict(Dict** dict) {
+void cs_dictionary_free(cs_dict_t** dict) {
     if (*dict == NULL) {
         return;
     }
 
-    NodeDict* node = (*dict)->m_head;
+    cs_node_dict_t* node = (*dict)->head;
 
     while (node != NULL) {
-        NodeDict* temp = node;
-        node = node->m_next;
+        cs_node_dict_t* temp = node;
+        node = node->next;
 
-        switch ((*dict)->m_dType) {
-            case T_LIST:
-                freeList((List**)&temp->m_data);
+        switch ((*dict)->d_type) {
+            case CS_DATA_TYPE_T_LIST:
+                cs_generic_list_free((cs_list_t**)&temp->data);
                 break;
-            case T_DICT:
-                freeDict((Dict**)&temp->m_data);
+            case CS_DATA_TYPE_T_DICT:
+                cs_dictionary_free((cs_dict_t**)&temp->data);
                 break;
             default:
                 break;
@@ -195,71 +195,71 @@ void freeDict(Dict** dict) {
         free(temp);
     }
 
-    freeList(&(*dict)->m_keys);
+    cs_generic_list_free(&(*dict)->keys);
     free(*dict);
 
     *dict = NULL;
 }
 
-void printDict(Dict* dict, char end) {
-    NodeDict* node = dict->m_head;
+void cs_dictionary_print(cs_dict_t* dict, char end) {
+    cs_node_dict_t* node = dict->head;
 
     printf("{");
     while (node != NULL) {
-        switch (dict->m_kType) {
-            case T_INT:
-                printf("%d: ", *(int*)node->m_key);
+        switch (dict->k_type) {
+            case CS_DATA_TYPE_T_INT:
+                printf("%d: ", *(int*)node->key);
                 break;
-            case T_FLOAT:
-                printf("%f: ", *(float*)node->m_key);
+            case CS_DATA_TYPE_T_FLOAT:
+                printf("%f: ", *(float*)node->key);
                 break;
-            case T_DOUBLE:
-                printf("%f: ", *(double*)node->m_key);
+            case CS_DATA_TYPE_T_DOUBLE:
+                printf("%f: ", *(double*)node->key);
                 break;
-            case T_STRING:
-                printf("%s: ", (char*)node->m_key);
+            case CS_DATA_TYPE_T_STRING:
+                printf("%s: ", (char*)node->key);
                 break;
-            case T_CHAR:
-                printf("%c: ", *(char*)node->m_key);
-                break;
-            default:
-                break;
-        }
-
-        switch (dict->m_dType) {
-            case T_INT:
-                printf("%d", *(int*)node->m_data);
-                break;
-            case T_FLOAT:
-                printf("%f", *(float*)node->m_data);
-                break;
-            case T_DOUBLE:
-                printf("%f", *(double*)node->m_data);
-                break;
-            case T_STRING:
-                printf("%s", (char*)node->m_data);
-                break;
-            case T_CHAR:
-                printf("%c", *(char*)node->m_data);
-                break;
-            case T_LIST:
-                printList(node->m_data, (char)NO_CHAR);
-                break;
-            case T_DICT:
-                printDict(node->m_data, (char)NO_CHAR);
+            case CS_DATA_TYPE_T_CHAR:
+                printf("%c: ", *(char*)node->key);
                 break;
             default:
                 break;
         }
 
-        node = node->m_next;
+        switch (dict->d_type) {
+            case CS_DATA_TYPE_T_INT:
+                printf("%d", *(int*)node->data);
+                break;
+            case CS_DATA_TYPE_T_FLOAT:
+                printf("%f", *(float*)node->data);
+                break;
+            case CS_DATA_TYPE_T_DOUBLE:
+                printf("%f", *(double*)node->data);
+                break;
+            case CS_DATA_TYPE_T_STRING:
+                printf("%s", (char*)node->data);
+                break;
+            case CS_DATA_TYPE_T_CHAR:
+                printf("%c", *(char*)node->data);
+                break;
+            case CS_DATA_TYPE_T_LIST:
+                cs_generic_list_print(node->data, (char)CS_DATA_TYPE_NO_CHAR);
+                break;
+            case CS_DATA_TYPE_T_DICT:
+                cs_dictionary_print(node->data, (char)CS_DATA_TYPE_NO_CHAR);
+                break;
+            default:
+                break;
+        }
+
+        node = node->next;
 
         if (node != NULL) {
             printf(", ");
         }
     }
 
-    if (end != (char)NO_CHAR) {
+    if (end != (char)CS_DATA_TYPE_NO_CHAR) {
         printf("}%c", end);
     } else {
         printf("}");

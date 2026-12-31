@@ -1,11 +1,11 @@
 /*
- * File: stepTrap.h
+ * File: step_trap.h
  * Created Date: Tuesday, December 22nd 2026, 6:10:00 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,16 +34,16 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef STEP_TRAP_H
-#define STEP_TRAP_H
+#ifndef CS_STEP_TRAP_H
+#define CS_STEP_TRAP_H
 
 /* What was seen while a function ran in the trap. */
-typedef enum TrapResult {
+typedef enum {
     TRAP_NOTHING,    /* it asked nothing from the system */
     TRAP_MEMORY,     /* it took or gave back memory, itself or through the C library */
     TRAP_SYSTEM,     /* it made a system call: opening a file, printing, taking memory in another way... */
     TRAP_UNAVAILABLE /* the trap could not be set, so nothing is known */
-} TrapResult;
+} cs_trap_result_t;
 
 /**
  * Run a function in a child process where the memory functions are counted, and where any system call ends the process. So
@@ -51,6 +51,6 @@ typedef enum TrapResult {
  * @param run The function.
  * @return What was seen first.
  */
-TrapResult runInTrap(void (*run)(void));
+cs_trap_result_t cs_step_trap_run(void (*run)(void));
 
-#endif /* STEP_TRAP_H */
+#endif /* CS_STEP_TRAP_H */

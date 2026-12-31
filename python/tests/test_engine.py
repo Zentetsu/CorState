@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Tue Dec 22 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -41,13 +41,13 @@ import signal
 import threading
 import unittest
 
-from CorState import FINAL, INITIAL, ErrorCode, Event, EventType, State, StateMachine, Status, Transition
-from CorState.CorStateError import SMArgumentError, SMBlockedError, SMIntegrityError, SMNestedCallError
+from corstate import FINAL, INITIAL, ErrorCode, Event, EventType, State, StateMachine, Status, Transition
+from corstate.corstate_error import SMArgumentError, SMBlockedError, SMIntegrityError, SMNestedCallError
 
 from .support import Robot
 
 
-def makeLine(action=None, evaluation=None):
+def make_line(action=None, evaluation=None):
     """Make the machine inf -> 1 -> 2 -> inf.
 
     Args:
@@ -59,15 +59,15 @@ def makeLine(action=None, evaluation=None):
 
     """
     robot = Robot()
-    robot.addState(1, action=action)
-    robot.addState(2)
-    robot.addTransition(0, INITIAL, 1)
-    robot.addTransition(1, 1, 2, evaluation)
-    robot.addTransition(2, 2, FINAL)
+    robot.add_state(1, action=action)
+    robot.add_state(2)
+    robot.add_transition(0, INITIAL, 1)
+    robot.add_transition(1, 1, 2, evaluation)
+    robot.add_transition(2, 2, FINAL)
     return robot
 
 
-def makeNested(action=None):
+def make_nested(action=None):
     """Make a machine that jumps from outside into two levels: inf -> 5 -> 3, where 3 is in 2, which is in 1.
 
     Args:
@@ -78,238 +78,238 @@ def makeNested(action=None):
 
     """
     robot = Robot()
-    robot.addState(5)
-    robot.addState(1, encapsulation=True)
-    robot.addState(2, 1, encapsulation=True, action=action)
-    robot.addState(3, 2)
-    robot.addTransition(0, INITIAL, 5)
-    robot.addTransition(1, 5, 3)
-    robot.addTransition(2, 3, -1)
-    robot.addTransition(3, 1, FINAL)
+    robot.add_state(5)
+    robot.add_state(1, encapsulation=True)
+    robot.add_state(2, 1, encapsulation=True, action=action)
+    robot.add_state(3, 2)
+    robot.add_transition(0, INITIAL, 5)
+    robot.add_transition(1, 5, 3)
+    robot.add_transition(2, 3, -1)
+    robot.add_transition(3, 1, FINAL)
     return robot
 
 
 class RunTest(unittest.TestCase):
     """B2, B15, D1 and "Exact order of a step"."""
 
-    def testStepByStep(self):
+    def test_step_by_step(self):
         """One step takes one transition, and the end stays the end."""
-        robot = makeLine()
+        robot = make_line()
         results = []
         for _ in range(5):
-            results.append((robot.machine.step(), robot.takeLog()))
+            results.append((robot.machine.step(), robot.take_log()))
         expected = [(Status.RUNNING, "e0 a1"), (Status.RUNNING, "e1 a2"), (Status.FINISHED, "e2"), (Status.FINISHED, ""), (Status.FINISHED, "")]
         self.assertEqual(results, expected)
 
-    def testStepsEqualStart(self):
+    def test_steps_equal_start(self):
         """The steps make the same calls and the same reports as start."""
-        for make in (makeLine, makeNested):
+        for make in (make_line, make_nested):
             started, stepped, events = make(), make(), ([], [])
-            started.machine.setReportHandler(lambda _, event, events=events: events[0].append(event))
-            stepped.machine.setReportHandler(lambda _, event, events=events: events[1].append(event))
+            started.machine.set_report_handler(lambda _, event, events=events: events[0].append(event))
+            stepped.machine.set_report_handler(lambda _, event, events=events: events[1].append(event))
             self.assertIs(started.machine.start(), Status.FINISHED)
             while stepped.machine.step() is Status.RUNNING:
                 pass
             self.assertEqual(started.log, stepped.log)
             self.assertEqual(*events)
 
-    def testStartAgain(self):
+    def test_start_again(self):
         """A machine starts from its initial transition after an end, after a block and in the middle of a run."""
         answers = [False, True, True]
-        robot = makeLine(evaluation=lambda: answers.pop(0))
+        robot = make_line(evaluation=lambda: answers.pop(0))
         with self.assertRaises(SMBlockedError):
             robot.machine.start()
         robot.machine.step()
-        self.assertEqual(robot.takeLog(), "e0 a1 e1")
+        self.assertEqual(robot.take_log(), "e0 a1 e1")
         self.assertIs(robot.machine.start(), Status.FINISHED)
-        self.assertEqual(robot.takeLog(), "e0 a1 e1 a2 e2")
+        self.assertEqual(robot.take_log(), "e0 a1 e1 a2 e2")
         robot.machine.restart()
         robot.machine.step()
         self.assertIs(robot.machine.start(), Status.FINISHED)
-        self.assertEqual(robot.takeLog(), "e0 a1 e0 a1 e1 a2 e2")
+        self.assertEqual(robot.take_log(), "e0 a1 e0 a1 e1 a2 e2")
 
-    def testBlockedState(self):
+    def test_blocked_state(self):
         """step returns the error and start raises it, both with the state that is blocked."""
-        robot = makeLine(evaluation=lambda: False)
+        robot = make_line(evaluation=lambda: False)
         robot.machine.step()
         self.assertIs(robot.machine.step(), Status.ERROR)
-        error = robot.machine.getError()
-        self.assertEqual((error.code, error.stateId), (ErrorCode.BLOCKED, 1))
+        error = robot.machine.get_error()
+        self.assertEqual((error.code, error.state_id), (ErrorCode.BLOCKED, 1))
         self.assertEqual(error.message, "state 1 (s1) is blocked: none of its transitions is possible")
-        robot.takeLog()
+        robot.take_log()
         self.assertIs(robot.machine.step(), Status.ERROR)
-        self.assertEqual(robot.takeLog(), "")
+        self.assertEqual(robot.take_log(), "")
 
         with self.assertRaises(SMBlockedError) as caught:
             robot.machine.start()
-        self.assertEqual(caught.exception.getDetail(), error)
+        self.assertEqual(caught.exception.get_detail(), error)
         self.assertEqual(str(caught.exception), error.message)
 
         robot.machine.restart()
-        self.assertEqual(robot.machine.getError().code, ErrorCode.OK)
+        self.assertEqual(robot.machine.get_error().code, ErrorCode.OK)
 
-    def testBlockedBeforeFirstState(self):
+    def test_blocked_before_first_state(self):
         """A false initial transition is a block without state."""
         robot = Robot()
-        robot.addState(1)
-        robot.addTransition(0, INITIAL, 1, lambda: 0)
+        robot.add_state(1)
+        robot.add_transition(0, INITIAL, 1, lambda: 0)
         self.assertIs(robot.machine.step(), Status.ERROR)
-        self.assertEqual((robot.machine.getError().code, robot.machine.getError().stateId), (ErrorCode.BLOCKED, None))
+        self.assertEqual((robot.machine.get_error().code, robot.machine.get_error().state_id), (ErrorCode.BLOCKED, None))
 
-    def testChangeBetweenSteps(self):
+    def test_change_between_steps(self):
         """Adding or removing something puts the machine back at its beginning, and the new machine is checked."""
-        robot = makeLine()
+        robot = make_line()
         robot.machine.step()
-        robot.addState(3)
-        robot.takeLog()
+        robot.add_state(3)
+        robot.take_log()
         self.assertIs(robot.machine.step(), Status.RUNNING)
-        self.assertEqual(robot.takeLog(), "e0 a1")
-        robot.machine.removeState(2)
+        self.assertEqual(robot.take_log(), "e0 a1")
+        robot.machine.remove_state(2)
         with self.assertRaises(SMIntegrityError) as caught:
             robot.machine.step()
         self.assertEqual(caught.exception.code, ErrorCode.UNKNOWN_STATE)
-        self.assertEqual(robot.takeLog(), "")
+        self.assertEqual(robot.take_log(), "")
 
-    def testStartChecksAgain(self):
+    def test_start_checks_again(self):
         """A change of a state or of a transition between two runs is seen, as start checks the machine."""
-        robot = makeLine()
+        robot = make_line()
         robot.machine.start()
-        robot.machine.getTransitions()[1].setInOutID(1, 7)
+        robot.machine.get_transitions()[1].set_in_out_id(1, 7)
         with self.assertRaises(SMIntegrityError):
             robot.machine.start()
-        robot.machine.getTransitions()[1].setInOutID(1, FINAL)
-        robot.takeLog()
+        robot.machine.get_transitions()[1].set_in_out_id(1, FINAL)
+        robot.take_log()
         robot.machine.start()
-        self.assertEqual(robot.takeLog(), "e0 a1 e1")
+        self.assertEqual(robot.take_log(), "e0 a1 e1")
 
-    def testStrictIsKept(self):
+    def test_strict_is_kept(self):
         """A run is checked with the strict of the last check."""
-        robot = makeLine()
-        robot.machine.checkIntegrity(strict=True)
-        robot.addTransition(3, 1, FINAL)
+        robot = make_line()
+        robot.machine.check_integrity(strict=True)
+        robot.add_transition(3, 1, FINAL)
         with self.assertRaises(SMIntegrityError) as caught:
             robot.machine.start()
         self.assertEqual(caught.exception.code, ErrorCode.FINAL_TRANSITION)
-        robot.machine.checkIntegrity()
+        robot.machine.check_integrity()
         self.assertIs(robot.machine.start(), Status.FINISHED)
 
 
 class StopTest(unittest.TestCase):
     """B16."""
 
-    def testBeforeStart(self):
+    def test_before_start(self):
         """A request made before the start ends it at once, and the next start is normal."""
-        robot = makeLine()
+        robot = make_line()
         robot.machine.stop()
         self.assertIs(robot.machine.start(), Status.FINISHED)
-        self.assertEqual(robot.takeLog(), "")
+        self.assertEqual(robot.take_log(), "")
         self.assertIs(robot.machine.start(), Status.FINISHED)
-        self.assertEqual(robot.takeLog(), "e0 a1 e1 a2 e2")
+        self.assertEqual(robot.take_log(), "e0 a1 e1 a2 e2")
 
-    def testBetweenSteps(self):
+    def test_between_steps(self):
         """The next step takes the request, also after restart, and calls nothing."""
-        robot = makeLine()
+        robot = make_line()
         robot.machine.step()
-        robot.takeLog()
+        robot.take_log()
         robot.machine.stop()
         robot.machine.restart()
         self.assertIs(robot.machine.step(), Status.FINISHED)
-        self.assertEqual(robot.takeLog(), "")
+        self.assertEqual(robot.take_log(), "")
 
-    def testInAction(self):
+    def test_in_action(self):
         """The action finishes, nothing more is called, and the same step is the last one."""
-        robot = makeLine(lambda: (robot.machine.stop(), robot.log.append("rest")))
+        robot = make_line(lambda: (robot.machine.stop(), robot.log.append("rest")))
         self.assertIs(robot.machine.step(), Status.FINISHED)
-        self.assertEqual(robot.takeLog(), "e0 a1 rest")
+        self.assertEqual(robot.take_log(), "e0 a1 rest")
         self.assertIs(robot.machine.step(), Status.FINISHED)
 
-    def testInJump(self):
+    def test_in_jump(self):
         """In the middle of a jump into two levels, the states below are not entered."""
-        robot = makeNested(lambda: robot.machine.stop())
+        robot = make_nested(lambda: robot.machine.stop())
         entered = []
-        robot.machine.setReportHandler(lambda machine, event: event.type is EventType.STATE_ENTERED and entered.append(event.stateId))
+        robot.machine.set_report_handler(lambda machine, event: event.type is EventType.STATE_ENTERED and entered.append(event.state_id))
         self.assertIs(robot.machine.start(), Status.FINISHED)
-        self.assertEqual(robot.takeLog(), "e0 a5 e1 a1 a2")
+        self.assertEqual(robot.take_log(), "e0 a5 e1 a1 a2")
         self.assertEqual(entered, [5, 1, 2])
 
-    def testInEvaluation(self):
+    def test_in_evaluation(self):
         """After a request in an evaluation, true or false, neither an action nor another evaluation is called."""
         for answer in (True, False):
             robot = Robot()
-            robot.addState(1)
-            robot.addTransition(0, INITIAL, 1)
-            robot.addTransition(1, 1, 1, lambda robot=robot, answer=answer: (robot.machine.stop(), answer)[1])
-            robot.addTransition(2, 1, FINAL)
+            robot.add_state(1)
+            robot.add_transition(0, INITIAL, 1)
+            robot.add_transition(1, 1, 1, lambda robot=robot, answer=answer: (robot.machine.stop(), answer)[1])
+            robot.add_transition(2, 1, FINAL)
             self.assertIs(robot.machine.start(), Status.FINISHED)
-            self.assertEqual(robot.takeLog(), "e0 a1 e1")
+            self.assertEqual(robot.take_log(), "e0 a1 e1")
 
-    def testInEntryReport(self):
+    def test_in_entry_report(self):
         """A request made when the entry is reported comes before the action."""
-        robot = makeLine()
-        robot.machine.setReportHandler(lambda machine, event: event.type is EventType.STATE_ENTERED and machine.stop())
+        robot = make_line()
+        robot.machine.set_report_handler(lambda machine, event: event.type is EventType.STATE_ENTERED and machine.stop())
         self.assertIs(robot.machine.start(), Status.FINISHED)
-        self.assertEqual(robot.takeLog(), "e0")
+        self.assertEqual(robot.take_log(), "e0")
 
-    def testInEndReport(self):
+    def test_in_end_report(self):
         """When the end is reported the machine has ended, so the request ends the next start."""
-        robot = makeLine()
-        robot.machine.setReportHandler(lambda machine, event: event.type is EventType.END and machine.stop())
+        robot = make_line()
+        robot.machine.set_report_handler(lambda machine, event: event.type is EventType.END and machine.stop())
         robot.machine.start()
-        robot.takeLog()
-        robot.machine.setReportHandler(None)
+        robot.take_log()
+        robot.machine.set_report_handler(None)
         self.assertIs(robot.machine.start(), Status.FINISHED)
-        self.assertEqual(robot.takeLog(), "")
+        self.assertEqual(robot.take_log(), "")
         robot.machine.start()
-        self.assertEqual(robot.takeLog(), "e0 a1 e1 a2 e2")
+        self.assertEqual(robot.take_log(), "e0 a1 e1 a2 e2")
 
-    def testAfterError(self):
+    def test_after_error(self):
         """A request made after an error does not change the result, and ends the next start."""
-        robot = makeLine(evaluation=lambda: False)
+        robot = make_line(evaluation=lambda: False)
         with self.assertRaises(SMBlockedError):
             robot.machine.start()
         robot.machine.stop()
         self.assertIs(robot.machine.step(), Status.ERROR)
         self.assertIs(robot.machine.start(), Status.FINISHED)
 
-    def testFromThread(self):
+    def test_from_thread(self):
         """Another thread requests the end while an action runs."""
-        isRunning, isStopped = threading.Event(), threading.Event()
-        robot = makeLine(lambda: (isRunning.set(), isStopped.wait(5)))
-        thread = threading.Thread(target=lambda: (isRunning.wait(5), robot.machine.stop(), isStopped.set()))
+        is_running, is_stopped = threading.Event(), threading.Event()
+        robot = make_line(lambda: (is_running.set(), is_stopped.wait(5)))
+        thread = threading.Thread(target=lambda: (is_running.wait(5), robot.machine.stop(), is_stopped.set()))
         thread.start()
         self.assertIs(robot.machine.start(), Status.FINISHED)
         thread.join()
-        self.assertEqual(robot.takeLog(), "e0 a1")
+        self.assertEqual(robot.take_log(), "e0 a1")
 
-    def testAnyTime(self):
+    def test_any_time(self):
         """Requests without a pause, at any point of the steps, always end an endless machine."""
         robot = Robot()
-        robot.addState(1)
-        robot.addTransition(0, INITIAL, 1)
-        robot.addTransition(1, 1, 1)
-        isOver = threading.Event()
+        robot.add_state(1)
+        robot.add_transition(0, INITIAL, 1)
+        robot.add_transition(1, 1, 1)
+        is_over = threading.Event()
 
-        def stopWithoutPause():
+        def stop_without_pause():
             """Request stops until told to finish."""
-            while not isOver.is_set():
+            while not is_over.is_set():
                 robot.machine.stop()
 
-        thread = threading.Thread(target=stopWithoutPause)
+        thread = threading.Thread(target=stop_without_pause)
         thread.start()
         try:
             for _ in range(200):
                 self.assertIs(robot.machine.start(), Status.FINISHED)
         finally:
-            isOver.set()
+            is_over.set()
             thread.join()
 
     @unittest.skipUnless(hasattr(signal, "setitimer"), "no timer signal on this system")
-    def testFromSignalHandler(self):
+    def test_from_signal_handler(self):
         """A signal handler requests the end of an endless machine."""
         robot = Robot()
-        robot.addState(1)
-        robot.addTransition(0, INITIAL, 1)
-        robot.addTransition(1, 1, 1)
+        robot.add_state(1)
+        robot.add_transition(0, INITIAL, 1)
+        robot.add_transition(1, 1, 1)
         previous = signal.signal(signal.SIGALRM, lambda number, frame: robot.machine.stop())
         self.addCleanup(signal.signal, signal.SIGALRM, previous)
         signal.setitimer(signal.ITIMER_REAL, 0.05)
@@ -319,11 +319,11 @@ class StopTest(unittest.TestCase):
 class ReportTest(unittest.TestCase):
     """B17."""
 
-    def testEvents(self):
+    def test_events(self):
         """The five kinds of events come in order, with their IDs."""
-        robot = makeNested()
+        robot = make_nested()
         events = []
-        robot.machine.setReportHandler(lambda machine, event: events.append((machine, event)))
+        robot.machine.set_report_handler(lambda machine, event: events.append((machine, event)))
         robot.machine.start()
         self.assertTrue(all(machine is robot.machine for machine, _ in events))
         expected = [
@@ -340,33 +340,33 @@ class ReportTest(unittest.TestCase):
         ]
         self.assertEqual([event for _, event in events], expected)
 
-    def testErrorEvent(self):
-        """The error is reported once, and getError already has its detail."""
-        robot = makeLine(evaluation=lambda: False)
+    def test_error_event(self):
+        """The error is reported once, and get_error already has its detail."""
+        robot = make_line(evaluation=lambda: False)
         found = []
-        robot.machine.setReportHandler(lambda machine, event: event.type is EventType.ERROR and found.append((event.stateId, machine.getError().code)))
+        robot.machine.set_report_handler(lambda machine, event: event.type is EventType.ERROR and found.append((event.state_id, machine.get_error().code)))
         for _ in range(4):
             robot.machine.step()
         self.assertEqual(found, [(1, ErrorCode.BLOCKED)])
 
-    def testChangeHandlerInStep(self):
+    def test_change_handler_in_step(self):
         """A handler set from inside a step is used from the next report."""
-        robot = makeLine()
+        robot = make_line()
         events = []
-        robot.machine.setReportHandler(lambda machine, event: machine.setReportHandler(lambda _, later: events.append(later.type)))
+        robot.machine.set_report_handler(lambda machine, event: machine.set_report_handler(lambda _, later: events.append(later.type)))
         robot.machine.step()
         self.assertEqual(events, [EventType.STATE_ENTERED])
 
-    def testWrongHandler(self):
+    def test_wrong_handler(self):
         """What cannot be called is not a handler."""
         with self.assertRaises(SMArgumentError):
-            StateMachine("robot").setReportHandler("print")
+            StateMachine("robot").set_report_handler("print")
 
 
 class NestedCallTest(unittest.TestCase):
     """B21."""
 
-    def listCalls(self, machine):
+    def list_calls(self, machine):
         """List the calls that are refused from inside a step.
 
         Args:
@@ -380,30 +380,30 @@ class NestedCallTest(unittest.TestCase):
             "step": machine.step,
             "start": machine.start,
             "restart": machine.restart,
-            "loadJSON": lambda: machine.loadJSON("missing.json"),
-            "checkIntegrity": machine.checkIntegrity,
-            "addState": lambda: machine.addState(State(9)),
-            "addTransition": lambda: machine.addTransition(Transition(9)),
-            "removeState": lambda: machine.removeState(1),
-            "removeTransition": lambda: machine.removeTransition(0),
+            "load_json": lambda: machine.load_json("missing.json"),
+            "check_integrity": machine.check_integrity,
+            "add_state": lambda: machine.add_state(State(9)),
+            "add_transition": lambda: machine.add_transition(Transition(9)),
+            "remove_state": lambda: machine.remove_state(1),
+            "remove_transition": lambda: machine.remove_transition(0),
         }
 
-    def testRefusedEverywhere(self):
+    def test_refused_everywhere(self):
         """From an action, an evaluation and the handler, each call is refused, and the run gives what it would have given."""
-        plain = makeLine()
+        plain = make_line()
         plain.machine.start()
-        for method in self.listCalls(plain.machine):
+        for method in self.list_calls(plain.machine):
             for place in ("action", "evaluation", "handler"):
                 with self.subTest(method=method, place=place):
-                    self.checkRefusal(method, place, plain.log)
+                    self.check_refusal(method, place, plain.log)
 
-    def checkRefusal(self, method, place, expectedLog):
+    def check_refusal(self, method, place, expected_log):
         """Make one refused call in a run.
 
         Args:
             method (str): name of the method
             place (str): where it is called
-            expectedLog (list): calls of the same run without it
+            expected_log (list): calls of the same run without it
 
         """
         refusals = []
@@ -419,26 +419,26 @@ class NestedCallTest(unittest.TestCase):
 
             """
             try:
-                self.listCalls(robot.machine)[method]()
+                self.list_calls(robot.machine)[method]()
             except SMNestedCallError as error:
                 refusals.append(error)
             return True
 
-        robot = makeLine(intrude if place == "action" else None, intrude if place == "evaluation" else None)
+        robot = make_line(intrude if place == "action" else None, intrude if place == "evaluation" else None)
         if place == "handler":
-            robot.machine.setReportHandler(intrude)
+            robot.machine.set_report_handler(intrude)
         self.assertIs(robot.machine.start(), Status.FINISHED)
-        self.assertEqual(robot.log, expectedLog)
+        self.assertEqual(robot.log, expected_log)
         self.assertEqual(len(refusals), 6 if place == "handler" else 1)
         self.assertEqual(refusals[0].code, ErrorCode.NESTED_CALL)
         self.assertIn(method, refusals[0].message)
-        self.assertEqual(robot.machine.getError(), refusals[0].getDetail())
-        self.assertEqual((list(robot.machine.getStates()), list(robot.machine.getTransitions())), ([1, 2], [0, 1, 2]))
-        robot.machine.setReportHandler(None)
+        self.assertEqual(robot.machine.get_error(), refusals[0].get_detail())
+        self.assertEqual((list(robot.machine.get_states()), list(robot.machine.get_transitions())), ([1, 2], [0, 1, 2]))
+        robot.machine.set_report_handler(None)
         robot.machine.restart()
-        self.assertEqual(robot.machine.getError().code, ErrorCode.OK)
+        self.assertEqual(robot.machine.get_error().code, ErrorCode.OK)
 
-    def testBlockReplacesRefusal(self):
+    def test_block_replaces_refusal(self):
         """The blocked state is told, even when a call was refused before it."""
 
         def intrude():
@@ -446,36 +446,36 @@ class NestedCallTest(unittest.TestCase):
             with self.assertRaises(SMNestedCallError):
                 robot.machine.step()
 
-        robot = makeLine(intrude, lambda: False)
+        robot = make_line(intrude, lambda: False)
         with self.assertRaises(SMBlockedError) as caught:
             robot.machine.start()
-        self.assertEqual(caught.exception.stateId, 1)
+        self.assertEqual(caught.exception.state_id, 1)
 
-    def testUncaughtRefusal(self):
+    def test_uncaught_refusal(self):
         """A refusal that the action does not catch is an exception of this action (B22)."""
-        robot = makeLine(lambda: robot.machine.start())
+        robot = make_line(lambda: robot.machine.start())
         with self.assertRaises(SMNestedCallError):
             robot.machine.start()
         self.assertIs(robot.machine.step(), Status.ERROR)
 
-    def testAllowedCalls(self):
+    def test_allowed_calls(self):
         """What only reads, and another machine, can be used from an action."""
-        other = makeLine()
-        robot = makeLine(lambda: (robot.machine.getError(), robot.machine.getStates(), robot.machine.getName(), other.machine.start()))
+        other = make_line()
+        robot = make_line(lambda: (robot.machine.get_error(), robot.machine.get_states(), robot.machine.get_name(), other.machine.start()))
         self.assertIs(robot.machine.start(), Status.FINISHED)
-        self.assertEqual(robot.takeLog(), other.takeLog())
+        self.assertEqual(robot.take_log(), other.take_log())
 
 
 class ExceptionTest(unittest.TestCase):
     """B22."""
 
-    def checkException(self, robot, raised, stateId, start):
+    def check_exception(self, robot, raised, state_id, start):
         """Check what the caller sees, then that the machine can run again.
 
         Args:
             robot (Robot): machine, that raises once
             raised (BaseException): exception
-            stateId (int): state that must be told, or None
+            state_id (int): state that must be told, or None
             start (Callable): what runs the machine
 
         """
@@ -483,20 +483,20 @@ class ExceptionTest(unittest.TestCase):
             start()
         self.assertIs(caught.exception, raised)
         self.assertIsNone(caught.exception.__cause__)
-        error = robot.machine.getError()
-        self.assertEqual((error.code, error.stateId), (ErrorCode.EXCEPTION, stateId))
+        error = robot.machine.get_error()
+        self.assertEqual((error.code, error.state_id), (ErrorCode.EXCEPTION, state_id))
         self.assertIn(type(raised).__name__, error.message)
-        robot.takeLog()
+        robot.take_log()
         self.assertIs(robot.machine.step(), Status.ERROR)
-        self.assertEqual(robot.takeLog(), "")
+        self.assertEqual(robot.take_log(), "")
         self.assertIs(robot.machine.start(), Status.FINISHED)
-        self.assertEqual(robot.takeLog(), "e0 a1 e1 a2 e2")
+        self.assertEqual(robot.take_log(), "e0 a1 e1 a2 e2")
 
-    def testEverywhere(self):
+    def test_everywhere(self):
         """From an action, an evaluation and the handler, with start and with step."""
         for raised in (ValueError("no"), KeyboardInterrupt(), SystemExit(3), SMBlockedError(ErrorCode.BLOCKED, "of another machine", 7)):
-            for isStepping in (False, True):
-                with self.subTest(raised=type(raised).__name__, isStepping=isStepping):
+            for is_stepping in (False, True):
+                with self.subTest(raised=type(raised).__name__, is_stepping=is_stepping):
                     waiting = [raised]
 
                     def fail(*_, waiting=waiting):
@@ -517,22 +517,22 @@ class ExceptionTest(unittest.TestCase):
                             raise waiting.pop()
                         return True
 
-                    for robot, stateId in ((makeLine(fail), 1), (makeLine(None, fail), 1), (makeLine(), None)):
+                    for robot, state_id in ((make_line(fail), 1), (make_line(None, fail), 1), (make_line(), None)):
                         waiting[:] = [raised]
-                        if stateId is None:
-                            robot.machine.setReportHandler(fail)
-                        run = (lambda robot=robot: [robot.machine.step() for _ in range(3)]) if isStepping else robot.machine.start
-                        self.checkException(robot, raised, stateId, run)
+                        if state_id is None:
+                            robot.machine.set_report_handler(fail)
+                        run = (lambda robot=robot: [robot.machine.step() for _ in range(3)]) if is_stepping else robot.machine.start
+                        self.check_exception(robot, raised, state_id, run)
 
-    def testInJump(self):
+    def test_in_jump(self):
         """The state told is the one whose action raised, and the machine is left there."""
-        robot = makeNested(lambda: 1 / 0)
+        robot = make_nested(lambda: 1 / 0)
         with self.assertRaises(ZeroDivisionError):
             robot.machine.start()
-        self.assertEqual(robot.machine.getError().stateId, 2)
-        self.assertEqual(robot.takeLog(), "e0 a5 e1 a1 a2")
+        self.assertEqual(robot.machine.get_error().state_id, 2)
+        self.assertEqual(robot.take_log(), "e0 a5 e1 a1 a2")
 
-    def testTruthThatRaises(self):
+    def test_truth_that_raises(self):
         """A result whose truth cannot be told is an exception of the evaluation."""
 
         class Vague:
@@ -547,11 +547,11 @@ class ExceptionTest(unittest.TestCase):
                 """
                 raise ValueError("vague")
 
-        robot = makeLine(evaluation=Vague)
+        robot = make_line(evaluation=Vague)
         with self.assertRaises(ValueError):
             robot.machine.start()
 
-    def testStopRequestIsKept(self):
+    def test_stop_request_is_kept(self):
         """A stop requested in an action that raises did not end the machine, so it ends the next start."""
 
         def fail():
@@ -564,25 +564,25 @@ class ExceptionTest(unittest.TestCase):
             robot.machine.stop()
             raise ValueError
 
-        robot = makeLine(fail)
+        robot = make_line(fail)
         with self.assertRaises(ValueError):
             robot.machine.start()
-        robot.takeLog()
+        robot.take_log()
         self.assertIs(robot.machine.start(), Status.FINISHED)
-        self.assertEqual(robot.takeLog(), "")
+        self.assertEqual(robot.take_log(), "")
 
 
 class SeveralMachinesTest(unittest.TestCase):
     """B19."""
 
-    def testStepsInTurn(self):
+    def test_steps_in_turn(self):
         """Machines that step in turn, and that share their states, do not disturb each other."""
-        first = makeLine()
+        first = make_line()
         second = StateMachine("second")
-        for state in first.machine.getStates().values():
-            second.addState(state)
-        for transition in first.machine.getTransitions().values():
-            second.addTransition(transition)
+        for state in first.machine.get_states().values():
+            second.add_state(state)
+        for transition in first.machine.get_transitions().values():
+            second.add_transition(transition)
         first.machine.step()
         self.assertIs(second.step(), Status.RUNNING)
         first.machine.step()
@@ -590,28 +590,28 @@ class SeveralMachinesTest(unittest.TestCase):
         self.assertIs(second.step(), Status.RUNNING)
         self.assertIs(second.step(), Status.FINISHED)
 
-    def testThreads(self):
+    def test_threads(self):
         """Eight threads run each its machine, some of which fail."""
         problems = []
 
-        def runMachine(number):
+        def run_machine(number):
             """Run a machine many times.
 
             Args:
                 number (int): number of the thread; the odd ones have a machine that blocks
 
             """
-            robot = makeLine(evaluation=lambda: number % 2 == 0)
+            robot = make_line(evaluation=lambda: number % 2 == 0)
             for _ in range(200):
                 status = Status.RUNNING
                 robot.machine.restart()
                 while status is Status.RUNNING:
                     status = robot.machine.step()
                 expected = (Status.ERROR, "e0 a1 e1", 1) if number % 2 else (Status.FINISHED, "e0 a1 e1 a2 e2", None)
-                if (status, robot.takeLog(), robot.machine.getError().stateId) != expected:
+                if (status, robot.take_log(), robot.machine.get_error().state_id) != expected:
                     problems.append(number)
 
-        threads = [threading.Thread(target=runMachine, args=(number,)) for number in range(8)]
+        threads = [threading.Thread(target=run_machine, args=(number,)) for number in range(8)]
         for thread in threads:
             thread.start()
         for thread in threads:

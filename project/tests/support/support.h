@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,55 +34,55 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef SUPPORT_H
-#define SUPPORT_H
+#ifndef CS_SUPPORT_H
+#define CS_SUPPORT_H
 
 #include "corstate/corstate.h"
 
 /**
  * Empty the log of the calls.
  */
-void clearLog(void);
+void cs_support_clear_log(void);
 
 /**
  * Add a word to the log, after a space.
  * @param word The word.
  */
-void addToLog(const char* word);
+void cs_support_add_to_log(const char* word);
 
 /**
  * Get the log.
  * @return The words, separated by one space.
  */
-const char* getLog(void);
+const char* cs_support_get_log(void);
 
 /**
  * Create a state and add it to a machine. The program stops without memory.
  * @param sm The state machine.
  * @param id The ID of the state.
- * @param parentId The state that contains it, or CS_NO_ID.
- * @param isEncapsulating Whether it contains others.
+ * @param parent_id The state that contains it, or CS_NO_ID.
+ * @param is_encapsulating Whether it contains others.
  * @param action Its action.
  * @return The state, which belongs to the machine.
  */
-State* addState(StateMachine* sm, int id, int parentId, bool isEncapsulating, void (*action)(void));
+cs_state_t* cs_support_add_state(cs_state_machine_t* sm, int id, int parent_id, bool is_encapsulating, void (*action)(void));
 
 /**
  * Create a normal transition and add it to a machine. The program stops without memory.
  * @param sm The state machine.
  * @param id The ID of the transition.
- * @param idIn The state it starts at, or CS_INITIAL.
- * @param idOut The state it goes to, or CS_FINAL.
+ * @param id_in The state it starts at, or CS_INITIAL.
+ * @param id_out The state it goes to, or CS_FINAL.
  * @param evaluation Its evaluation.
  * @return The transition, which belongs to the machine.
  */
-Transition* addTransition(StateMachine* sm, int id, int idIn, int idOut, int (*evaluation)(void));
+cs_transition_t* cs_support_add_transition(cs_state_machine_t* sm, int id, int id_in, int id_out, int (*evaluation)(void));
 
 /**
  * Write a file in CS_TEST_OUTPUT_DIR, one for each program. The program stops when it cannot be written.
  * @param text The content of the file.
  * @return The path to the file.
  */
-const char* writeFile(const char* text);
+const char* cs_support_write_file(const char* text);
 
-#endif /* SUPPORT_H */
+#endif /* CS_SUPPORT_H */

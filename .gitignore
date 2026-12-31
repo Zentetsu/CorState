@@ -121,5 +121,5 @@ dist/
 
 # What the README of the example creates
 /examples/blink/c/blink
-/examples/blink/c/blinkLive
+/examples/blink/c/blink_live
 /examples/blink/*/blink.trace.jsonl

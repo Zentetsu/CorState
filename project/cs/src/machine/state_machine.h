@@ -1,11 +1,11 @@
 /*
- * File: stateMachine.h
+ * File: state_machine.h
  * Created Date: Friday, December 20th 2024, 2:21:44 pm
  * Author: Zentetsu
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,14 +34,14 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef STATE_MACHINE_H
-#define STATE_MACHINE_H
+#ifndef CS_STATE_MACHINE_H
+#define CS_STATE_MACHINE_H
 
 #include <stdatomic.h>
 #include <stddef.h>
 
 #include "container/dictionary.h"
-#include "container/genericList.h"
+#include "container/generic_list.h"
 #include "corstate/corstate.h"
 #include "machine/state.h"
 #include "machine/transition.h"
@@ -50,44 +50,44 @@
 
 /* Where the innermost active state is, when it is encapsulating ("Exact order of a step"). It is running when it is
  * active without being the innermost one. */
-typedef enum Situation {
+typedef enum {
     SITUATION_NONE,    /* not encapsulating, or nothing is active */
     SITUATION_ENTERED, /* nothing inside has started */
     SITUATION_DONE     /* its inner machine reached its exit */
-} Situation;
+} cs_situation_t;
 
-typedef struct StateMachine {
-    char* m_name;
-    Dict* m_states;
-    Dict* m_transitions;
-    List* m_statesStack; /* the ID of every active state, outermost first; the last one is the innermost */
-    cJSON* m_data;
-    List* m_spareStack; /* the nodes m_statesStack does not use, so that a step allocates none */
-    Situation m_situation;
-    CsStatus m_status; /* of the last step */
-    bool m_ready;      /* loaded or checked, and not changed since */
-    bool m_stepping;   /* a step is running: only csStep changes it, and only the thread that uses the machine reads it */
-    atomic_bool m_stopRequested;
-    CsErrorDetail m_error;
-    char* m_message; /* the text of m_error, reserved before running */
-    size_t m_messageSize;
-    CsReportHandler m_reportHandler;
-    void* m_reportData;
-    bool m_known;         /* accepted by a check since the last change, even if another check refused it later (T9) */
-    Recorder* m_recorder; /* the trace, or NULL when it is off (T1) */
-} StateMachine;
+typedef struct cs_state_machine {
+    char* name;
+    cs_dict_t* states;
+    cs_dict_t* transitions;
+    cs_list_t* states_stack; /* the ID of every active state, outermost first; the last one is the innermost */
+    cJSON* data;
+    cs_list_t* spare_stack; /* the nodes states_stack does not use, so that a step allocates none */
+    cs_situation_t situation;
+    cs_status_t status; /* of the last step */
+    bool ready;         /* loaded or checked, and not changed since */
+    bool stepping;      /* a step is running: only cs_step changes it, and only the thread that uses the machine reads it */
+    atomic_bool stop_requested;
+    cs_error_detail_t error;
+    char* message; /* the text of error, reserved before running */
+    size_t message_size;
+    cs_report_handler_t report_handler;
+    void* report_data;
+    bool known;              /* accepted by a check since the last change, even if another check refused it later (T9) */
+    cs_recorder_t* recorder; /* the trace, or NULL when it is off (T1) */
+} cs_state_machine_t;
 
-/* The message of refuseNestedCall. It is a fixed text, so that a refusal inside a step allocates nothing (B18). */
-#define NESTED_CALL_MESSAGE(function) function " was called from inside a step of the same machine, and did nothing"
+/* The message of cs_state_machine_refuse_nested_call. It is a fixed text, so that a refusal inside a step allocates nothing (B18). */
+#define CS_STATE_MACHINE_NESTED_CALL_MESSAGE(function) function " was called from inside a step of the same machine, and did nothing"
 
 /**
  * Refuse a call made from inside a step of the same machine: by an action, an evaluation or the report handler. The error
- * is kept for csGetError, unless there is already one: the error of the step itself, or an earlier refusal.
+ * is kept for cs_get_error, unless there is already one: the error of the step itself, or an earlier refusal.
  * @param sm The state machine.
- * @param message The message, made with NESTED_CALL_MESSAGE.
+ * @param message The message, made with CS_STATE_MACHINE_NESTED_CALL_MESSAGE.
  * @return Whether the call is refused, and must do nothing.
  */
-bool refuseNestedCall(StateMachine* sm, const char* message);
+bool cs_state_machine_refuse_nested_call(cs_state_machine_t* sm, const char* message);
 
 /**
  * Find a state by its ID.
@@ -95,19 +95,19 @@ bool refuseNestedCall(StateMachine* sm, const char* message);
  * @param id The ID.
  * @return The state, or NULL when the machine has none with this ID.
  */
-State* findState(const StateMachine* sm, int id);
+cs_state_t* cs_state_machine_find_state(const cs_state_machine_t* sm, int id);
 
 /**
  * Forget the run of a machine: nothing is active any more, and the next step is the first one. The nodes of the stack
  * go back to the spare ones. A stop request is not forgotten (B16).
  * @param sm The state machine.
  */
-void resetRun(StateMachine* sm);
+void cs_state_machine_reset_run(cs_state_machine_t* sm);
 
 /**
  * Remove and free everything a machine contains: states, transitions and the content of the file.
  * @param sm The state machine.
  */
-void emptyStateMachine(StateMachine* sm);
+void cs_state_machine_empty(cs_state_machine_t* sm);
 
-#endif /* STATE_MACHINE_H */
+#endif /* CS_STATE_MACHINE_H */

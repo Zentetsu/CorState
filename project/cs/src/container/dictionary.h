@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,53 +34,53 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef DICTIONARY_H
-#define DICTIONARY_H
+#ifndef CS_DICTIONARY_H
+#define CS_DICTIONARY_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "container/genericList.h"
+#include "container/generic_list.h"
 
 /**
  * Create an empty dictionary.
- * @param dType The type of the data, T_INT to T_DICT, or NO_TYPE.
- * @param kType The type of the keys, T_INT to T_CHAR.
+ * @param d_type The type of the data, CS_DATA_TYPE_T_INT to CS_DATA_TYPE_T_DICT, or CS_DATA_TYPE_NO_TYPE.
+ * @param k_type The type of the keys, CS_DATA_TYPE_T_INT to CS_DATA_TYPE_T_CHAR.
  * @return The dictionary, or NULL without memory.
  */
-Dict* createDict(int dType, int kType);
+cs_dict_t* cs_dictionary_create(int d_type, int k_type);
 
 /**
  * Get the number of entries in a dictionary.
  * @param dict The dictionary.
  * @return The number of entries.
  */
-int getDictSize(Dict* dict);
+int cs_dictionary_get_size(cs_dict_t* dict);
 
 /**
  * Add an entry at the end of a dictionary. The entries keep the order in which they are added.
  * @param dict The dictionary.
  * @param data The data. It is not copied.
- * @param key The key, of the type given to createDict. It is not copied.
+ * @param key The key, of the type given to cs_dictionary_create. It is not copied.
  * @return Whether it was added; false without memory.
  */
-bool addToDict(Dict* dict, void* data, void* key);
+bool cs_dictionary_add(cs_dict_t* dict, void* data, void* key);
 
 /**
  * Remove the entry at an index. Its data is not freed. Nothing happens when the index is outside the dictionary.
  * @param dict The dictionary.
  * @param index The index.
  */
-void removeFromDictIndex(Dict* dict, int index);
+void cs_dictionary_remove_by_index(cs_dict_t* dict, int index);
 
 /**
  * Remove the first entry with a key. Its data is not freed. Nothing happens when no entry has this key.
  * @param dict The dictionary.
  * @param key The key.
  */
-void removeFromDictKey(Dict* dict, void* key);
+void cs_dictionary_remove_by_key(cs_dict_t* dict, void* key);
 
 /**
  * Get the data at an index.
@@ -88,7 +88,7 @@ void removeFromDictKey(Dict* dict, void* key);
  * @param index The index.
  * @return The data, or NULL when the index is outside the dictionary.
  */
-void* getFromDictIndex(Dict* dict, int index);
+void* cs_dictionary_get_by_index(cs_dict_t* dict, int index);
 
 /**
  * Get the data of the first entry with a key.
@@ -96,19 +96,19 @@ void* getFromDictIndex(Dict* dict, int index);
  * @param key The key.
  * @return The data, or NULL when no entry has this key.
  */
-void* getFromDictKey(Dict* dict, void* key);
+void* cs_dictionary_get_by_key(cs_dict_t* dict, void* key);
 
 /**
  * Free a dictionary, with the lists and dictionaries it contains. Other data is not freed.
  * @param dict The address of the dictionary pointer, set to NULL. Nothing happens when it is NULL already.
  */
-void freeDict(Dict** dict);
+void cs_dictionary_free(cs_dict_t** dict);
 
 /**
  * Print a dictionary on the standard output.
  * @param dict The dictionary.
- * @param end The character printed after it, or NO_CHAR for none.
+ * @param end The character printed after it, or CS_DATA_TYPE_NO_CHAR for none.
  */
-void printDict(Dict* dict, char end);
+void cs_dictionary_print(cs_dict_t* dict, char end);
 
-#endif /* DICTIONARY_H */
+#endif /* CS_DICTIONARY_H */

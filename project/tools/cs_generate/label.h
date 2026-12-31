@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Fri Dec 25 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -34,8 +34,8 @@
  * ----------	---	---------------------------------------------------------
  */
 
-#ifndef LABEL_H
-#define LABEL_H
+#ifndef CS_LABEL_H
+#define CS_LABEL_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -48,26 +48,26 @@
  * @param name The name of the macro.
  * @return Whether it does.
  */
-bool isDefining(const Directive* directive, const char* name);
+bool csg_label_is_defining(const cs_directive_t* directive, const char* name);
 
 /**
  * Check whether a label can be a symbol. A name in it has each of the texts that the files define for it. One that they do not define, or
  * not always as a text, also stands for nothing or for the underscore of macOS. A call does too, and each of its arguments may follow it or not.
  * @param scans The files.
  * @param count Their number.
- * @param label The label, as scanText gives it.
+ * @param label The label, as csg_scanner_scan_text gives it.
  * @param symbol The symbol.
  * @return Whether it can.
  */
-bool canBeSymbol(const Scan* scans, size_t count, const char* label, const char* symbol);
+bool csg_label_can_be_symbol(const cs_scan_t* scans, size_t count, const char* label, const char* symbol);
 
 /**
  * Check whether a label only has names that the files do not define as a text, or only as empty ones, so that it gives no symbol that is known.
  * @param scans The files.
  * @param count Their number.
- * @param label The label, as scanText gives it.
+ * @param label The label, as csg_scanner_scan_text gives it.
  * @return Whether it does.
  */
-bool isLabelUnknown(const Scan* scans, size_t count, const char* label);
+bool csg_label_is_unknown(const cs_scan_t* scans, size_t count, const char* label);
 
-#endif /* LABEL_H */
+#endif /* CS_LABEL_H */

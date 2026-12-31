@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Tue Dec 22 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -46,35 +46,35 @@
  * @param memory The memory received.
  * @return The same memory, never NULL.
  */
-static void* needMemory(void* memory) {
+static void* need_memory(void* memory) {
     if (memory == NULL) {
-        printMessage("no memory");
+        csg_util_print_message("no memory");
         exit(EXIT_BAD_SOURCE);
     }
 
     return memory;
 }
 
-void printMessage(const char* format, ...) {
+void csg_util_print_message(const char* format, ...) {
     va_list args;
 
-    fputs("generateStateMachine: ", stderr);
+    fputs("cs_generate: ", stderr);
     va_start(args, format);
     vfprintf(stderr, format, args);
     va_end(args);
     fputc('\n', stderr);
 }
 
-void* growArray(void* array, size_t count, size_t size) {
+void* csg_util_grow_array(void* array, size_t count, size_t size) {
     if (count > 0 && (count & (count - 1)) != 0) {
         return array;
     }
 
-    return needMemory(realloc(array, (count > 0 ? 2 * count : 1) * size));
+    return need_memory(realloc(array, (count > 0 ? 2 * count : 1) * size));
 }
 
-char* copyText(const char* text, size_t length) {
-    char* copy = (char*)needMemory(malloc(length + 1));
+char* csg_util_copy_text(const char* text, size_t length) {
+    char* copy = (char*)need_memory(malloc(length + 1));
 
     memcpy(copy, text, length);
     copy[length] = '\0';
@@ -82,14 +82,14 @@ char* copyText(const char* text, size_t length) {
     return copy;
 }
 
-char* formatText(const char* format, ...) {
+char* csg_util_format_text(const char* format, ...) {
     va_list args;
 
     va_start(args, format);
     int length = vsnprintf(NULL, 0, format, args);
     va_end(args);
 
-    char* text = (char*)needMemory(length >= 0 ? malloc((size_t)length + 1) : NULL);
+    char* text = (char*)need_memory(length >= 0 ? malloc((size_t)length + 1) : NULL);
 
     va_start(args, format);
     vsnprintf(text, (size_t)length + 1, format, args);
@@ -98,7 +98,7 @@ char* formatText(const char* format, ...) {
     return text;
 }
 
-const char* getFileName(const char* path) {
+const char* csg_util_get_file_name(const char* path) {
     const char* slash = strrchr(path, '/');
 
     return slash != NULL ? slash + 1 : path;

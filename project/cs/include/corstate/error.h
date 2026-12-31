@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -40,7 +40,7 @@
 /* ------------------------------------------- */
 /* Return type                                 */
 /* ------------------------------------------- */
-typedef int CsError;
+typedef int cs_err_t;
 #define CS_ERR_OK 0x0
 
 /* ------------------------------------------- */
@@ -48,7 +48,7 @@ typedef int CsError;
 /* ------------------------------------------- */
 #define CS_ERR_INVALID_ARGUMENT 0x101 /* a pointer that must be given is NULL */
 #define CS_ERR_NO_MEMORY 0x102
-#define CS_ERR_NOT_CHECKED 0x103   /* run before csLoadJSONFile or csCheckStateMachineIntegrity accepted the machine */
+#define CS_ERR_NOT_CHECKED 0x103   /* run before cs_load_json_file or cs_check_state_machine_integrity accepted the machine */
 #define CS_ERR_NOT_EMPTY 0x104     /* a file is loaded into a machine that already has states or transitions */
 #define CS_ERR_NESTED_CALL 0x105   /* called from an action, an evaluation or the report handler of the same machine */
 #define CS_ERR_ALREADY_ADDED 0x106 /* the state or the transition already belongs to a machine */

@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Wed Dec 23 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -60,17 +60,17 @@
     "[{\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1}, {\"id\": 1, \"id_in\": 1, \"id_out\": 2}, {\"id\": 2, \"id_in\": 2, \"id_out\": \"inf\"}]}\n"
 
 /* What a thread saves, and what it found. */
-typedef struct Saver {
-    const StateMachine* m_machine;
-    const char* m_path;
-    int m_errorCount;
-    atomic_int m_isOver;
-} Saver;
+typedef struct {
+    const cs_state_machine_t* machine;
+    const char* path;
+    int error_count;
+    atomic_int is_over;
+} saver_t;
 
-static StateMachine* sm = NULL;
-static int isOpen = 1;
-static int eventCount = 0;
-static CsError nestedError = CS_ERR_OK;
+static cs_state_machine_t* sm = NULL;
+static int is_open = 1;
+static int event_count = 0;
+static cs_err_t nested_error = CS_ERR_OK;
 
 /**
  * Create the machine and the folder of the traces, with no trace in it, before each test.
@@ -78,16 +78,16 @@ static CsError nestedError = CS_ERR_OK;
 void setUp(void) {
     mkdir(FOLDER, 0755);
     remove(TRACE_PATH);
-    sm = csCreateStateMachine("trace");
-    isOpen = 1;
-    eventCount = 0;
-    nestedError = CS_ERR_OK;
+    sm = cs_create_state_machine("trace");
+    is_open = 1;
+    event_count = 0;
+    nested_error = CS_ERR_OK;
 }
 
 /**
  * Free the machine after each test.
  */
-void tearDown(void) { csFreeStateMachine(&sm); }
+void tearDown(void) { cs_free_state_machine(&sm); }
 
 /**
  * An action that does nothing.
@@ -104,12 +104,12 @@ static int always(void) { return 1; }
  * An evaluation that the test controls.
  * @return Whether the way is open.
  */
-static int checkOpen(void) { return isOpen; }
+static int check_open(void) { return is_open; }
 
 /**
  * An action that waits for a while.
  */
-static void waitLittle(void) {
+static void wait_little(void) {
     const struct timespec delay = {0, 3000000};
     nanosleep(&delay, NULL);
 }
@@ -117,19 +117,19 @@ static void waitLittle(void) {
 /**
  * An action that saves the trace of its own machine.
  */
-static void saveInside(void) { nestedError = csSaveTrace(sm, TRACE_PATH); }
+static void save_inside(void) { nested_error = cs_save_trace(sm, TRACE_PATH); }
 
 /**
  * Build the machine 1 -> 2 -> end.
  * @param action The action of the state 2.
  */
-static void buildRobot(void (*action)(void)) {
-    addState(sm, 2, CS_NO_ID, false, action);
-    addState(sm, 1, CS_NO_ID, false, rest);
-    addTransition(sm, 0, CS_INITIAL, 1, always);
-    addTransition(sm, 1, 1, 2, checkOpen);
-    addTransition(sm, 2, 2, CS_FINAL, always);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csCheckStateMachineIntegrity(sm, true));
+static void build_robot(void (*action)(void)) {
+    cs_support_add_state(sm, 2, CS_NO_ID, false, action);
+    cs_support_add_state(sm, 1, CS_NO_ID, false, rest);
+    cs_support_add_transition(sm, 0, CS_INITIAL, 1, always);
+    cs_support_add_transition(sm, 1, 1, 2, check_open);
+    cs_support_add_transition(sm, 2, 2, CS_FINAL, always);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_check_state_machine_integrity(sm, true));
 }
 
 /**
@@ -137,7 +137,7 @@ static void buildRobot(void (*action)(void)) {
  * @param text The text, changed.
  * @param key What comes before each of them.
  */
-static void hideAfter(char* text, const char* key) {
+static void hide_after(char* text, const char* key) {
     for (char* found = strstr(text, key); found != NULL; found = strstr(found + 1, key)) {
         char* start = found + strlen(key);
         size_t length = strspn(start, "0123456789-:TZ");
@@ -151,7 +151,7 @@ static void hideAfter(char* text, const char* key) {
  * @param path The path.
  * @return The content, valid until the next call, or an empty text.
  */
-static char* readWhole(const char* path) {
+static char* read_whole(const char* path) {
     static char text[65536];
     FILE* file = fopen(path, "rb");
     size_t size = file != NULL ? fread(text, 1, sizeof(text) - 1, file) : 0;
@@ -169,13 +169,13 @@ static char* readWhole(const char* path) {
  * @return The content, valid until the next call.
  */
 static const char* save(void) {
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csSaveTrace(sm, TRACE_PATH));
-    char* text = readWhole(TRACE_PATH);
-    hideAfter(text, "\"date\": \"");
-    hideAfter(text, "\"t\": ");
-    hideAfter(text, "\"last\": ");
-    hideAfter(text, "\"shortest\": ");
-    hideAfter(text, "\"longest\": ");
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_save_trace(sm, TRACE_PATH));
+    char* text = read_whole(TRACE_PATH);
+    hide_after(text, "\"date\": \"");
+    hide_after(text, "\"t\": ");
+    hide_after(text, "\"last\": ");
+    hide_after(text, "\"shortest\": ");
+    hide_after(text, "\"longest\": ");
 
     return text;
 }
@@ -184,27 +184,27 @@ static const char* save(void) {
  * The bytes of the file, for a machine built by hand whose parents are worked out by the check: states by ID, transitions in their
  * order, "inf", negative IDs and interrupts as in a machine file, each kind of event, and a step that repeats itself.
  */
-static void testBytes(void) {
-    addState(sm, 30, CS_NO_ID, true, rest);
-    addState(sm, 4, CS_NO_ID, false, rest);
-    addState(sm, 1, CS_NO_ID, false, rest);
-    addTransition(sm, 7, CS_INITIAL, 1, always);
-    addTransition(sm, 0, 1, 30, checkOpen);
-    addTransition(sm, 3, 1, 1, always);
-    addTransition(sm, 5, -30, 4, always);
-    addTransition(sm, 6, 4, -30, always);
-    csSetTrInterrupt(addTransition(sm, 8, 30, 1, checkOpen), true);
-    addTransition(sm, 9, 30, CS_FINAL, always);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csCheckStateMachineIntegrity(sm, true));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 100, true));
+static void test_bytes(void) {
+    cs_support_add_state(sm, 30, CS_NO_ID, true, rest);
+    cs_support_add_state(sm, 4, CS_NO_ID, false, rest);
+    cs_support_add_state(sm, 1, CS_NO_ID, false, rest);
+    cs_support_add_transition(sm, 7, CS_INITIAL, 1, always);
+    cs_support_add_transition(sm, 0, 1, 30, check_open);
+    cs_support_add_transition(sm, 3, 1, 1, always);
+    cs_support_add_transition(sm, 5, -30, 4, always);
+    cs_support_add_transition(sm, 6, 4, -30, always);
+    cs_set_tr_interrupt(cs_support_add_transition(sm, 8, 30, 1, check_open), true);
+    cs_support_add_transition(sm, 9, 30, CS_FINAL, always);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_check_state_machine_integrity(sm, true));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 100, true));
 
-    isOpen = 0;
+    is_open = 0;
     for (int i = 0; i < 5; i++) {
-        isOpen = i == 4;
-        csStep(sm);
+        is_open = i == 4;
+        cs_step(sm);
     }
-    isOpen = 0;
-    while (csStep(sm) == CS_STATUS_RUNNING) {
+    is_open = 0;
+    while (cs_step(sm) == CS_STATUS_RUNNING) {
     }
 
     TEST_ASSERT_EQUAL_STRING(
@@ -222,21 +222,21 @@ static void testBytes(void) {
 }
 
 /**
- * The message of a blocked state is the one that csGetError gave, with what JSON asks to escape. A byte that is not UTF-8 is
+ * The message of a blocked state is the one that cs_get_error gave, with what JSON asks to escape. A byte that is not UTF-8 is
  * replaced, or the file would not be JSON.
  */
-static void testBlockedMessage(void) {
-    buildRobot(rest);
-    State* state = csCreateState(3);
-    csSetStName(state, "a\"b\\c/\b\f\n\r\t\x01\x1f\x7f \xC3\xA9\xF0\x9F\x98\x80 \xFF");
-    csSetStAction(state, rest);
-    csAddState(sm, state);
-    csRemoveTransition(sm, 1);
-    addTransition(sm, 1, 1, 3, always);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csCheckStateMachineIntegrity(sm, false));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 100, true));
-    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, csStart(sm));
-    TEST_ASSERT_EQUAL_STRING("state 3 (a\"b\\c/\b\f\n\r\t\x01\x1f\x7f \xC3\xA9\xF0\x9F\x98\x80 \xFF) is blocked: none of its transitions is possible", csGetError(sm)->m_message);
+static void test_blocked_message(void) {
+    build_robot(rest);
+    cs_state_t* state = cs_create_state(3);
+    cs_set_st_name(state, "a\"b\\c/\b\f\n\r\t\x01\x1f\x7f \xC3\xA9\xF0\x9F\x98\x80 \xFF");
+    cs_set_st_action(state, rest);
+    cs_add_state(sm, state);
+    cs_remove_transition(sm, 1);
+    cs_support_add_transition(sm, 1, 1, 3, always);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_check_state_machine_integrity(sm, false));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 100, true));
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, cs_start(sm));
+    TEST_ASSERT_EQUAL_STRING("state 3 (a\"b\\c/\b\f\n\r\t\x01\x1f\x7f \xC3\xA9\xF0\x9F\x98\x80 \xFF) is blocked: none of its transitions is possible", cs_get_error(sm)->message);
 
     const char* text = strstr(save(), "[{\"error\"");
     TEST_ASSERT_NOT_NULL(text);
@@ -247,25 +247,25 @@ static void testBlockedMessage(void) {
 }
 
 /**
- * The messages without a name, and without a state, are also those of csGetError.
+ * The messages without a name, and without a state, are also those of cs_get_error.
  */
-static void testOtherMessages(void) {
+static void test_other_messages(void) {
     char expected[256];
 
-    buildRobot(rest);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 100, true));
-    isOpen = 0;
-    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, csStart(sm));
-    snprintf(expected, sizeof(expected), "{\"error\": 1, \"code\": \"BLOCKED\", \"message\": \"%s\"}", csGetError(sm)->m_message);
+    build_robot(rest);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 100, true));
+    is_open = 0;
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_ERROR, cs_start(sm));
+    snprintf(expected, sizeof(expected), "{\"error\": 1, \"code\": \"BLOCKED\", \"message\": \"%s\"}", cs_get_error(sm)->message);
     TEST_ASSERT_NOT_NULL(strstr(expected, "state 1 (unnamed)"));
     TEST_ASSERT_NOT_NULL(strstr(save(), expected));
 
-    csRemoveTransition(sm, 0);
-    addTransition(sm, 0, CS_INITIAL, 1, checkOpen);
-    csCheckStateMachineIntegrity(sm, true);
-    csStart(sm);
-    csStart(sm);
-    snprintf(expected, sizeof(expected), "\"events\": [{\"start\": true}, {\"error\": null, \"code\": \"BLOCKED\", \"message\": \"%s\"}], \"count\": 2, ", csGetError(sm)->m_message);
+    cs_remove_transition(sm, 0);
+    cs_support_add_transition(sm, 0, CS_INITIAL, 1, check_open);
+    cs_check_state_machine_integrity(sm, true);
+    cs_start(sm);
+    cs_start(sm);
+    snprintf(expected, sizeof(expected), "\"events\": [{\"start\": true}, {\"error\": null, \"code\": \"BLOCKED\", \"message\": \"%s\"}], \"count\": 2, ", cs_get_error(sm)->message);
     TEST_ASSERT_NOT_NULL(strstr(expected, "cannot start"));
     TEST_ASSERT_NOT_NULL(strstr(save(), expected));
 }
@@ -274,34 +274,34 @@ static void testOtherMessages(void) {
  * Count the reports.
  * @param machine The machine that reports.
  * @param event The event.
- * @param userData Not used.
+ * @param user_data Not used.
  */
-static void countEvent(const StateMachine* machine, const CsEvent* event, void* userData) { eventCount++; }
+static void count_event(const cs_state_machine_t* machine, const cs_event_t* event, void* user_data) { event_count++; }
 
 /**
  * The trace and the report handler do not know each other: each gets everything, whichever is there (T3). Nothing is recorded
  * after the end.
  */
-static void testHandlerApart(void) {
+static void test_handler_apart(void) {
     const char* expected = ROBOT_LINE
         "{\"t\": *, \"events\": [{\"start\": true}, {\"transition\": 0}, {\"enter\": 1}]}\n"
         "{\"t\": *, \"events\": [{\"transition\": 1}, {\"enter\": 2}]}\n"
         "{\"t\": *, \"events\": [{\"transition\": 2}, {\"end\": true}]}\n";
 
-    buildRobot(rest);
+    build_robot(rest);
 
     for (int i = 0; i < 2; i++) {
-        TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 100, true));
-        TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStart(sm));
-        TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStep(sm));
+        TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 100, true));
+        TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, cs_start(sm));
+        TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, cs_step(sm));
         TEST_ASSERT_EQUAL_STRING(expected, save());
-        TEST_ASSERT_EQUAL_INT(i == 0 ? 0 : 6, eventCount);
-        csSetReportHandler(sm, countEvent, NULL);
+        TEST_ASSERT_EQUAL_INT(i == 0 ? 0 : 6, event_count);
+        cs_set_report_handler(sm, count_event, NULL);
     }
 
-    csStopTrace(sm);
-    csStart(sm);
-    TEST_ASSERT_EQUAL_INT(12, eventCount);
+    cs_stop_trace(sm);
+    cs_start(sm);
+    TEST_ASSERT_EQUAL_INT(12, event_count);
 }
 
 /**
@@ -309,7 +309,7 @@ static void testHandlerApart(void) {
  * @param text The trace.
  * @return The number of marks.
  */
-static int countStarts(const char* text) {
+static int count_starts(const char* text) {
     int count = 0;
 
     for (const char* found = strstr(text, "{\"start\": true}"); found != NULL; found = strstr(found + 1, "{\"start\": true}")) {
@@ -323,41 +323,41 @@ static int countStarts(const char* text) {
  * Each run has its mark, whatever ended the one before it, and only when it makes a step (T6). A trace turned on during a run has none
  * before the next one.
  */
-static void testStarts(void) {
-    buildRobot(rest);
-    csStep(sm);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 100, false));
-    csStep(sm);
-    TEST_ASSERT_EQUAL_INT(0, countStarts(save()));
+static void test_starts(void) {
+    build_robot(rest);
+    cs_step(sm);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 100, false));
+    cs_step(sm);
+    TEST_ASSERT_EQUAL_INT(0, count_starts(save()));
 
-    csRestart(sm);
-    csRestart(sm);
-    TEST_ASSERT_EQUAL_INT(0, countStarts(save()));
-    csStep(sm);
-    csStep(sm);
-    TEST_ASSERT_EQUAL_INT(1, countStarts(save()));
-    csStart(sm);
-    TEST_ASSERT_EQUAL_INT(2, countStarts(save()));
+    cs_restart(sm);
+    cs_restart(sm);
+    TEST_ASSERT_EQUAL_INT(0, count_starts(save()));
+    cs_step(sm);
+    cs_step(sm);
+    TEST_ASSERT_EQUAL_INT(1, count_starts(save()));
+    cs_start(sm);
+    TEST_ASSERT_EQUAL_INT(2, count_starts(save()));
 
-    csStop(sm);
-    csStart(sm);
+    cs_stop(sm);
+    cs_start(sm);
     const char* end = strstr(save(), "{\"t\": *, \"events\": [{\"start\": true}, {\"end\": true}]}\n");
     TEST_ASSERT_NOT_NULL(end);
-    TEST_ASSERT_EQUAL_INT(1, countStarts(end));
+    TEST_ASSERT_EQUAL_INT(1, count_starts(end));
 
-    csStart(sm);
-    csCheckStateMachineIntegrity(sm, true);
-    csStep(sm);
-    TEST_ASSERT_EQUAL_INT(5, countStarts(save()));
+    cs_start(sm);
+    cs_check_state_machine_integrity(sm, true);
+    cs_step(sm);
+    TEST_ASSERT_EQUAL_INT(5, count_starts(save()));
 }
 
 /**
  * The first line says when the trace is not grouped (T11), and how many steps were lost (T4).
  */
-static void testFirstLine(void) {
-    buildRobot(rest);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 4, false));
-    csStart(sm);
+static void test_first_line(void) {
+    build_robot(rest);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 4, false));
+    cs_start(sm);
     TEST_ASSERT_NOT_NULL(strstr(save(), "{\"corstate_trace\": 1, \"date\": \"*\", \"lost\": 1, \"grouped\": false, \"states\": [{\"id\": 1}, "));
 }
 
@@ -365,51 +365,51 @@ static void testFirstLine(void) {
  * Any change of the machine empties the trace at once, and leaves it on (T9). Until the machine is checked again, the file describes
  * none. A call that changes nothing, or a check, empties nothing.
  */
-static void testChanges(void) {
+static void test_changes(void) {
     const char* const empty = "{\"corstate_trace\": 1, \"date\": \"*\", \"lost\": 0, \"states\": [], \"transitions\": []}\n";
 
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 3, true));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 3, true));
     TEST_ASSERT_EQUAL_STRING(empty, save());
 
     for (int i = 0; i < 4; i++) {
         if (i == 0) {
-            buildRobot(rest);
+            build_robot(rest);
         }
-        TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csCheckStateMachineIntegrity(sm, false));
-        csStart(sm);
-        csRemoveState(sm, 77);
-        csRemoveTransition(sm, 77);
-        csAddState(sm, NULL);
-        csLoadJSONFile(sm, CS_TEST_DATA_DIR "/robot.json", false);
-        csCheckStateMachineIntegrity(sm, false);
+        TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_check_state_machine_integrity(sm, false));
+        cs_start(sm);
+        cs_remove_state(sm, 77);
+        cs_remove_transition(sm, 77);
+        cs_add_state(sm, NULL);
+        cs_load_json_file(sm, CS_TEST_DATA_DIR "/robot.json", false);
+        cs_check_state_machine_integrity(sm, false);
         TEST_ASSERT_NOT_NULL_MESSAGE(strstr(save(), "\"lost\": 2, \"states\": [{\"id\": 1}"), "nothing changed");
 
         if (i == 0) {
-            addState(sm, 5, CS_NO_ID, false, rest);
+            cs_support_add_state(sm, 5, CS_NO_ID, false, rest);
         } else if (i == 1) {
-            addTransition(sm, 5, 1, 5, always);
+            cs_support_add_transition(sm, 5, 1, 5, always);
         } else if (i == 2) {
-            csRemoveTransition(sm, 5);
+            cs_remove_transition(sm, 5);
         } else {
-            csRemoveState(sm, 5);
+            cs_remove_state(sm, 5);
         }
         TEST_ASSERT_EQUAL_STRING(empty, save());
     }
 
-    csCheckStateMachineIntegrity(sm, false);
+    cs_check_state_machine_integrity(sm, false);
     TEST_ASSERT_EQUAL_STRING(ROBOT_LINE, save());
 }
 
 /**
  * A check that refuses the machine does not hide what it did before, as nothing changed.
  */
-static void testRefusedLater(void) {
-    buildRobot(rest);
-    csRemoveTransition(sm, 2);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csCheckStateMachineIntegrity(sm, false));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 10, true));
-    csStart(sm);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_FINAL_TRANSITION, csCheckStateMachineIntegrity(sm, true));
+static void test_refused_later(void) {
+    build_robot(rest);
+    cs_remove_transition(sm, 2);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_check_state_machine_integrity(sm, false));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 10, true));
+    cs_start(sm);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_FINAL_TRANSITION, cs_check_state_machine_integrity(sm, true));
     TEST_ASSERT_NOT_NULL(strstr(save(), "\"states\": [{\"id\": 1}, {\"id\": 2}], \"transitions\": [{\"id\": 0, "));
     TEST_ASSERT_NOT_NULL(strstr(save(), "{\"error\": 2, "));
 }
@@ -418,29 +418,29 @@ static void testRefusedLater(void) {
  * Without a trace, a save is an error that changes nothing (T1), as when it is turned off or was never on. A wrong size leaves the
  * trace as it was.
  */
-static void testErrors(void) {
-    buildRobot(rest);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_NO_TRACE, csSaveTrace(sm, TRACE_PATH));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_INVALID_ARGUMENT, csStartTrace(sm, 0, true));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_INVALID_ARGUMENT, csStartTrace(sm, -1, true));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_NO_TRACE, csSaveTrace(sm, TRACE_PATH));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 100, true));
-    csStart(sm);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_INVALID_ARGUMENT, csStartTrace(sm, 0, true));
-    TEST_ASSERT_EQUAL_INT(1, countStarts(save()));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 100, true));
+static void test_errors(void) {
+    build_robot(rest);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_NO_TRACE, cs_save_trace(sm, TRACE_PATH));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_INVALID_ARGUMENT, cs_start_trace(sm, 0, true));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_INVALID_ARGUMENT, cs_start_trace(sm, -1, true));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_NO_TRACE, cs_save_trace(sm, TRACE_PATH));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 100, true));
+    cs_start(sm);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_INVALID_ARGUMENT, cs_start_trace(sm, 0, true));
+    TEST_ASSERT_EQUAL_INT(1, count_starts(save()));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 100, true));
     TEST_ASSERT_EQUAL_STRING(ROBOT_LINE, save());
-    csStopTrace(sm);
-    csStopTrace(sm);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_NO_TRACE, csSaveTrace(sm, TRACE_PATH));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csGetError(sm)->m_code);
+    cs_stop_trace(sm);
+    cs_stop_trace(sm);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_NO_TRACE, cs_save_trace(sm, TRACE_PATH));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_get_error(sm)->code);
 }
 
 /**
  * Count the files of the folder of the traces.
  * @return Their number, or -1.
  */
-static int countFiles(void) {
+static int count_files(void) {
     FILE* list = popen("ls -A '" FOLDER "' | wc -l", "r");
     int count = -1;
 
@@ -456,45 +456,45 @@ static int countFiles(void) {
  * When the file cannot be written, the one that was there does not change, no other file is left, and the error of the machine is not
  * touched (T7). The disk is full here as soon as a file has ten bytes.
  */
-static void testCannotWrite(void) {
+static void test_cannot_write(void) {
     const struct rlimit full = {10, RLIM_INFINITY};
     struct rlimit before;
 
-    buildRobot(rest);
-    isOpen = 0;
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 100, true));
-    csStart(sm);
+    build_robot(rest);
+    is_open = 0;
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 100, true));
+    cs_start(sm);
     save();
-    int count = countFiles();
+    int count = count_files();
 
     signal(SIGXFSZ, SIG_IGN);
     getrlimit(RLIMIT_FSIZE, &before);
-    csRestart(sm);
-    csStep(sm);
+    cs_restart(sm);
+    cs_step(sm);
     setrlimit(RLIMIT_FSIZE, &full);
-    CsError fullError = csSaveTrace(sm, TRACE_PATH);
+    cs_err_t full_error = cs_save_trace(sm, TRACE_PATH);
     setrlimit(RLIMIT_FSIZE, &before);
 
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_FILE_NOT_WRITTEN, fullError);
-    TEST_ASSERT_EQUAL_INT(1, countStarts(readWhole(TRACE_PATH)));
-    TEST_ASSERT_EQUAL_INT(count, countFiles());
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_FILE_NOT_WRITTEN, csSaveTrace(sm, FOLDER "/none/robot.trace.jsonl"));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_FILE_NOT_WRITTEN, csSaveTrace(sm, FOLDER));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_FILE_NOT_WRITTEN, csSaveTrace(sm, ""));
-    TEST_ASSERT_EQUAL_INT(count, countFiles());
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csGetError(sm)->m_code);
-    TEST_ASSERT_EQUAL_INT(2, countStarts(save()));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_FILE_NOT_WRITTEN, full_error);
+    TEST_ASSERT_EQUAL_INT(1, count_starts(read_whole(TRACE_PATH)));
+    TEST_ASSERT_EQUAL_INT(count, count_files());
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_FILE_NOT_WRITTEN, cs_save_trace(sm, FOLDER "/none/robot.trace.jsonl"));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_FILE_NOT_WRITTEN, cs_save_trace(sm, FOLDER));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_FILE_NOT_WRITTEN, cs_save_trace(sm, ""));
+    TEST_ASSERT_EQUAL_INT(count, count_files());
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_get_error(sm)->code);
+    TEST_ASSERT_EQUAL_INT(2, count_starts(save()));
 }
 
 /**
  * The temporary file takes the name of no other one, and a link stays a link: its file is replaced.
  */
-static void testOtherFiles(void) {
+static void test_other_files(void) {
     const char* const names[] = {TRACE_PATH ".0.tmp", TRACE_PATH ".1.tmp"};
     struct stat status;
 
-    buildRobot(rest);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 100, true));
+    build_robot(rest);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 100, true));
 
     for (int i = 0; i < 2; i++) {
         FILE* file = fopen(names[i], "w");
@@ -506,14 +506,14 @@ static void testOtherFiles(void) {
     save();
     remove(FOLDER "/link");
     TEST_ASSERT_EQUAL_INT(0, symlink(TRACE_PATH, FOLDER "/link"));
-    csStart(sm);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csSaveTrace(sm, FOLDER "/link"));
+    cs_start(sm);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_save_trace(sm, FOLDER "/link"));
     TEST_ASSERT_EQUAL_INT(0, lstat(FOLDER "/link", &status));
     TEST_ASSERT_TRUE(S_ISLNK(status.st_mode));
-    TEST_ASSERT_EQUAL_INT(1, countStarts(readWhole(TRACE_PATH)));
+    TEST_ASSERT_EQUAL_INT(1, count_starts(read_whole(TRACE_PATH)));
 
     for (int i = 0; i < 2; i++) {
-        TEST_ASSERT_EQUAL_STRING("mine", readWhole(names[i]));
+        TEST_ASSERT_EQUAL_STRING("mine", read_whole(names[i]));
         remove(names[i]);
     }
     remove(FOLDER "/link");
@@ -523,31 +523,31 @@ static void testOtherFiles(void) {
  * Save the trace while the end is reported.
  * @param machine The machine that reports.
  * @param event The event.
- * @param userData Not used.
+ * @param user_data Not used.
  */
-static void saveAtEnd(const StateMachine* machine, const CsEvent* event, void* userData) {
-    if (event->m_type == CS_EVENT_END) {
-        nestedError = csSaveTrace(machine, TRACE_PATH);
+static void save_at_end(const cs_state_machine_t* machine, const cs_event_t* event, void* user_data) {
+    if (event->type == CS_EVENT_END) {
+        nested_error = cs_save_trace(machine, TRACE_PATH);
     }
 }
 
 /**
  * A save made inside a step has the steps before it, not the one that is running (T7).
  */
-static void testSaveInside(void) {
-    buildRobot(saveInside);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 100, true));
-    csStep(sm);
-    csStep(sm);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, nestedError);
-    char* text = readWhole(TRACE_PATH);
+static void test_save_inside(void) {
+    build_robot(save_inside);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 100, true));
+    cs_step(sm);
+    cs_step(sm);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, nested_error);
+    char* text = read_whole(TRACE_PATH);
     TEST_ASSERT_NOT_NULL(strstr(text, "{\"transition\": 0}, {\"enter\": 1}]}\n"));
     TEST_ASSERT_NULL(strstr(text, "{\"transition\": 1}"));
 
-    csSetReportHandler(sm, saveAtEnd, NULL);
-    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, csStep(sm));
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, nestedError);
-    text = readWhole(TRACE_PATH);
+    cs_set_report_handler(sm, save_at_end, NULL);
+    TEST_ASSERT_EQUAL_INT(CS_STATUS_FINISHED, cs_step(sm));
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, nested_error);
+    text = read_whole(TRACE_PATH);
     TEST_ASSERT_NOT_NULL(strstr(text, "{\"transition\": 1}, {\"enter\": 2}]}\n"));
     TEST_ASSERT_NULL(strstr(text, "{\"end\": true}"));
     TEST_ASSERT_NOT_NULL(strstr(save(), "{\"end\": true}"));
@@ -559,7 +559,7 @@ static void testSaveInside(void) {
  * @param key What comes before the number.
  * @return The number, or -1 when the key is not there.
  */
-static long long readNumber(const char* text, const char* key) {
+static long long read_number(const char* text, const char* key) {
     const char* found = strstr(text, key);
 
     return found != NULL ? strtoll(found + strlen(key), NULL, 10) : -1;
@@ -569,21 +569,21 @@ static long long readNumber(const char* text, const char* key) {
  * The times are microseconds since the trace was turned on, taken when the step begins, and the date is the one of that moment, in
  * UTC (T8). Emptying the trace changes neither (T9).
  */
-static void testTimes(void) {
+static void test_times(void) {
     char before[32];
     char after[32];
     char date[32] = "";
     time_t start = time(NULL);
 
-    addState(sm, 9, CS_NO_ID, false, rest);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, 100, true));
+    cs_support_add_state(sm, 9, CS_NO_ID, false, rest);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, 100, true));
     time_t end = time(NULL);
-    waitLittle();
-    csRemoveState(sm, 9);
-    buildRobot(waitLittle);
-    csStart(sm);
-    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csSaveTrace(sm, TRACE_PATH));
-    char* text = readWhole(TRACE_PATH);
+    wait_little();
+    cs_remove_state(sm, 9);
+    build_robot(wait_little);
+    cs_start(sm);
+    TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_save_trace(sm, TRACE_PATH));
+    char* text = read_whole(TRACE_PATH);
 
     strftime(before, sizeof(before), "%Y-%m-%dT%H:%M:%SZ", gmtime(&start));
     strftime(after, sizeof(after), "%Y-%m-%dT%H:%M:%SZ", gmtime(&end));
@@ -593,9 +593,9 @@ static void testTimes(void) {
     const char* second = strstr(text, "\n{\"t\": ") + 1;
     const char* third = strstr(second, "\n{\"t\": ") + 1;
     const char* fourth = strstr(third, "\n{\"t\": ") + 1;
-    TEST_ASSERT_TRUE(readNumber(second, "{\"t\": ") >= 3000);
-    TEST_ASSERT_TRUE(readNumber(second, "{\"t\": ") < 25000000);
-    TEST_ASSERT_TRUE(readNumber(fourth, "{\"t\": ") - readNumber(third, "{\"t\": ") >= 3000);
+    TEST_ASSERT_TRUE(read_number(second, "{\"t\": ") >= 3000);
+    TEST_ASSERT_TRUE(read_number(second, "{\"t\": ") < 25000000);
+    TEST_ASSERT_TRUE(read_number(fourth, "{\"t\": ") - read_number(third, "{\"t\": ") >= 3000);
 }
 
 /**
@@ -605,22 +605,22 @@ static void testTimes(void) {
  * @param total Receives the number of steps, kept and lost.
  * @return Whether it is right.
  */
-static bool isConsistent(const char* text, long long* total) {
+static bool is_consistent(const char* text, long long* total) {
     const char* line = strstr(text, "\n");
     long long time = 0;
-    *total = readNumber(text, "\"lost\": ");
+    *total = read_number(text, "\"lost\": ");
 
     while (line != NULL && line[1] != '\0') {
         const char* next = strstr(line + 1, "\n");
         const char* repeated = strstr(line + 1, "], \"count\": ");
-        long long start = readNumber(line + 1, "{\"t\": ");
-        bool isRepeated = repeated != NULL && next != NULL && repeated < next;
-        long long count = isRepeated ? readNumber(repeated, "\"count\": ") : 1;
-        long long last = isRepeated ? readNumber(repeated, "\"last\": ") : start;
-        long long shortest = isRepeated ? readNumber(repeated, "\"shortest\": ") : 0;
-        long long longest = isRepeated ? readNumber(repeated, "\"longest\": ") : 0;
+        long long start = read_number(line + 1, "{\"t\": ");
+        bool is_repeated = repeated != NULL && next != NULL && repeated < next;
+        long long count = is_repeated ? read_number(repeated, "\"count\": ") : 1;
+        long long last = is_repeated ? read_number(repeated, "\"last\": ") : start;
+        long long shortest = is_repeated ? read_number(repeated, "\"shortest\": ") : 0;
+        long long longest = is_repeated ? read_number(repeated, "\"longest\": ") : 0;
 
-        if (next == NULL || strncmp(line + 1, "{\"t\": ", 6) != 0 || next[-1] != '}' || start < time || last < start || (isRepeated && count < 2)) {
+        if (next == NULL || strncmp(line + 1, "{\"t\": ", 6) != 0 || next[-1] != '}' || start < time || last < start || (is_repeated && count < 2)) {
             return false;
         }
 
@@ -641,17 +641,17 @@ static bool isConsistent(const char* text, long long* total) {
  * @param argument The saver.
  * @return NULL.
  */
-static void* saveAgain(void* argument) {
-    Saver* saver = (Saver*)argument;
+static void* save_again(void* argument) {
+    saver_t* saver = (saver_t*)argument;
     static _Thread_local char text[65536];
     long long before = 0;
 
     for (int i = 0; i < SAVE_COUNT; i++) {
-        saver->m_errorCount += csSaveTrace(saver->m_machine, saver->m_path) != CS_ERR_OK;
-        FILE* file = fopen(saver->m_path, "rb");
+        saver->error_count += cs_save_trace(saver->machine, saver->path) != CS_ERR_OK;
+        FILE* file = fopen(saver->path, "rb");
         long long total = 0;
         text[file != NULL ? fread(text, 1, sizeof(text) - 1, file) : 0] = '\0';
-        saver->m_errorCount += !isConsistent(text, &total) || total < before;
+        saver->error_count += !is_consistent(text, &total) || total < before;
         before = total;
 
         if (file != NULL) {
@@ -659,7 +659,7 @@ static void* saveAgain(void* argument) {
         }
     }
 
-    atomic_store(&saver->m_isOver, 1);
+    atomic_store(&saver->is_over, 1);
 
     return NULL;
 }
@@ -668,50 +668,50 @@ static void* saveAgain(void* argument) {
  * Two threads save the trace of a machine while this one steps it without any pause: a machine that waits, then one that jumps through
  * its levels and starts again, in a small and in a larger room (T7). ThreadSanitizer tells what they share without care.
  */
-static void testSaveFromOtherThreads(void) {
+static void test_save_from_other_threads(void) {
     for (int i = 0; i < 4; i++) {
-        Saver savers[] = {{sm, FOLDER "/first", 0, 0}, {sm, FOLDER "/second", 0, 0}};
+        saver_t savers[] = {{sm, FOLDER "/first", 0, 0}, {sm, FOLDER "/second", 0, 0}};
         pthread_t threads[2];
-        long long stepCount = 0;
+        long long step_count = 0;
         long long total = 0;
 
         for (int j = 0; i % 2 == 0 && j < 6; j++) {
-            csRemoveState(sm, j);
-            csRemoveTransition(sm, j);
+            cs_remove_state(sm, j);
+            cs_remove_transition(sm, j);
         }
 
         if (i % 2 == 0) {
-            addState(sm, 1, CS_NO_ID, false, rest);
-            addTransition(sm, 0, CS_INITIAL, 1, always);
-            addTransition(sm, 1, 1, i == 0 ? 1 : 3, always);
-            addState(sm, 2, CS_NO_ID, true, rest);
-            addState(sm, 3, 2, false, rest);
-            addTransition(sm, 2, 3, i == 0 ? 3 : -2, always);
-            addTransition(sm, 3, 2, CS_FINAL, always);
+            cs_support_add_state(sm, 1, CS_NO_ID, false, rest);
+            cs_support_add_transition(sm, 0, CS_INITIAL, 1, always);
+            cs_support_add_transition(sm, 1, 1, i == 0 ? 1 : 3, always);
+            cs_support_add_state(sm, 2, CS_NO_ID, true, rest);
+            cs_support_add_state(sm, 3, 2, false, rest);
+            cs_support_add_transition(sm, 2, 3, i == 0 ? 3 : -2, always);
+            cs_support_add_transition(sm, 3, 2, CS_FINAL, always);
         }
 
-        TEST_ASSERT_EQUAL_HEX_MESSAGE(CS_ERR_OK, csCheckStateMachineIntegrity(sm, true), csGetError(sm)->m_message);
-        TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csStartTrace(sm, i % 2 == 0 ? 4 : 500, true));
+        TEST_ASSERT_EQUAL_HEX_MESSAGE(CS_ERR_OK, cs_check_state_machine_integrity(sm, true), cs_get_error(sm)->message);
+        TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_start_trace(sm, i % 2 == 0 ? 4 : 500, true));
 
         for (int j = 0; j < 2; j++) {
-            TEST_ASSERT_EQUAL_INT(0, pthread_create(&threads[j], NULL, saveAgain, &savers[j]));
+            TEST_ASSERT_EQUAL_INT(0, pthread_create(&threads[j], NULL, save_again, &savers[j]));
         }
 
-        while (atomic_load(&savers[0].m_isOver) == 0 || atomic_load(&savers[1].m_isOver) == 0) {
-            if (csStep(sm) != CS_STATUS_RUNNING) {
-                csRestart(sm);
+        while (atomic_load(&savers[0].is_over) == 0 || atomic_load(&savers[1].is_over) == 0) {
+            if (cs_step(sm) != CS_STATUS_RUNNING) {
+                cs_restart(sm);
             }
-            stepCount++;
+            step_count++;
         }
 
         for (int j = 0; j < 2; j++) {
             pthread_join(threads[j], NULL);
-            TEST_ASSERT_EQUAL_INT(0, savers[j].m_errorCount);
+            TEST_ASSERT_EQUAL_INT(0, savers[j].error_count);
         }
 
-        TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, csSaveTrace(sm, TRACE_PATH));
-        TEST_ASSERT_TRUE(isConsistent(readWhole(TRACE_PATH), &total));
-        TEST_ASSERT_EQUAL_INT64(stepCount, total);
+        TEST_ASSERT_EQUAL_HEX(CS_ERR_OK, cs_save_trace(sm, TRACE_PATH));
+        TEST_ASSERT_TRUE(is_consistent(read_whole(TRACE_PATH), &total));
+        TEST_ASSERT_EQUAL_INT64(step_count, total);
         remove(FOLDER "/first");
         remove(FOLDER "/second");
     }
@@ -724,20 +724,20 @@ static void testSaveFromOtherThreads(void) {
 int main(void) {
     UNITY_BEGIN();
 
-    RUN_TEST(testBytes);
-    RUN_TEST(testBlockedMessage);
-    RUN_TEST(testOtherMessages);
-    RUN_TEST(testHandlerApart);
-    RUN_TEST(testStarts);
-    RUN_TEST(testFirstLine);
-    RUN_TEST(testChanges);
-    RUN_TEST(testRefusedLater);
-    RUN_TEST(testErrors);
-    RUN_TEST(testCannotWrite);
-    RUN_TEST(testOtherFiles);
-    RUN_TEST(testSaveInside);
-    RUN_TEST(testTimes);
-    RUN_TEST(testSaveFromOtherThreads);
+    RUN_TEST(test_bytes);
+    RUN_TEST(test_blocked_message);
+    RUN_TEST(test_other_messages);
+    RUN_TEST(test_handler_apart);
+    RUN_TEST(test_starts);
+    RUN_TEST(test_first_line);
+    RUN_TEST(test_changes);
+    RUN_TEST(test_refused_later);
+    RUN_TEST(test_errors);
+    RUN_TEST(test_cannot_write);
+    RUN_TEST(test_other_files);
+    RUN_TEST(test_save_inside);
+    RUN_TEST(test_times);
+    RUN_TEST(test_save_from_other_threads);
 
     return UNITY_END();
 }

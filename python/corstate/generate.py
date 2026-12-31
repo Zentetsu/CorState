@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -37,10 +37,10 @@ Date      	By	Comments
 
 """The command that creates the functions that a machine names and that its Python file does not have (B20).
 
-    python3 -m CorState.generate robot.json            creates them
-    python3 -m CorState.generate --check robot.json    tells whether the machine will find its functions, and writes nothing
+    python3 -m corstate.generate robot.json            creates them
+    python3 -m corstate.generate --check robot.json    tells whether the machine will find its functions, and writes nothing
 
-It is the counterpart of the command generateStateMachine of the C version, with the same exit codes. It never runs the Python file.
+It is the counterpart of the command cs_generate of the C version, with the same exit codes. It never runs the Python file.
 """
 
 import argparse
@@ -52,11 +52,11 @@ from decimal import Decimal
 from typing import List, Optional
 
 from . import __version__
-from .CorStateError import ErrorCode, SMError, SMJSONIntegrityError, SMRelativePathFile
-from .Integrity import checkDefinition
-from .Loader import MachineFile, readMachineFile
-from .Lookup import isFunctionName
-from .UserFile import Binding, UserFile
+from .corstate_error import ErrorCode, SMError, SMJSONIntegrityError, SMRelativePathFile
+from .integrity import check_definition
+from .loader import MachineFile, read_machine_file
+from .lookup import is_function_name
+from .user_file import Binding, UserFile
 
 EXIT_OK = 0
 EXIT_NOT_LOADABLE = 1
@@ -107,33 +107,33 @@ def main(arguments: Optional[List[str]] = None) -> int:
         int: exit code
 
     """
-    parser = argparse.ArgumentParser(prog="python3 -m CorState.generate", description=DESCRIPTION, epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
+    parser = argparse.ArgumentParser(prog="python3 -m corstate.generate", description=DESCRIPTION, epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     parser.add_argument("file", metavar="file.json", help="machine")
     parser.add_argument("--check", action="store_true", help="list what is missing, and write nothing")
-    parser.add_argument("--allow-outside", action="store_true", dest="isOutsideAllowed", help="accept a path that leads out of the current folder")
+    parser.add_argument("--allow-outside", action="store_true", dest="is_outside_allowed", help="accept a path that leads out of the current folder")
     parser.add_argument("--version", action="version", version=f"CorState {__version__}")
     options = parser.parse_args(arguments)
 
     try:
-        machine = readMachine(options.file, options.isOutsideAllowed)
+        machine = read_machine(options.file, options.is_outside_allowed)
     except SMError as error:
         print(error, file=sys.stderr)
         return EXIT_MACHINE
 
     try:
-        userFile = UserFile(machine.path)
-        return check(machine, userFile) if options.check else create(machine, userFile)
+        user_file = UserFile(machine.path)
+        return check(machine, user_file) if options.check else create(machine, user_file)
     except SMError as error:
         print(error, file=sys.stderr)
         return EXIT_CODE_FILE
 
 
-def readMachine(path: str, isOutsideAllowed: bool) -> MachineFile:
-    """Read a machine as loadJSON does, with the same refusals, and refuse what cannot be written.
+def read_machine(path: str, is_outside_allowed: bool) -> MachineFile:
+    """Read a machine as load_json does, with the same refusals, and refuse what cannot be written.
 
     Args:
         path (str): path to the JSON file
-        isOutsideAllowed (bool): whether its Python file can be out of the current folder
+        is_outside_allowed (bool): whether its Python file can be out of the current folder
 
     Returns:
         MachineFile: what the file says
@@ -142,86 +142,86 @@ def readMachine(path: str, isOutsideAllowed: bool) -> MachineFile:
         SMError: when the machine is refused
 
     """
-    machine = readMachineFile(path)
-    checkDefinition(machine.definition, False)
+    machine = read_machine_file(path)
+    check_definition(machine.definition, False)
 
-    for name in machine.getActionNames() + machine.getEvaluationNames():
+    for name in machine.get_action_names() + machine.get_evaluation_names():
         if keyword.iskeyword(name):
             raise SMJSONIntegrityError(ErrorCode.INVALID_FORMAT, f"{name} is a word of the Python language: it cannot be the name of a function")
 
     folder = os.path.realpath(os.curdir)
-    if not isOutsideAllowed and not os.path.realpath(machine.path).startswith(os.path.join(folder, "")):
+    if not is_outside_allowed and not os.path.realpath(machine.path).startswith(os.path.join(folder, "")):
         raise SMRelativePathFile(ErrorCode.INVALID_FORMAT, f"{machine.path}, the `path` of the machine, is out of the current folder: add --allow-outside if you trust this machine")
 
     return machine
 
 
-def check(machine: MachineFile, userFile: UserFile) -> int:
+def check(machine: MachineFile, user_file: UserFile) -> int:
     """Print the functions that would not be found when the machine is loaded, then the missing variables, that it does not need.
 
     Args:
         machine (MachineFile): machine
-        userFile (UserFile): its Python file
+        user_file (UserFile): its Python file
 
     Returns:
         int: exit code, which depends on the functions only
 
     """
     code = EXIT_OK
-    for name in machine.getActionNames() + machine.getEvaluationNames():
-        binding = userFile.getBinding(name)
+    for name in machine.get_action_names() + machine.get_evaluation_names():
+        binding = user_file.get_binding(name)
         if binding in REASONS:
             print(f"{name}\t{REASONS[binding]}")
             code = EXIT_NOT_LOADABLE
         elif binding is Binding.UNCERTAIN:
-            warnUncertain(machine, name)
-    for name in listVariables(machine, userFile):
+            warn_uncertain(machine, name)
+    for name in list_variables(machine, user_file):
         print(f"{name}\tvariable")
     return code
 
 
-def create(machine: MachineFile, userFile: UserFile) -> int:
+def create(machine: MachineFile, user_file: UserFile) -> int:
     """Create the missing functions and variables, and name the functions that are left to the user.
 
     Args:
         machine (MachineFile): machine
-        userFile (UserFile): its Python file
+        user_file (UserFile): its Python file
 
     Returns:
         int: exit code
 
     """
     code = EXIT_OK
-    for name in machine.getActionNames() + machine.getEvaluationNames():
-        binding = userFile.getBinding(name)
+    for name in machine.get_action_names() + machine.get_evaluation_names():
+        binding = user_file.get_binding(name)
         if binding is Binding.NOT_CALLABLE:
             print(f"{name} is not callable in {machine.path}: this is left to you", file=sys.stderr)
             code = EXIT_NOT_LOADABLE
         elif binding is Binding.UNCERTAIN:
-            warnUncertain(machine, name)
+            warn_uncertain(machine, name)
 
     variables = []
-    for name in listVariables(machine, userFile):
-        if isWritable(machine.variables[name]):
+    for name in list_variables(machine, user_file):
+        if is_writable(machine.variables[name]):
             variables.append(name)
         else:
             print(f"the variable {name} is left to you: it holds a number too large for Python", file=sys.stderr)
 
-    actions = [name for name in machine.getActionNames() if userFile.getBinding(name) is Binding.MISSING]
-    evaluations = [name for name in machine.getEvaluationNames() if userFile.getBinding(name) is Binding.MISSING]
+    actions = [name for name in machine.get_action_names() if user_file.get_binding(name) is Binding.MISSING]
+    evaluations = [name for name in machine.get_evaluation_names() if user_file.get_binding(name) is Binding.MISSING]
     if not variables and not actions and not evaluations:
         print("nothing to create")
         return code
 
-    blocks = ["".join(f"{name} = {ascii(simplifyNumbers(machine.variables[name]))}\n" for name in variables)] if variables else []
+    blocks = ["".join(f"{name} = {ascii(simplify_numbers(machine.variables[name]))}\n" for name in variables)] if variables else []
     blocks += [f"def {name}():\n    pass\n" for name in actions]
     blocks += [f"def {name}():\n    return False\n" for name in evaluations]
-    userFile.add("\n\n".join(blocks))
-    print(f"{'created' if userFile.isNew() else 'completed'} {machine.path}: {', '.join(variables + actions + evaluations)}")
+    user_file.add("\n\n".join(blocks))
+    print(f"{'created' if user_file.is_new() else 'completed'} {machine.path}: {', '.join(variables + actions + evaluations)}")
     return code
 
 
-def warnUncertain(machine: MachineFile, name: str) -> None:
+def warn_uncertain(machine: MachineFile, name: str) -> None:
     """Tell that the command cannot know whether a function will be found.
 
     Args:
@@ -232,30 +232,30 @@ def warnUncertain(machine: MachineFile, name: str) -> None:
     print(f"warning: {name} depends on a condition, on a call or on another module in {machine.path}: it is taken to be there", file=sys.stderr)
 
 
-def listVariables(machine: MachineFile, userFile: UserFile) -> List[str]:
+def list_variables(machine: MachineFile, user_file: UserFile) -> List[str]:
     """List the variables of the machine that its Python file does not have, and tell those that no file can have.
 
     Args:
         machine (MachineFile): machine
-        userFile (UserFile): its Python file
+        user_file (UserFile): its Python file
 
     Returns:
         List[str]: names, in file order
 
     """
-    functions = machine.getActionNames() + machine.getEvaluationNames()
+    functions = machine.get_action_names() + machine.get_evaluation_names()
     names = []
     for name in machine.variables:
-        if not isFunctionName(name) or keyword.iskeyword(name):
+        if not is_function_name(name) or keyword.iskeyword(name):
             print(f'the variable "{name}" is left to you: this is not a name for a variable', file=sys.stderr)
         elif name in functions:
             print(f"the variable {name} is left to you: a function of the machine has the same name", file=sys.stderr)
-        elif userFile.getBinding(name) is Binding.MISSING:
+        elif user_file.get_binding(name) is Binding.MISSING:
             names.append(name)
     return names
 
 
-def isWritable(value: object) -> bool:
+def is_writable(value: object) -> bool:
     """Check whether a value of JSON can be written in Python. Only the numbers too large for a float cannot.
 
     Args:
@@ -266,16 +266,16 @@ def isWritable(value: object) -> bool:
 
     """
     if isinstance(value, dict):
-        return all(isWritable(item) for item in value.values())
+        return all(is_writable(item) for item in value.values())
     if isinstance(value, list):
-        return all(isWritable(item) for item in value)
+        return all(is_writable(item) for item in value)
     try:
         return not isinstance(value, (int, float)) or math.isfinite(value)
     except OverflowError:
         return False
 
 
-def simplifyNumbers(value: object) -> object:
+def simplify_numbers(value: object) -> object:
     """Give the whole numbers of a value as int, whatever their spelling: 1.0 is 1, and 1e30 is a one and thirty zeros.
 
     Args:
@@ -286,9 +286,9 @@ def simplifyNumbers(value: object) -> object:
 
     """
     if isinstance(value, dict):
-        return {key: simplifyNumbers(item) for key, item in value.items()}
+        return {key: simplify_numbers(item) for key, item in value.items()}
     if isinstance(value, list):
-        return [simplifyNumbers(item) for item in value]
+        return [simplify_numbers(item) for item in value]
     return int(Decimal(repr(value))) if isinstance(value, float) and value.is_integer() else value
 
 

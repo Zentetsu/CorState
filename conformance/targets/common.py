@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Wed Dec 23 2026
+Last Modified: Thu Dec 31 2026
 Modified By: Zentetsu
 
 ----
@@ -71,7 +71,7 @@ class Script:
     """The functions of one run: scripted evaluations, and a log of every call."""
 
     def __init__(self, case, limit):
-        """Class constructor. The target sets requestStop once it knows its machine.
+        """Class constructor. The target sets request_stop once it knows its machine.
 
         Args:
             case (dict): case, as read from its file
@@ -81,8 +81,8 @@ class Script:
         self.answers = {name: list(values) for name, values in case.get("answers", {}).items()}
         self.limit = limit
         self.calls = 0
-        self.stopIn = case.get("stopIn")
-        self.requestStop = None
+        self.stop_in = case.get("stopIn")
+        self.request_stop = None
         self.log = []
 
         machine = case["StateMachine"]
@@ -119,7 +119,7 @@ class Script:
         values = self.answers.get(name, [True])
         value = values.pop(0) if len(values) > 1 else values[0]
         self.log.append("%s=%s" % (name, json.dumps(value)))
-        self._stopIfAsked(name)
+        self._stop_if_asked(name)
         return value
 
     def act(self, name):
@@ -131,20 +131,20 @@ class Script:
         """
         self._count()
         self.log.append("[%s]" % name)
-        self._stopIfAsked(name)
+        self._stop_if_asked(name)
 
-    def _stopIfAsked(self, name):
+    def _stop_if_asked(self, name):
         """Request the stop of the machine (B16), if the case wants it from this function.
 
         Args:
             name (str): name of the function that is running
 
         """
-        if name == self.stopIn and self.requestStop:
-            self.requestStop()
+        if name == self.stop_in and self.request_stop:
+            self.request_stop()
 
 
-def fileContent(case):
+def file_content(case):
     """Give the content of the file of a case that has its own text.
 
     Args:

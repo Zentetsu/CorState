@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Fri Dec 25 2026
+ * Last Modified: Thu Dec 31 2026
  * Modified By: Zentetsu
  *
  * ----
@@ -42,45 +42,45 @@
 #include "util.h"
 
 /* What a piece of a label is, as its text gives it. */
-typedef enum PartType { PART_IS_TEXT, PART_IS_NAME, PART_IS_OPEN, PART_IS_CLOSE } PartType;
+typedef enum { PART_IS_TEXT, PART_IS_NAME, PART_IS_OPEN, PART_IS_CLOSE } part_type_t;
 
 /* A piece of a label, inside its text. */
-typedef struct Part {
-    PartType m_type;
-    const char* m_start;
-    size_t m_length;
-} Part;
+typedef struct {
+    part_type_t type;
+    const char* start;
+    size_t length;
+} part_t;
 
 /* A name that a label uses, directly or by another one. */
-typedef struct Macro {
-    const char* m_name; /* inside a label or a value, not ended by a NUL character */
-    size_t m_length;
-    char** m_values; /* the parts of each definition that only has strings and names */
-    size_t m_valueCount;
-    bool m_isText;    /* one definition at least is a text */
-    bool m_isUnsure;  /* one is not, or there is none */
-    bool** m_reached; /* for each position in the symbol, those where this name can end when it starts there, or NULL when nothing starts there */
-} Macro;
+typedef struct {
+    const char* name; /* inside a label or a value, not ended by a NUL character */
+    size_t length;
+    char** values; /* the parts of each definition that only has strings and names */
+    size_t value_count;
+    bool is_text;   /* one definition at least is a text */
+    bool is_unsure; /* one is not, or there is none */
+    bool** reached; /* for each position in the symbol, those where this name can end when it starts there, or NULL when nothing starts there */
+} macro_t;
 
 /* A name that starts at a position in the symbol. */
-typedef struct Row {
-    size_t m_macro;
-    size_t m_start;
-} Row;
+typedef struct {
+    size_t macro;
+    size_t start;
+} row_t;
 
 /* The names that a label uses, each once. */
-typedef struct Macros {
-    Macro* m_macros;
-    size_t m_count;
-    Row* m_rows; /* the positions where the names start */
-    size_t m_rowCount;
-    size_t m_solvedCount; /* the first rows, which are complete */
-} Macros;
+typedef struct {
+    macro_t* macros;
+    size_t count;
+    row_t* rows; /* the positions where the names start */
+    size_t row_count;
+    size_t solved_count; /* the first rows, which are complete */
+} macros_t;
 
-bool isDefining(const Directive* directive, const char* name) {
+bool csg_label_is_defining(const cs_directive_t* directive, const char* name) {
     size_t length = strlen(name);
 
-    return strcmp(directive->m_keyword, "define") == 0 && strcspn(directive->m_argument, " \t(/") == length && strncmp(directive->m_argument, name, length) == 0;
+    return strcmp(directive->keyword, "define") == 0 && strcspn(directive->argument, " \t(/") == length && strncmp(directive->argument, name, length) == 0;
 }
 
 /**
@@ -89,19 +89,19 @@ bool isDefining(const Directive* directive, const char* name) {
  * @param part Receives the part.
  * @return Whether there was one.
  */
-static bool takePart(const char** parts, Part* part) {
-    const char signs[] = {PART_NAME, PART_OPEN, PART_CLOSE, '\0'};
+static bool take_part(const char** parts, part_t* part) {
+    const char signs[] = {CS_SCANNER_PART_NAME, CS_SCANNER_PART_OPEN, CS_SCANNER_PART_CLOSE, '\0'};
     char first = **parts;
 
     if (first == '\0') {
         return false;
     }
 
-    part->m_type = first == PART_NAME ? PART_IS_NAME : (first == PART_OPEN ? PART_IS_OPEN : (first == PART_CLOSE ? PART_IS_CLOSE : PART_IS_TEXT));
-    part->m_start = *parts + (part->m_type == PART_IS_TEXT ? 0 : 1);
-    part->m_length = part->m_type == PART_IS_OPEN || part->m_type == PART_IS_CLOSE ? 0 : strcspn(part->m_start, signs);
-    *parts = part->m_start + part->m_length;
-    *parts += part->m_type == PART_IS_NAME && **parts == PART_NAME ? 1 : 0;
+    part->type = first == CS_SCANNER_PART_NAME ? PART_IS_NAME : (first == CS_SCANNER_PART_OPEN ? PART_IS_OPEN : (first == CS_SCANNER_PART_CLOSE ? PART_IS_CLOSE : PART_IS_TEXT));
+    part->start = *parts + (part->type == PART_IS_TEXT ? 0 : 1);
+    part->length = part->type == PART_IS_OPEN || part->type == PART_IS_CLOSE ? 0 : strcspn(part->start, signs);
+    *parts = part->start + part->length;
+    *parts += part->type == PART_IS_NAME && **parts == CS_SCANNER_PART_NAME ? 1 : 0;
 
     return true;
 }
@@ -112,10 +112,10 @@ static bool takePart(const char** parts, Part* part) {
  * @param part The name.
  * @return Its place, or their number when it is not among them.
  */
-static size_t findMacro(const Macros* macros, const Part* part) {
+static size_t find_macro(const macros_t* macros, const part_t* part) {
     size_t place = 0;
 
-    while (place < macros->m_count && (macros->m_macros[place].m_length != part->m_length || strncmp(macros->m_macros[place].m_name, part->m_start, part->m_length) != 0)) {
+    while (place < macros->count && (macros->macros[place].length != part->length || strncmp(macros->macros[place].name, part->start, part->length) != 0)) {
         place++;
     }
 
@@ -127,15 +127,15 @@ static size_t findMacro(const Macros* macros, const Part* part) {
  * @param macros The names, completed.
  * @param parts The label or the value, which must live as long as they do.
  */
-static void addNames(Macros* macros, const char* parts) {
-    Part part;
+static void add_names(macros_t* macros, const char* parts) {
+    part_t part;
 
-    while (takePart(&parts, &part)) {
-        if (part.m_type == PART_IS_NAME && findMacro(macros, &part) == macros->m_count) {
-            Macro macro = {part.m_start, part.m_length, NULL, 0, false, false, NULL};
-            macros->m_macros = (Macro*)growArray(macros->m_macros, macros->m_count, sizeof(Macro));
-            macros->m_macros[macros->m_count] = macro;
-            macros->m_count++;
+    while (take_part(&parts, &part)) {
+        if (part.type == PART_IS_NAME && find_macro(macros, &part) == macros->count) {
+            macro_t macro = {part.start, part.length, NULL, 0, false, false, NULL};
+            macros->macros = (macro_t*)csg_util_grow_array(macros->macros, macros->count, sizeof(macro_t));
+            macros->macros[macros->count] = macro;
+            macros->count++;
         }
     }
 }
@@ -146,27 +146,27 @@ static void addNames(Macros* macros, const char* parts) {
  * @param count Their number.
  * @param macro The name, completed.
  */
-static void readValues(const Scan* scans, size_t count, Macro* macro) {
-    char* name = copyText(macro->m_name, macro->m_length);
+static void read_values(const cs_scan_t* scans, size_t count, macro_t* macro) {
+    char* name = csg_util_copy_text(macro->name, macro->length);
 
     for (size_t file = 0; file < count; file++) {
-        for (size_t i = 0; i < scans[file].m_directiveCount; i++) {
-            const Directive* directive = &scans[file].m_directives[i];
+        for (size_t i = 0; i < scans[file].directive_count; i++) {
+            const cs_directive_t* directive = &scans[file].directives[i];
 
-            if (directive->m_isSkipped || !isDefining(directive, name)) {
+            if (directive->is_skipped || !csg_label_is_defining(directive, name)) {
                 continue;
             }
 
-            const char* text = directive->m_argument + macro->m_length;
-            char* value = *text != '(' ? joinParts(text) : NULL;
+            const char* text = directive->argument + macro->length;
+            char* value = *text != '(' ? csg_scanner_join_parts(text) : NULL;
 
             if (value != NULL) {
-                macro->m_values = (char**)growArray(macro->m_values, macro->m_valueCount, sizeof(char*));
-                macro->m_values[macro->m_valueCount] = value;
-                macro->m_valueCount++;
+                macro->values = (char**)csg_util_grow_array(macro->values, macro->value_count, sizeof(char*));
+                macro->values[macro->value_count] = value;
+                macro->value_count++;
             }
 
-            macro->m_isUnsure = macro->m_isUnsure || value == NULL;
+            macro->is_unsure = macro->is_unsure || value == NULL;
         }
     }
 
@@ -179,15 +179,15 @@ static void readValues(const Scan* scans, size_t count, Macro* macro) {
  * @param value The value.
  * @return Whether it is.
  */
-static bool isText(const Macros* macros, const char* value) {
-    Part part;
-    bool isRight = true;
+static bool is_text(const macros_t* macros, const char* value) {
+    part_t part;
+    bool is_right = true;
 
-    while (isRight && takePart(&value, &part)) {
-        isRight = part.m_type != PART_IS_NAME || macros->m_macros[findMacro(macros, &part)].m_isText;
+    while (is_right && take_part(&value, &part)) {
+        is_right = part.type != PART_IS_NAME || macros->macros[find_macro(macros, &part)].is_text;
     }
 
-    return isRight;
+    return is_right;
 }
 
 /**
@@ -195,38 +195,38 @@ static bool isText(const Macros* macros, const char* value) {
  * @param scans The files.
  * @param count Their number.
  * @param label The label.
- * @return The names, to free with freeMacros.
+ * @return The names, to free with free_macros.
  */
-static Macros readMacros(const Scan* scans, size_t count, const char* label) {
-    Macros macros = {NULL, 0, NULL, 0, 0};
-    bool isChanged = true;
+static macros_t read_macros(const cs_scan_t* scans, size_t count, const char* label) {
+    macros_t macros = {NULL, 0, NULL, 0, 0};
+    bool is_changed = true;
 
-    addNames(&macros, label);
+    add_names(&macros, label);
 
-    for (size_t i = 0; i < macros.m_count; i++) {
-        readValues(scans, count, &macros.m_macros[i]);
-        for (size_t value = 0; value < macros.m_macros[i].m_valueCount; value++) {
-            addNames(&macros, macros.m_macros[i].m_values[value]);
+    for (size_t i = 0; i < macros.count; i++) {
+        read_values(scans, count, &macros.macros[i]);
+        for (size_t value = 0; value < macros.macros[i].value_count; value++) {
+            add_names(&macros, macros.macros[i].values[value]);
         }
     }
 
-    for (size_t pass = 0; isChanged; pass++) {
-        isChanged = false;
+    for (size_t pass = 0; is_changed; pass++) {
+        is_changed = false;
 
-        for (size_t i = 0; i < macros.m_count; i++) {
-            Macro* macro = &macros.m_macros[pass % 2 == 0 ? macros.m_count - 1 - i : i];
-            for (size_t value = 0; value < macro->m_valueCount && !macro->m_isText; value++) {
-                macro->m_isText = isText(&macros, macro->m_values[value]);
-                isChanged = isChanged || macro->m_isText;
+        for (size_t i = 0; i < macros.count; i++) {
+            macro_t* macro = &macros.macros[pass % 2 == 0 ? macros.count - 1 - i : i];
+            for (size_t value = 0; value < macro->value_count && !macro->is_text; value++) {
+                macro->is_text = is_text(&macros, macro->values[value]);
+                is_changed = is_changed || macro->is_text;
             }
         }
     }
 
-    for (size_t i = 0; i < macros.m_count; i++) {
-        Macro* macro = &macros.m_macros[i];
-        macro->m_isUnsure = macro->m_isUnsure || !macro->m_isText;
-        for (size_t value = 0; value < macro->m_valueCount; value++) {
-            macro->m_isUnsure = macro->m_isUnsure || !isText(&macros, macro->m_values[value]);
+    for (size_t i = 0; i < macros.count; i++) {
+        macro_t* macro = &macros.macros[i];
+        macro->is_unsure = macro->is_unsure || !macro->is_text;
+        for (size_t value = 0; value < macro->value_count; value++) {
+            macro->is_unsure = macro->is_unsure || !is_text(&macros, macro->values[value]);
         }
     }
 
@@ -237,20 +237,20 @@ static Macros readMacros(const Scan* scans, size_t count, const char* label) {
  * Free the names that a label uses.
  * @param macros The names.
  */
-static void freeMacros(Macros* macros) {
-    for (size_t i = 0; i < macros->m_rowCount; i++) {
-        free(macros->m_macros[macros->m_rows[i].m_macro].m_reached[macros->m_rows[i].m_start]);
+static void free_macros(macros_t* macros) {
+    for (size_t i = 0; i < macros->row_count; i++) {
+        free(macros->macros[macros->rows[i].macro].reached[macros->rows[i].start]);
     }
-    for (size_t i = 0; i < macros->m_count; i++) {
-        for (size_t value = 0; value < macros->m_macros[i].m_valueCount; value++) {
-            free(macros->m_macros[i].m_values[value]);
+    for (size_t i = 0; i < macros->count; i++) {
+        for (size_t value = 0; value < macros->macros[i].value_count; value++) {
+            free(macros->macros[i].values[value]);
         }
-        free(macros->m_macros[i].m_values);
-        free(macros->m_macros[i].m_reached);
+        free(macros->macros[i].values);
+        free(macros->macros[i].reached);
     }
 
-    free(macros->m_macros);
-    free(macros->m_rows);
+    free(macros->macros);
+    free(macros->rows);
 }
 
 /**
@@ -258,8 +258,8 @@ static void freeMacros(Macros* macros) {
  * @param count Their number.
  * @return The positions, to free.
  */
-static bool* createPositions(size_t count) {
-    bool* positions = (bool*)growArray(NULL, 0, count * sizeof(bool));
+static bool* create_positions(size_t count) {
+    bool* positions = (bool*)csg_util_grow_array(NULL, 0, count * sizeof(bool));
 
     memset(positions, 0, count * sizeof(bool));
 
@@ -273,15 +273,15 @@ static bool* createPositions(size_t count) {
  * @param size Their number.
  * @return Whether one of them is new.
  */
-static bool addPositions(bool* all, const bool* more, size_t size) {
-    bool isNew = false;
+static bool add_positions(bool* all, const bool* more, size_t size) {
+    bool is_new = false;
 
     for (size_t i = 0; i < size; i++) {
-        isNew = isNew || (more[i] && !all[i]);
+        is_new = is_new || (more[i] && !all[i]);
         all[i] = all[i] || more[i];
     }
 
-    return isNew;
+    return is_new;
 }
 
 /**
@@ -292,30 +292,30 @@ static bool addPositions(bool* all, const bool* more, size_t size) {
  * @param start The position.
  * @return The positions where it can end.
  */
-static bool* askRow(Macros* macros, const char* symbol, size_t place, size_t start) {
-    Macro* macro = &macros->m_macros[place];
+static bool* ask_row(macros_t* macros, const char* symbol, size_t place, size_t start) {
+    macro_t* macro = &macros->macros[place];
     size_t size = strlen(symbol) + 1;
 
-    if (macro->m_reached == NULL) {
-        macro->m_reached = (bool**)growArray(NULL, 0, size * sizeof(bool*));
+    if (macro->reached == NULL) {
+        macro->reached = (bool**)csg_util_grow_array(NULL, 0, size * sizeof(bool*));
         for (size_t i = 0; i < size; i++) {
-            macro->m_reached[i] = NULL;
+            macro->reached[i] = NULL;
         }
     }
 
-    if (macro->m_reached[start] == NULL) {
-        Row row = {place, start};
-        macro->m_reached[start] = createPositions(size);
-        macro->m_reached[start][start] = macro->m_isUnsure;
-        if (macro->m_isUnsure && symbol[start] == '_') {
-            macro->m_reached[start][start + 1] = true;
+    if (macro->reached[start] == NULL) {
+        row_t row = {place, start};
+        macro->reached[start] = create_positions(size);
+        macro->reached[start][start] = macro->is_unsure;
+        if (macro->is_unsure && symbol[start] == '_') {
+            macro->reached[start][start + 1] = true;
         }
-        macros->m_rows = (Row*)growArray(macros->m_rows, macros->m_rowCount, sizeof(Row));
-        macros->m_rows[macros->m_rowCount] = row;
-        macros->m_rowCount++;
+        macros->rows = (row_t*)csg_util_grow_array(macros->rows, macros->row_count, sizeof(row_t));
+        macros->rows[macros->row_count] = row;
+        macros->row_count++;
     }
 
-    return macro->m_reached[start];
+    return macro->reached[start];
 }
 
 /**
@@ -325,16 +325,16 @@ static bool* askRow(Macros* macros, const char* symbol, size_t place, size_t sta
  * @param part The text or the name.
  * @param reached The positions, replaced by those after it.
  */
-static void followPart(Macros* macros, const char* symbol, const Part* part, bool* reached) {
+static void follow_part(macros_t* macros, const char* symbol, const part_t* part, bool* reached) {
     size_t size = strlen(symbol) + 1;
-    size_t place = part->m_type == PART_IS_NAME ? findMacro(macros, part) : 0;
-    bool* after = createPositions(size);
+    size_t place = part->type == PART_IS_NAME ? find_macro(macros, part) : 0;
+    bool* after = create_positions(size);
 
     for (size_t start = 0; start < size; start++) {
-        if (reached[start] && part->m_type == PART_IS_NAME) {
-            addPositions(after, askRow(macros, symbol, place, start), size);
-        } else if (reached[start] && strncmp(symbol + start, part->m_start, part->m_length) == 0) {
-            after[start + part->m_length] = true;
+        if (reached[start] && part->type == PART_IS_NAME) {
+            add_positions(after, ask_row(macros, symbol, place, start), size);
+        } else if (reached[start] && strncmp(symbol + start, part->start, part->length) == 0) {
+            after[start + part->length] = true;
         }
     }
 
@@ -349,25 +349,25 @@ static void followPart(Macros* macros, const char* symbol, const Part* part, boo
  * @param row The row.
  * @return Whether it has a new position.
  */
-static bool extendRow(Macros* macros, const char* symbol, Row row) {
-    const Macro* macro = &macros->m_macros[row.m_macro];
+static bool extend_row(macros_t* macros, const char* symbol, row_t row) {
+    const macro_t* macro = &macros->macros[row.macro];
     size_t size = strlen(symbol) + 1;
-    bool isNew = false;
+    bool is_new = false;
 
-    for (size_t value = 0; value < macro->m_valueCount; value++) {
-        const char* parts = macro->m_values[value];
-        bool* reached = createPositions(size);
-        Part part;
+    for (size_t value = 0; value < macro->value_count; value++) {
+        const char* parts = macro->values[value];
+        bool* reached = create_positions(size);
+        part_t part;
 
-        reached[row.m_start] = isText(macros, parts);
-        while (takePart(&parts, &part)) {
-            followPart(macros, symbol, &part, reached);
+        reached[row.start] = is_text(macros, parts);
+        while (take_part(&parts, &part)) {
+            follow_part(macros, symbol, &part, reached);
         }
-        isNew = addPositions(macro->m_reached[row.m_start], reached, size) || isNew;
+        is_new = add_positions(macro->reached[row.start], reached, size) || is_new;
         free(reached);
     }
 
-    return isNew;
+    return is_new;
 }
 
 /**
@@ -375,22 +375,22 @@ static bool extendRow(Macros* macros, const char* symbol, Row row) {
  * @param macros The names, completed.
  * @param symbol The symbol.
  */
-static void solveRows(Macros* macros, const char* symbol) {
-    bool isChanged = true;
+static void solve_rows(macros_t* macros, const char* symbol) {
+    bool is_changed = true;
 
-    while (isChanged) {
-        isChanged = false;
+    while (is_changed) {
+        is_changed = false;
 
-        for (size_t i = macros->m_solvedCount; i < macros->m_rowCount; i++) {
-            isChanged = extendRow(macros, symbol, macros->m_rows[i]) || isChanged;
+        for (size_t i = macros->solved_count; i < macros->row_count; i++) {
+            is_changed = extend_row(macros, symbol, macros->rows[i]) || is_changed;
         }
 
-        for (size_t i = macros->m_rowCount; i > macros->m_solvedCount; i--) {
-            isChanged = extendRow(macros, symbol, macros->m_rows[i - 1]) || isChanged;
+        for (size_t i = macros->row_count; i > macros->solved_count; i--) {
+            is_changed = extend_row(macros, symbol, macros->rows[i - 1]) || is_changed;
         }
     }
 
-    macros->m_solvedCount = macros->m_rowCount;
+    macros->solved_count = macros->row_count;
 }
 
 /**
@@ -399,26 +399,26 @@ static void solveRows(Macros* macros, const char* symbol) {
  * @param symbol The symbol.
  * @return Whether it has.
  */
-static bool hasTexts(const char* label, const char* symbol) {
+static bool has_texts(const char* label, const char* symbol) {
     size_t length = strlen(symbol);
     size_t depth = 0;
-    bool isRight = true;
-    Part part;
+    bool is_right = true;
+    part_t part;
 
-    while (isRight && takePart(&label, &part)) {
+    while (is_right && take_part(&label, &part)) {
         size_t start = 0;
 
-        depth += part.m_type == PART_IS_OPEN ? 1 : 0;
-        depth -= part.m_type == PART_IS_CLOSE && depth > 0 ? 1 : 0;
+        depth += part.type == PART_IS_OPEN ? 1 : 0;
+        depth -= part.type == PART_IS_CLOSE && depth > 0 ? 1 : 0;
 
-        while (part.m_type == PART_IS_TEXT && depth == 0 && start <= length && strncmp(symbol + start, part.m_start, part.m_length) != 0) {
+        while (part.type == PART_IS_TEXT && depth == 0 && start <= length && strncmp(symbol + start, part.start, part.length) != 0) {
             start++;
         }
 
-        isRight = start <= length;
+        is_right = start <= length;
     }
 
-    return isRight;
+    return is_right;
 }
 
 /**
@@ -428,60 +428,60 @@ static bool hasTexts(const char* label, const char* symbol) {
  * @param symbol The symbol.
  * @return Whether its end is reached.
  */
-static bool followLabel(Macros* macros, const char* label, const char* symbol) {
+static bool follow_label(macros_t* macros, const char* label, const char* symbol) {
     size_t size = strlen(symbol) + 1;
-    bool* reached = createPositions(size);
+    bool* reached = create_positions(size);
     bool** outside = NULL;
     size_t depth = 0;
-    bool isPart = true;
+    bool is_part = true;
 
     reached[0] = true;
 
-    while (isPart || depth > 0) {
-        Part part = {PART_IS_CLOSE, NULL, 0};
-        isPart = isPart && takePart(&label, &part);
+    while (is_part || depth > 0) {
+        part_t part = {PART_IS_CLOSE, NULL, 0};
+        is_part = is_part && take_part(&label, &part);
 
-        if (part.m_type == PART_IS_OPEN) {
-            outside = (bool**)growArray(outside, depth, sizeof(bool*));
-            outside[depth] = createPositions(size);
+        if (part.type == PART_IS_OPEN) {
+            outside = (bool**)csg_util_grow_array(outside, depth, sizeof(bool*));
+            outside[depth] = create_positions(size);
             memcpy(outside[depth], reached, size * sizeof(bool));
             depth++;
-        } else if (part.m_type == PART_IS_CLOSE && depth > 0) {
+        } else if (part.type == PART_IS_CLOSE && depth > 0) {
             depth--;
-            addPositions(reached, outside[depth], size);
+            add_positions(reached, outside[depth], size);
             free(outside[depth]);
-        } else if (part.m_type == PART_IS_NAME) {
-            size_t place = findMacro(macros, &part);
+        } else if (part.type == PART_IS_NAME) {
+            size_t place = find_macro(macros, &part);
             for (size_t start = 0; start < size; start++) {
                 if (reached[start]) {
-                    askRow(macros, symbol, place, start);
+                    ask_row(macros, symbol, place, start);
                 }
             }
-            solveRows(macros, symbol);
-            followPart(macros, symbol, &part, reached);
-        } else if (part.m_type == PART_IS_TEXT) {
-            followPart(macros, symbol, &part, reached);
+            solve_rows(macros, symbol);
+            follow_part(macros, symbol, &part, reached);
+        } else if (part.type == PART_IS_TEXT) {
+            follow_part(macros, symbol, &part, reached);
         }
     }
 
-    bool isEnd = reached[size - 1];
+    bool is_end = reached[size - 1];
     free(outside);
     free(reached);
 
-    return isEnd;
+    return is_end;
 }
 
-bool canBeSymbol(const Scan* scans, size_t count, const char* label, const char* symbol) {
-    if (!hasTexts(label, symbol)) {
+bool csg_label_can_be_symbol(const cs_scan_t* scans, size_t count, const char* label, const char* symbol) {
+    if (!has_texts(label, symbol)) {
         return false;
     }
 
-    Macros macros = readMacros(scans, count, label);
-    bool isSymbol = followLabel(&macros, label, symbol);
+    macros_t macros = read_macros(scans, count, label);
+    bool is_symbol = follow_label(&macros, label, symbol);
 
-    freeMacros(&macros);
+    free_macros(&macros);
 
-    return isSymbol;
+    return is_symbol;
 }
 
 /**
@@ -489,35 +489,35 @@ bool canBeSymbol(const Scan* scans, size_t count, const char* label, const char*
  * @param macros The names of the label.
  * @return Whether it has.
  */
-static bool hasDefinedText(const Macros* macros) {
-    bool isFound = false;
+static bool has_defined_text(const macros_t* macros) {
+    bool is_found = false;
 
-    for (size_t i = 0; i < macros->m_count; i++) {
-        for (size_t value = 0; value < macros->m_macros[i].m_valueCount; value++) {
-            const char* parts = macros->m_macros[i].m_values[value];
-            Part part;
+    for (size_t i = 0; i < macros->count; i++) {
+        for (size_t value = 0; value < macros->macros[i].value_count; value++) {
+            const char* parts = macros->macros[i].values[value];
+            part_t part;
 
-            while (!isFound && takePart(&parts, &part)) {
-                isFound = part.m_type == PART_IS_TEXT;
+            while (!is_found && take_part(&parts, &part)) {
+                is_found = part.type == PART_IS_TEXT;
             }
         }
     }
 
-    return isFound;
+    return is_found;
 }
 
-bool isLabelUnknown(const Scan* scans, size_t count, const char* label) {
-    Macros macros = readMacros(scans, count, label);
-    bool isEmpty = !hasDefinedText(&macros);
-    Part part;
-    bool isUnknown = true;
+bool csg_label_is_unknown(const cs_scan_t* scans, size_t count, const char* label) {
+    macros_t macros = read_macros(scans, count, label);
+    bool is_empty = !has_defined_text(&macros);
+    part_t part;
+    bool is_unknown = true;
 
-    while (isUnknown && takePart(&label, &part)) {
-        bool isName = part.m_type == PART_IS_NAME;
-        isUnknown = part.m_type != PART_IS_TEXT && (!isName || (*part.m_start != PART_ESCAPED && (isEmpty || !macros.m_macros[findMacro(&macros, &part)].m_isText)));
+    while (is_unknown && take_part(&label, &part)) {
+        bool is_name = part.type == PART_IS_NAME;
+        is_unknown = part.type != PART_IS_TEXT && (!is_name || (*part.start != CS_SCANNER_PART_ESCAPED && (is_empty || !macros.macros[find_macro(&macros, &part)].is_text)));
     }
 
-    freeMacros(&macros);
+    free_macros(&macros);
 
-    return isUnknown;
+    return is_unknown;
 }
