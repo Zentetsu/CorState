@@ -34,6 +34,7 @@
  */
 
 #include <pthread.h>
+#include <sched.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,9 +43,49 @@
 #include "trace/recorder.h"
 #include "unity.h"
 
+static void before_load(void);
+static bool is_store_lost(const _Atomic uint64_t* word);
+
+/**
+ * Read a word of the recorder, after what the test does before it.
+ * @param word The word.
+ * @param order The order.
+ * @return The value.
+ */
+static uint64_t load_word(const _Atomic uint64_t* word, memory_order order) {
+    before_load();
+
+    return atomic_load_explicit(word, order);
+}
+
+/**
+ * Write a word of the recorder, unless the test stopped the thread that writes.
+ * @param word The word.
+ * @param value The value.
+ * @param order The order.
+ */
+static void store_word(_Atomic uint64_t* word, uint64_t value, memory_order order) {
+    if (!is_store_lost(word)) {
+        atomic_store_explicit(word, value, order);
+    }
+}
+
+/* The recorder is compiled here, in place of the one of the library, so that a test can make steps between two reads of a copy. */
+#pragma push_macro("atomic_load_explicit")
+#pragma push_macro("atomic_store_explicit")
+#undef atomic_load_explicit
+#undef atomic_store_explicit
+#define atomic_load_explicit load_word
+#define atomic_store_explicit store_word
+#include "trace/recorder.c"
+#pragma pop_macro("atomic_load_explicit")
+#pragma pop_macro("atomic_store_explicit")
+
 #define MAX_STEPS 3000
 #define MAX_EVENTS 8
 #define THREAD_STEPS 200000
+#define FREE_STEPS 62  /* the most steps that may end during a read of the state without making it start again */
+#define PATIENCE 10000 /* the steps that the thread below makes without a copy, before it waits for one */
 
 /* A step of the literal version of the rules, which keeps everything. */
 typedef struct {
@@ -53,11 +94,23 @@ typedef struct {
     uint64_t time;
 } naive_step_t;
 
+/* What happens during a read of the published state. */
+typedef struct {
+    int load_count;    /* the words read before it happens */
+    int step_count;    /* the steps that end then */
+    int written_count; /* the words of the state that one more step writes, before its thread is stopped */
+} interruption_t;
+
 static cs_recorder_t* recorder = NULL;
 static uint64_t now = 0; /* the time of the clock below, in microseconds */
 static char text[4096];
 static naive_step_t naive[MAX_STEPS];
 static unsigned int seed = 1;
+static interruption_t interruption = {0, 0, 0};
+static bool is_reading = false; /* whether the words read are counted, and the interruption is to come */
+static int load_count = 0;
+static const word_t* stop_word = NULL; /* the word that the thread that writes is stopped before, or NULL */
+static bool is_stopped = false;
 
 /**
  * Put the clock back before each test.
@@ -391,20 +444,28 @@ static int get_kind(uint64_t number) { return (int)(number / 16 * 8 + (number % 
 typedef struct {
     atomic_int copy_count;
     atomic_int is_over;
-    uint64_t step_count; /* to read once the thread is over */
 } stepping_t;
 
 /**
- * Make steps as fast as possible, and go on until a copy was made meanwhile. The number of the step gives its events, and its time as the
- * clock moves once for each step.
- * @param argument A Stepping, completed at the end.
+ * Get the number of copies made. The order is relaxed, so that it synchronizes nothing and hides nothing from ThreadSanitizer.
+ * @param stepping What the threads share.
+ * @return The number.
+ */
+static int get_copy_count(const stepping_t* stepping) { return atomic_load_explicit(&stepping->copy_count, memory_order_relaxed); }
+
+/**
+ * Make steps as fast as possible. The number of the step gives its events, and its time as the clock moves once for each step. A copy
+ * starts again when steps go too fast for it, so where this thread is much faster than the other one, none would ever end. It thus
+ * stops after many steps without a copy, in the middle of a step, until there is one: a copy does not need the end of the step.
+ * @param argument What the threads share, completed at the end.
  * @return NULL.
  */
 static void* make_steps(void* argument) {
     stepping_t* stepping = (stepping_t*)argument;
-    uint64_t i = 0;
+    uint64_t last_change = 0;
+    int copy_count = 0;
 
-    for (; i < THREAD_STEPS || atomic_load(&stepping->copy_count) == 0; i++) {
+    for (uint64_t i = 0; i < THREAD_STEPS; i++) {
         int kind = get_kind(i);
         cs_recorder_begin_recorded_step(recorder, false);
 
@@ -412,10 +473,15 @@ static void* make_steps(void* argument) {
             cs_recorder_record_event(recorder, RECORD_ENTER, kind + j);
         }
 
+        while (i - last_change >= PATIENCE && get_copy_count(stepping) == copy_count) {
+            sched_yield();
+        }
+
+        last_change = get_copy_count(stepping) != copy_count ? i : last_change;
+        copy_count = get_copy_count(stepping);
         cs_recorder_end_recorded_step(recorder);
     }
 
-    stepping->step_count = i;
     atomic_store(&stepping->is_over, 1);
 
     return NULL;
@@ -460,17 +526,17 @@ static void test_copy_from_another_thread(void) {
 
     for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
         pthread_t thread;
-        stepping_t stepping = {0, 0, 0};
+        stepping_t stepping = {0, 0};
         int64_t before = 0;
         now = 0;
         recorder = cs_recorder_create(sizes[i], true, count_calls);
         TEST_ASSERT_EQUAL_INT(0, pthread_create(&thread, NULL, make_steps, &stepping));
 
-        while (atomic_load(&stepping.is_over) == 0 && before >= 0) {
+        while (atomic_load(&stepping.is_over) == 0) {
             cs_recording_t* recording = cs_recorder_copy(recorder);
             int64_t number = check_copy(recording, sizes[i]);
-            before = number >= before ? number : -1;
-            atomic_fetch_add(&stepping.copy_count, 1);
+            before = before >= 0 && number >= before ? number : -1;
+            atomic_fetch_add_explicit(&stepping.copy_count, 1, memory_order_relaxed);
             cs_recorder_free_recording(&recording);
         }
 
@@ -479,9 +545,91 @@ static void test_copy_from_another_thread(void) {
         TEST_ASSERT_TRUE(atomic_load(&stepping.copy_count) > 0);
 
         cs_recording_t* recording = cs_recorder_copy(recorder);
-        TEST_ASSERT_EQUAL_INT64(stepping.step_count, check_copy(recording, sizes[i]));
+        TEST_ASSERT_EQUAL_INT64(THREAD_STEPS, check_copy(recording, sizes[i]));
         cs_recorder_free_recording(&recording);
         cs_recorder_free(&recorder);
+    }
+}
+
+/**
+ * Tell whether a word is written after the thread that writes was stopped.
+ * @param word The word.
+ * @return Whether it is, so that nobody ever sees it.
+ */
+static bool is_store_lost(const _Atomic uint64_t* word) {
+    is_stopped = is_stopped || (stop_word != NULL && word == stop_word);
+
+    return is_stopped;
+}
+
+/**
+ * Count a word read by the reader, and make the steps of the interruption when it is their turn.
+ */
+static void before_load(void) {
+    if (!is_reading || load_count++ != interruption.load_count) {
+        return;
+    }
+
+    is_reading = false;
+
+    for (int i = 0; i < interruption.step_count; i++) {
+        step(now - 1000000 + 1, "E");
+    }
+
+    uint64_t next = atomic_load(&recorder->version) + 1;
+    stop_word = interruption.written_count < FIELD_COUNT ? &recorder->published[next % COPY_COUNT][interruption.written_count] : &recorder->version;
+    step(now - 1000000 + 1, "E");
+    is_reading = true;
+}
+
+/**
+ * Read the state of a recorder that keeps one step and made three, while an interruption happens. It must be the one of a single step,
+ * and it must be read again only when more than FREE_STEPS steps ended meanwhile.
+ * @param version The version before the three steps.
+ */
+static void check_interrupted_read(uint64_t version) {
+    uint64_t state[FIELD_COUNT] = {0};
+    bool is_late = interruption.step_count > FREE_STEPS;
+    uint64_t number = is_late ? 3 + (uint64_t)interruption.step_count : 3;
+    now = 1000000;
+    recorder = cs_recorder_create(1, false, read_test_clock);
+    atomic_store(&recorder->version, version);
+
+    for (uint64_t i = 1; i <= 3; i++) {
+        step(i, "E");
+    }
+
+    load_count = 0;
+    is_reading = true;
+    read_state(recorder, state);
+    is_reading = false;
+    TEST_ASSERT_TRUE_MESSAGE(is_stopped, "the interruption did not happen");
+    stop_word = NULL;
+    is_stopped = false;
+
+    const uint64_t expected[FIELD_COUNT] = {state[NEXT_CELL] - 1, state[NEXT_CELL], state[NEXT_CELL] - 1, state[NEXT_CELL], state[NEXT_CELL], state[NEXT_CELL], 0, 0};
+    TEST_ASSERT_EQUAL_UINT64_ARRAY_MESSAGE(expected, state, FIELD_COUNT, "the state is torn");
+    TEST_ASSERT_EQUAL_INT_MESSAGE((is_late ? 2 : 1) * (FIELD_COUNT + 2), load_count, "the state is read again too often, or not when it must be");
+    TEST_ASSERT_EQUAL_UINT64_MESSAGE(number, state[STEP_COUNT], "the state is not the one of the version read");
+    cs_recorder_free(&recorder);
+}
+
+/**
+ * Steps that end during a read of the state do not make it start again, until the next one may write over the copy that is read. This
+ * is so wherever the reader and the writer are, and when the version goes back to 0 meanwhile (T7).
+ */
+static void test_steps_during_read(void) {
+    const int step_counts[] = {0, 1, 2, FREE_STEPS / 2, FREE_STEPS - 1, FREE_STEPS, FREE_STEPS + 1, FREE_STEPS + 2, FREE_STEPS + 3, 3 * FREE_STEPS};
+    const uint64_t versions[] = {1, UINT64_MAX - FREE_STEPS / 2, UINT64_MAX - 3};
+
+    for (size_t i = 0; i < sizeof(step_counts) / sizeof(step_counts[0]); i++) {
+        for (int j = 0; j < (FIELD_COUNT + 1) * (FIELD_COUNT + 1); j++) {
+            interruption = (interruption_t){1 + j / (FIELD_COUNT + 1), step_counts[i], j % (FIELD_COUNT + 1)};
+
+            for (size_t k = 0; k < sizeof(versions) / sizeof(versions[0]); k++) {
+                check_interrupted_read(versions[k]);
+            }
+        }
     }
 }
 
@@ -502,6 +650,7 @@ int main(void) {
     RUN_TEST(test_copy_during_step);
     RUN_TEST(test_empty);
     RUN_TEST(test_like_the_rules);
+    RUN_TEST(test_steps_during_read);
     RUN_TEST(test_copy_from_another_thread);
 
     return UNITY_END();

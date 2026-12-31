@@ -38,6 +38,8 @@
 #include <stdatomic.h>
 #include <stdlib.h>
 
+#define COPY_COUNT 64 /* the published copies of the state: a power of two, so that they stay in turn when the version goes back to 0 */
+
 /* A number that one thread writes and that others read. docs/ARCHITECTURE.md, "The trace", explains the order of the writes. */
 typedef _Atomic uint64_t word_t;
 
@@ -75,10 +77,10 @@ struct cs_recorder {
     uint64_t origin;
     uint64_t state[FIELD_COUNT]; /* for the thread that steps the machine only, as the two lines below */
     uint64_t running_time;
-    size_t running_count; /* it goes on past size, although nothing more is written */
-    word_t version;       /* the published copy of the state is the one of its last bit */
-    word_t published[2][FIELD_COUNT];
-    size_t cell_count; /* size + 1 */
+    size_t running_count;                      /* it goes on past size, although nothing more is written */
+    word_t version;                            /* the newest published copy of the state is at this number modulo COPY_COUNT */
+    word_t published[COPY_COUNT][FIELD_COUNT]; /* written in turn, so each one stays as it is during the next COPY_COUNT - 1 steps */
+    size_t cell_count;                         /* size + 1 */
     cell_t* cells;
     size_t event_count; /* 2 * size */
     word_t* events;
@@ -122,15 +124,15 @@ uint64_t cs_recorder_read_monotonic_clock(void) {
 }
 
 /**
- * Publish the state: write the copy that nobody is told to read, then tell to read it. So a reader always finds a complete
- * copy, even when this thread is stopped in the middle.
+ * Publish the state: write the oldest copy, then tell to read it. So a reader always finds a complete copy, even when this
+ * thread is stopped in the middle.
  * @param recorder The recorder.
  */
 static void publish_state(cs_recorder_t* recorder) {
     uint64_t version = consult(&recorder->version) + 1;
 
     for (int i = 0; i < FIELD_COUNT; i++) {
-        publish(&recorder->published[version % 2][i], recorder->state[i]);
+        publish(&recorder->published[version % COPY_COUNT][i], recorder->state[i]);
     }
 
     publish(&recorder->version, version);
@@ -153,6 +155,12 @@ static void touch_memory(cs_recorder_t* recorder) {
 
     for (size_t i = 0; i < recorder->event_count; i++) {
         publish(&recorder->events[i], 0);
+    }
+
+    for (int i = 0; i < COPY_COUNT; i++) {
+        for (int j = 0; j < FIELD_COUNT; j++) {
+            publish(&recorder->published[i][j], 0);
+        }
     }
 }
 
@@ -318,8 +326,9 @@ void cs_recorder_end_recorded_step(cs_recorder_t* recorder) {
 }
 
 /**
- * Read the published state. It is read again only when another one was published meanwhile, never because the thread that
- * publishes is stopped.
+ * Read the published state, as it was when this began. It is read again only when COPY_COUNT - 1 others or more were published
+ * meanwhile, never because the thread that publishes is stopped: the next one is written over the copy that was read, and may be
+ * partly there before its version is.
  * @param recorder The recorder.
  * @param state Receives the state.
  */
@@ -330,9 +339,9 @@ static void read_state(const cs_recorder_t* recorder, uint64_t state[FIELD_COUNT
         version = consult(&recorder->version);
 
         for (int i = 0; i < FIELD_COUNT; i++) {
-            state[i] = consult(&recorder->published[version % 2][i]);
+            state[i] = consult(&recorder->published[version % COPY_COUNT][i]);
         }
-    } while (consult(&recorder->version) != version);
+    } while (consult(&recorder->version) - version >= COPY_COUNT - 1);
 }
 
 /**

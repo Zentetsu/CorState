@@ -411,6 +411,13 @@ if(BUILD_TOOLS)
     add_test(NAME test_sources COMMAND test_sources)
     set_tests_properties(test_sources PROPERTIES TIMEOUT 60)
 
+    # The seconds of processor that the command may take for a huge label. Release needs 0.1, so 5 only stop a slow algorithm.
+    # A sanitizer multiplies the time of the same work: more than 5 seconds were seen with GCC on arm64
+    set(CS_TEST_SECONDS 5)
+    if(SANITIZE_THREAD OR CMAKE_BUILD_TYPE STREQUAL "Debug")
+        set(CS_TEST_SECONDS 30)
+    endif()
+
     add_executable(test_systems
         cs_generate/test_systems.c
         cs_generate/tool_runner.c
@@ -421,6 +428,7 @@ if(BUILD_TOOLS)
     target_compile_definitions(test_systems PRIVATE
         CS_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}"
         CS_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+        CS_TEST_SECONDS="${CS_TEST_SECONDS}"
         CS_TOOL_PATH="$<TARGET_FILE:cs_generate>"
     )
     add_test(NAME test_systems COMMAND test_systems)

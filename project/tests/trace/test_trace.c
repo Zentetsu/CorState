@@ -37,6 +37,7 @@
 #define _XOPEN_SOURCE 700
 
 #include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -54,6 +55,7 @@
 #define FOLDER CS_TEST_OUTPUT_DIR "/trace"
 #define TRACE_PATH FOLDER "/robot.trace.jsonl"
 #define SAVE_COUNT 300
+#define PATIENCE 1000 /* the steps made during one save, before the machine waits for its end */
 #define ROBOT_LINE                                                                                                    \
     "{\"corstate_trace\": 1, \"date\": \"*\", \"lost\": 0, \"states\": [{\"id\": 1}, {\"id\": 2}], \"transitions\": " \
     "[{\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1}, {\"id\": 1, \"id_in\": 1, \"id_out\": 2}, {\"id\": 2, \"id_in\": 2, \"id_out\": \"inf\"}]}\n"
@@ -64,7 +66,14 @@ typedef struct {
     const char* path;
     int error_count;
     atomic_int is_over;
+    atomic_int change_count; /* of the starts and the ends of its saves: odd during a save */
 } saver_t;
+
+/* What the thread that steps the machine saw of a saver. */
+typedef struct {
+    int change_count;
+    int step_count; /* the steps made since it changed */
+} watch_t;
 
 static cs_state_machine_t* sm = NULL;
 static int is_open = 1;
@@ -646,7 +655,9 @@ static void* save_again(void* argument) {
     long long before = 0;
 
     for (int i = 0; i < SAVE_COUNT; i++) {
+        atomic_fetch_add_explicit(&saver->change_count, 1, memory_order_relaxed);
         saver->error_count += cs_save_trace(saver->machine, saver->path) != CS_ERR_OK;
+        atomic_fetch_add_explicit(&saver->change_count, 1, memory_order_relaxed);
         FILE* file = fopen(saver->path, "rb");
         long long total = 0;
         text[file != NULL ? fread(text, 1, sizeof(text) - 1, file) : 0] = '\0';
@@ -664,12 +675,31 @@ static void* save_again(void* argument) {
 }
 
 /**
- * Two threads save the trace of a machine while this one steps it without any pause: a machine that waits, then one that jumps through
+ * Wait for the end of a save that lasts since many steps. A save starts again when steps go too fast for it, so where this thread is
+ * much faster than the other one, none would ever end. The order is relaxed, so that it synchronizes nothing and hides nothing from
+ * ThreadSanitizer.
+ * @param saver The saver.
+ * @param watch What was seen of it, completed. This is called after each step.
+ */
+static void wait_for_slow_save(const saver_t* saver, watch_t* watch) {
+    int change_count = atomic_load_explicit(&saver->change_count, memory_order_relaxed);
+
+    watch->step_count = change_count == watch->change_count ? watch->step_count + 1 : 0;
+    watch->change_count = change_count;
+
+    while (change_count % 2 == 1 && watch->step_count >= PATIENCE && atomic_load_explicit(&saver->change_count, memory_order_relaxed) == change_count) {
+        sched_yield();
+    }
+}
+
+/**
+ * Two threads save the trace of a machine while this one steps it as fast as possible: a machine that waits, then one that jumps through
  * its levels and starts again, in a small and in a larger room (T7). ThreadSanitizer tells what they share without care.
  */
 static void test_save_from_other_threads(void) {
     for (int i = 0; i < 4; i++) {
-        saver_t savers[] = {{sm, FOLDER "/first", 0, 0}, {sm, FOLDER "/second", 0, 0}};
+        saver_t savers[] = {{sm, FOLDER "/first", 0, 0, 0}, {sm, FOLDER "/second", 0, 0, 0}};
+        watch_t watches[2] = {{0, 0}, {0, 0}};
         pthread_t threads[2];
         long long step_count = 0;
         long long total = 0;
@@ -701,6 +731,8 @@ static void test_save_from_other_threads(void) {
                 cs_restart(sm);
             }
             step_count++;
+            wait_for_slow_save(&savers[0], &watches[0]);
+            wait_for_slow_save(&savers[1], &watches[1]);
         }
 
         for (int j = 0; j < 2; j++) {

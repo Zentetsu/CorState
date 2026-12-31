@@ -45,8 +45,9 @@
 
 #define OTHER_SYSTEM "label of another system"
 
-/* The ordinary stack, as ctest gives a larger one, and some seconds. A stack that is already smaller and cannot grow stays. */
-#define LIMITS "ulimit -S -s 8192 2>/dev/null; ulimit -t 5; "
+/* The ordinary stack, as ctest gives a larger one, and some seconds of processor, more with a sanitizer. A stack that is already smaller
+ * and cannot grow stays. */
+#define LIMITS "ulimit -S -s 8192 2>/dev/null; ulimit -t " CS_TEST_SECONDS "; "
 
 /* What the command answers for a label, on each system. */
 typedef struct {

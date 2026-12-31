@@ -234,13 +234,14 @@ that a step looks at:
 1. The running step puts its events in the ring after those that are kept, where the second half always leaves room for them. At its end, it fills a new
    cell, or changes only the state when it repeats the step before it (T5).
 2. The state is eight numbers: where the steps kept begin and end, how many steps were ever made, and the three values of the newest step that may still
-   change. It has two copies. The step writes the one that is not in use, then adds one to `version`, whose last bit tells which one to read.
+   change. It has 64 copies, 4 kB in all, written in turn. The step writes the oldest one, then adds one to `version`, which modulo 64 tells which one to read.
 3. A save reads the state, copies the steps and their events, then reads the state again. The steps that are not in the second state may have been written
    again meanwhile: they are left out, and counted as lost. The file is written from the copy, afterwards.
 
 A step only writes in places that the published state does not keep. So a save made while the stepping thread is stopped by the system, even in the middle of
-its writes, succeeds at once: it does not wait either. It starts its copy again only when the machine replaced the whole room during the copy, which takes much
-less time than making the steps.
+its writes, succeeds at once: it does not wait either. It starts again in two cases only. It reads the eight numbers of the state again when 63 steps or more
+ended while it read them: the copy it reads is written again during the 64th, which may have begun. And it copies the steps again when the machine replaced the
+whole room during the copy, which takes much less time than making the steps, unless the room holds only a few.
 
 Every number shared is atomic, written with *release* and read with *acquire*: a reader that sees a number written by a later step also sees the state
 published before it, hence step 3. There is no lock-free atomic of 64 bits on some processors of 32 bits (ARMv6 and older): there the compiler
