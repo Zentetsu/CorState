@@ -87,6 +87,14 @@ elseif(CMAKE_BUILD_TYPE STREQUAL "Debug")
     # -fno-sanitize-recover=all: UBSan stops the program at its first report, so that a test fails.
     add_compile_options(-g -O0 -fsanitize=address,undefined -fno-sanitize-recover=all)
     add_link_options(-fsanitize=address,undefined -fno-sanitize-recover=all)
+    # GCC on arm64, before 13.4 and from 14.0 to 14.2, never gives back the frames that the address sanitizer lends to find a
+    # variable used after its function returned: after 16384 calls each call takes about 25 microseconds, and the tests no
+    # more end. So this detection is turned off for these compilers only (GCC commit "asan: Fix missing FakeStack flag cleanup").
+    if(CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)"
+       AND (CMAKE_C_COMPILER_VERSION VERSION_LESS 13.4
+            OR (CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 14.0 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 14.3)))
+        add_compile_options(--param=asan-use-after-return=0)
+    endif()
 else()
     add_compile_options(-O2)
 endif()

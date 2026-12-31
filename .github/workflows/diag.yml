@@ -1,0 +1,357 @@
+# TEMPORARY: to be deleted once its cause is confirmed. It says why test_recorder and test_systems are too slow in one job of ci.yml
+# only: gcc on ubuntu-24.04-arm, Debug. It changes nothing and publishes nothing. ubuntu-latest runs the same steps, to compare.
+#
+# What it checks first: GCC up to 13.3, and 14.1 and 14.2, compile a program for arm64 with the address sanitizer so that a function
+# never gives back its frame of the "fake stack" (detect_stack_use_after_return). After 16384 calls no frame is left, and each call
+# then looks at all of them: 25 us instead of 25 ns. GCC 13.4 and 14.3 are right ("asan: Fix missing FakeStack flag cleanup").
+# If that is the cause, on arm64 only the variants without the fake stack are fast (no_fake_stack, detect_stack_use_after_return=0 and
+# build-param), with those without any sanitizer (build-plain and build-release). Every other one is slow.
+#
+# Started by hand only, by pushing a tag whose name starts with "diag-":
+#     git tag diag-1 && git push origin diag-1
+# The lines RESULT of the last step, also in the summary of the run, are enough to conclude.
+name: diag
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["diag-*"]
+
+permissions:
+  contents: read
+
+# Without -e: a command that fails does not stop its step.
+defaults:
+  run:
+    shell: bash --noprofile --norc {0}
+
+jobs:
+  diag:
+    name: Diagnosis on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, ubuntu-latest]
+    env:
+      CC: gcc
+      CXX: g++
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tools and helpers
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          DIAG="$RUNNER_TEMP/diag"
+          mkdir -p "$DIAG"
+          echo "DIAG=$DIAG" >>"$GITHUB_ENV"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq time gdb strace >/dev/null
+          sudo apt-get install -y -qq linux-tools-common linux-tools-generic >/dev/null || echo "perf is not available"
+
+          # measure.sh LABEL SECONDS COMMAND...: runs the command, stops it after SECONDS, and prints one line RESULT.
+          cat >"$DIAG/measure.sh" <<'END'
+          label=$1
+          seconds=$2
+          shift 2
+          rm -f "$DIAG/time"
+          /usr/bin/time -o "$DIAG/time" -f "wall=%es user=%Us system=%Ss rss=%MKB faults=%R+%F switches=%w+%c" timeout -k 2 "$seconds" "$@" >"$DIAG/output" 2>&1
+          code=$?
+          tail -n 15 "$DIAG/output"
+          [ $code -eq 124 ] || [ $code -eq 137 ] && code="$code (stopped after $seconds s)"
+          echo "RESULT $label: $(tail -n 1 "$DIAG/time") exit=$code" | tee -a "$DIAG/results"
+          END
+
+          # tool.sh FOLDER STACK PROGRAM: runs the generator as test_huge_label does. STACK is in KB, or unlimited, or - to leave it.
+          cat >"$DIAG/tool.sh" <<'END'
+          cd "$1" || exit 99
+          [ "$2" = - ] || ulimit -S -s "$2" 2>/dev/null
+          exec "$3" --check --system macos machine.json
+          END
+
+          # The files of test_huge_label: huge.py COUNT FOLDER
+          cat >"$DIAG/huge.py" <<'END'
+          import json, pathlib, sys
+          count, folder = int(sys.argv[1]), pathlib.Path(sys.argv[2])
+          folder.mkdir(parents=True, exist_ok=True)
+          transitions = {"in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"}, "out": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "stop"}}
+          machine = {"SM": {"path": ["robot.h", "robot.c"], "StateMachine": {"Variable": {}, "State": {"s": {"id": 1, "action": "move"}}, "Transition": transitions}}}
+          (folder / "machine.json").write_text(json.dumps(machine))
+          (folder / "robot.h").write_text("void move(void) asm(" + "(" * count + '"_cs_action_move"' + ")" * count + ");\nCS_EVALUATION(start);\nCS_EVALUATION(stop);\n")
+          (folder / "robot.c").write_text('#include "robot.h"\nvoid move(void) {}\nCS_EVALUATION(start) { return 1; }\nCS_EVALUATION(stop) { return 1; }\n')
+          END
+          for count in 1000 3000 10000 30000 100000; do
+            python3 "$DIAG/huge.py" $count "$DIAG/huge_$count"
+          done
+
+          # A program that is not CorState: the time of one call of each kind, and the frames of the fake stack that are not given back.
+          cat >"$DIAG/micro.c" <<'END'
+          #include <stdatomic.h>
+          #include <stdint.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+          #include <time.h>
+          void* __asan_get_current_fake_stack(void);
+          static _Atomic uint64_t word;
+          static double now(void) {
+              struct timespec t;
+              clock_gettime(CLOCK_MONOTONIC, &t);
+              return (double)t.tv_sec * 1e9 + (double)t.tv_nsec;
+          }
+          __attribute__((noinline)) static void no_local(uint64_t v) { *(volatile uint64_t*)&word = v; }
+          __attribute__((noinline)) static void small_array(uint64_t v) { volatile char a[8]; a[v & 7] = 1; }
+          __attribute__((noinline)) static void large_array(uint64_t v) { volatile char a[300]; a[v & 255] = 1; }
+          __attribute__((noinline)) static void atomic_write(uint64_t v) { atomic_store_explicit(&word, v, memory_order_release); }
+          __attribute__((noinline)) static void small_malloc(uint64_t v) { free(malloc(20 + (v & 15))); }
+          __attribute__((noinline)) static void large_malloc(uint64_t v) { free(malloc(280000 + (v & 15))); }
+          static void bench(const char* name, void (*call)(uint64_t), uint64_t count) {
+              for (int round = 0; round < 3; round++) {
+                  double start = now();
+                  for (uint64_t i = 0; i < count; i++) call(i);
+                  printf("MICRO %-12s round %d %10.1f ns per call\n", name, round, (now() - start) / (double)count);
+              }
+              const unsigned char* stack = (const unsigned char*)__asan_get_current_fake_stack();
+              if (stack == NULL) { printf("MICRO   no fake stack\n"); return; }
+              uint64_t size_log = 0;
+              memcpy(&size_log, stack + 88, 8);
+              printf("MICRO   fake stack 2^%d, frames not given back:", (int)size_log);
+              for (unsigned c = 0; c < 6 && size_log >= 16 && size_log <= 28; c++) {
+                  const unsigned char* flags = stack + 4096 + ((1023UL >> (10 - c) << (10 - c)) << (size_log - 15));
+                  unsigned long total = 1UL << (size_log - 6 - c), used = 0;
+                  for (unsigned long i = 0; i < total; i++) used += flags[i] != 0;
+                  printf(" %lu/%lu", used, total);
+              }
+              printf("\n");
+          }
+          int main(void) {
+              bench("no_local", no_local, 40000);
+              bench("small_malloc", small_malloc, 40000);
+              bench("large_malloc", large_malloc, 4000);
+              bench("small_array", small_array, 40000);
+              bench("large_array", large_array, 40000);
+              bench("atomic_write", atomic_write, 40000);
+              return 0;
+          }
+          END
+
+          # test_recorder with the names of the tests to run as arguments. Unity has no such option without a change of the program.
+          cat >"$DIAG/recorder.c" <<'END'
+          #define main run_all_tests
+          #include "recorder/test_recorder.c"
+          #undef main
+          #define ROW(name) {#name, name}
+          int main(int argc, char** argv) {
+              static const struct { const char* name; void (*test)(void); } rows[] = {
+                  ROW(test_grouped), ROW(test_almost_equal), ROW(test_not_grouped), ROW(test_runs), ROW(test_room), ROW(test_too_large_step),
+                  ROW(test_nothing_reported), ROW(test_copy_during_step), ROW(test_empty), ROW(test_like_the_rules), ROW(test_steps_during_read),
+                  ROW(test_copy_from_another_thread)};
+              UNITY_BEGIN();
+              for (int i = 1; i < argc; i++)
+                  for (size_t j = 0; j < sizeof(rows) / sizeof(rows[0]); j++)
+                      if (strcmp(argv[i], rows[j].name) == 0) UnityDefaultTestRun(rows[j].test, rows[j].name, 0);
+              return UNITY_END();
+          }
+          END
+
+          # For gdb: where each thread is, how far the test is, and which functions hold the frames of the fake stack.
+          cat >"$DIAG/snapshot.gdb" <<'END'
+          set pagination off
+          set confirm off
+          set debuginfod enabled off
+          thread apply all bt 12
+          echo now (steps made in the threaded test):\n
+          print now
+          echo values of the loops:\n
+          thread apply all -s frame apply all -s -q print stepping
+          thread apply all -s frame apply all -s -q print *stepping
+          thread apply all -s frame apply all -s -q print i
+          python
+          import collections, struct
+          def show(thread):
+              thread.switch()
+              base = int(gdb.parse_and_eval("((unsigned long (*)(void))__asan_get_current_fake_stack)()"))
+              if base == 0:
+                  print("SNAPSHOT thread", thread.num, "no fake stack")
+                  return
+              read = lambda address, size: bytes(gdb.selected_inferior().read_memory(address, size))
+              log = struct.unpack("Q", read(base + 88, 8))[0]
+              for c in range(6):
+                  total = 1 << (log - 6 - c)
+                  flags = read(base + 4096 + ((1023 >> (10 - c) << (10 - c)) << (log - 15)), total)
+                  first = base + 4096 + (1 << (log - 5)) + (c << log)
+                  used = [i for i in range(total) if flags[i]]
+                  names = collections.Counter()
+                  for i in used[:3000]:
+                      pc = struct.unpack("Q", read(first + (i << (6 + c)) + 16, 8))[0]
+                      names[str(gdb.execute("info symbol %d" % pc, to_string=True)).split(" in section")[0].strip()] += 1
+                  print("SNAPSHOT thread", thread.num, "class", c, "frames not given back", len(used), "of", total, names.most_common(6))
+          for thread in gdb.selected_inferior().threads():
+              try:
+                  show(thread)
+              except Exception as error:
+                  print("SNAPSHOT thread", thread.num, "not read:", error)
+          end
+          detach
+          END
+
+          # snapshots.sh WAIT COMMAND...: starts a command, looks at it three times after WAIT seconds, then stops it.
+          cat >"$DIAG/snapshots.sh" <<'END'
+          wait=$1
+          shift
+          "$@" >/dev/null 2>&1 &
+          id=$!
+          sleep "$wait"
+          for i in 1 2 3; do
+            kill -0 $id 2>/dev/null || { echo "SNAPSHOT $i: the program is already over"; break; }
+            echo "===== snapshot $i"
+            sudo timeout -k 2 25 gdb -p $id -batch -x "$DIAG/snapshot.gdb" 2>&1 | grep -v '^\[New LWP\|^warning: ' | cut -c 1-400 | tail -n 90
+            sleep 2
+          done
+          kill -9 $id 2>/dev/null
+          wait $id 2>/dev/null
+          echo "stopped"
+          END
+
+      - name: 1. System
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          set -x
+          uname -a
+          nproc
+          lscpu
+          free -m
+          getconf PAGESIZE
+          gcc -v
+          ulimit -a
+          ulimit -H -s
+          sudo cat /proc/sys/vm/mmap_rnd_bits
+          cat /proc/sys/vm/overcommit_memory
+          cat /sys/kernel/mm/transparent_hugepage/enabled
+
+      - name: Build Debug, exactly as the job that fails
+        run: |
+          set -e
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON
+          cmake --build build -j 4
+          ldd build/project/tests/test_recorder
+          ldd build/project/tools/cs_generate
+
+      - name: Build to compare - Release, Debug without sanitizers, and Debug without the fake stack
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          # The flags of CMakeLists.txt come after those of the command line, so a compiler that adds its own at the end removes them
+          printf '#!/bin/sh\nexec gcc "$@" -fno-sanitize=all\n' >"$DIAG/gcc_plain"
+          chmod +x "$DIAG/gcc_plain"
+          targets="cs_generate test_recorder"
+          cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=ON >/dev/null && cmake --build build-release -j 4 --target $targets | tail -n 3
+          CC="$DIAG/gcc_plain" cmake -S . -B build-plain -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON >/dev/null && cmake --build build-plain -j 4 --target $targets | tail -n 3
+          cmake -S . -B build-param -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTS=ON "-DCMAKE_C_FLAGS=--param asan-use-after-return=0" >/dev/null && cmake --build build-param -j 4 --target $targets | tail -n 3
+          echo "sanitizer in build-plain (nothing expected): $(ldd build-plain/project/tools/cs_generate | grep asan)"
+
+      - name: 2. The compiler alone, without any code of CorState
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          flags="-std=gnu11 -g -O0 -fsanitize=address,undefined"
+          gcc $flags "$DIAG/micro.c" -o "$DIAG/micro"
+          gcc $flags --param asan-use-after-return=0 "$DIAG/micro.c" -o "$DIAG/micro_param"
+          echo "== as is" && timeout -k 2 40 "$DIAG/micro"
+          echo "== detect_stack_use_after_return=0" && ASAN_OPTIONS=detect_stack_use_after_return=0 timeout -k 2 40 "$DIAG/micro"
+          echo "== --param asan-use-after-return=0" && timeout -k 2 40 "$DIAG/micro_param"
+
+      - name: 3. The generator on the huge label, by size and by build
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          tool=project/tools/cs_generate
+          measure() { bash "$DIAG/measure.sh" "$@"; }
+          for count in 1000 3000 10000 30000; do
+            measure "tool $count as is" 60 bash "$DIAG/tool.sh" "$DIAG/huge_$count" 8192 "$PWD/build/$tool"
+          done
+          measure "tool 100000 as is" 60 bash "$DIAG/tool.sh" "$DIAG/huge_100000" 8192 "$PWD/build/$tool"
+          ASAN_OPTIONS=detect_stack_use_after_return=0 measure "tool 100000 no_fake_stack" 60 bash "$DIAG/tool.sh" "$DIAG/huge_100000" 8192 "$PWD/build/$tool"
+          for kind in param plain release; do
+            measure "tool 100000 build-$kind" 30 bash "$DIAG/tool.sh" "$DIAG/huge_100000" 8192 "$PWD/build-$kind/$tool"
+          done
+
+      - name: 4. The generator with each option of the sanitizer, 3000 parentheses
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          tool="$PWD/build/project/tools/cs_generate"
+          for options in "" detect_leaks=0 fast_unwind_on_malloc=0 fast_unwind_on_malloc=1 malloc_context_size=0 quarantine_size_mb=0 detect_stack_use_after_return=0; do
+            ASAN_OPTIONS=$options bash "$DIAG/measure.sh" "tool 3000 [$options]" 20 bash "$DIAG/tool.sh" "$DIAG/huge_3000" 8192 "$tool"
+          done
+          for stack in - unlimited; do
+            bash "$DIAG/measure.sh" "tool 3000 [stack $stack]" 20 bash "$DIAG/tool.sh" "$DIAG/huge_3000" $stack "$tool"
+          done
+
+      - name: 5. Where the generator spends its time
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          tool="$PWD/build/project/tools/cs_generate"
+          perf=$(ls /usr/lib/linux-tools*/*/perf /usr/lib/linux-tools-*/perf 2>/dev/null | head -n 1)
+          if [ -n "$perf" ]; then
+            sudo timeout -k 2 30 "$perf" record -e cpu-clock -g -o "$DIAG/perf.data" -- timeout 8 bash "$DIAG/tool.sh" "$DIAG/huge_100000" 8192 "$tool" 2>&1 | tail -n 3
+            sudo timeout -k 2 30 "$perf" report -i "$DIAG/perf.data" --stdio --no-children -g none 2>/dev/null | grep -v '^#' | grep -v '^$' | head -n 25
+            sudo timeout -k 2 30 "$perf" annotate -i "$DIAG/perf.data" --stdio -s __asan_stack_malloc_0 2>/dev/null | grep -E '^ +[0-9]+\.[0-9]+' | sort -rn | head -n 12
+          else
+            echo "perf is not available"
+          fi
+          echo "== system calls"
+          ASAN_OPTIONS=detect_leaks=0 timeout -k 2 20 strace -f -c -o "$DIAG/calls" bash "$DIAG/tool.sh" "$DIAG/huge_3000" 8192 "$tool"
+          head -n 12 "$DIAG/calls"
+          echo "== gdb"
+          bash "$DIAG/snapshots.sh" 4 bash "$DIAG/tool.sh" "$DIAG/huge_100000" 8192 "$tool"
+
+      - name: 6. test_recorder, whole and test by test
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          unity=$(dirname "$(find build -name unity.h -print -quit)")
+          gcc -std=c11 -D_POSIX_C_SOURCE=200809L -g -O0 -fsanitize=address,undefined -fno-sanitize-recover=all \
+            -Iproject/tests -Iproject/cs/src -Iproject/cs/include -I"$unity" "$DIAG/recorder.c" "$unity/unity.c" -o "$DIAG/recorder" -lpthread
+          measure() { bash "$DIAG/measure.sh" "$@"; }
+          ASAN_OPTIONS=detect_stack_use_after_return=0 measure "recorder no_fake_stack" 60 build/project/tests/test_recorder
+          for kind in param plain release; do
+            measure "recorder build-$kind" 30 "build-$kind/project/tests/test_recorder"
+          done
+          for test in test_grouped test_copy_during_step test_like_the_rules test_steps_during_read; do
+            measure "$test as is" 20 "$DIAG/recorder" $test
+          done
+          for options in "" detect_leaks=0 fast_unwind_on_malloc=0 fast_unwind_on_malloc=1 malloc_context_size=0 quarantine_size_mb=0 detect_stack_use_after_return=0; do
+            ASAN_OPTIONS=$options measure "test_copy_from_another_thread [$options]" 10 "$DIAG/recorder" test_copy_from_another_thread
+          done
+          bash "$DIAG/snapshots.sh" 5 "$DIAG/recorder" test_copy_from_another_thread
+
+      - name: 7. All the tests with detect_stack_use_after_return=0, as a correction would do
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          ASAN_OPTIONS: detect_stack_use_after_return=0
+        run: |
+          ctest --test-dir build -j 2 --timeout 180 --output-on-failure
+          echo "RESULT ctest no_fake_stack: exit=$?" | tee -a "$DIAG/results"
+
+      - name: 8. The tests that fail, then all of them, as is but with more time
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          # The property TIMEOUT of a test wins over the option --timeout, so it is changed in the files of the build
+          find build -name CTestTestfile.cmake -exec sed -i -E 's/ TIMEOUT "[0-9]+"/ TIMEOUT "100"/' {} +
+          ctest --test-dir build -j 2 --timeout 100 -V -R "test_recorder|test_systems|test_trace" | tail -n 150
+          echo "RESULT ctest as is, three programs: exit=${PIPESTATUS[0]}" | tee -a "$DIAG/results"
+          ctest --test-dir build -j 2 --timeout 100 --output-on-failure
+          echo "RESULT ctest as is: exit=$?" | tee -a "$DIAG/results"
+
+      - name: Results
+        if: always()
+        run: |
+          cat "$DIAG/results"
+          { echo "### ${{ matrix.os }}"; echo '```'; cat "$DIAG/results"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"

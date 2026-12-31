@@ -2,15 +2,20 @@
 # the thread sanitizer. It also runs the Python tests on each supported version, the conformance suite against C and
 # Python, and the check of the conventions; it builds the Python wheel and the source distribution, installs the wheel,
 # and keeps both files as artifacts of the run. It publishes nothing: uploading to PyPI is a separate, manual step.
-# Started by hand only, by pushing a tag whose name starts with "ci-", from any branch:
-#     git tag ci-1 && git push origin ci-1
-# or with Actions → ci → Run workflow, which GitHub shows once this file is on the default branch.
+# It runs at each push of commits, on any branch. It can also be started by hand, by pushing a tag whose name starts with
+# "ci-" (git tag ci-1 && git push origin ci-1), or with Actions → ci → Run workflow, which GitHub shows once this file is on
+# the default branch. A newer push on the same branch stops the run of the older one.
 name: ci
 
 on:
   workflow_dispatch:
   push:
+    branches: ["**"]
     tags: ["ci-*"]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 # The jobs read the repository and keep files as artifacts of the run: nothing more.
 permissions:

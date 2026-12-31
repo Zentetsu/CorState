@@ -412,7 +412,7 @@ if(BUILD_TOOLS)
     set_tests_properties(test_sources PROPERTIES TIMEOUT 60)
 
     # The seconds of processor that the command may take for a huge label. Release needs 0.1, so 5 only stop a slow algorithm.
-    # A sanitizer multiplies the time of the same work: more than 5 seconds were seen with GCC on arm64
+    # A sanitizer multiplies the time of the same work: 4 seconds were seen with clang on a slow core
     set(CS_TEST_SECONDS 5)
     if(SANITIZE_THREAD OR CMAKE_BUILD_TYPE STREQUAL "Debug")
         set(CS_TEST_SECONDS 30)
