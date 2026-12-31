@@ -4,7 +4,7 @@ How the Python package is organized. [docs/BEHAVIOR.md](../docs/BEHAVIOR.md) say
 [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) describes the C library, which is the main version. The modules are cut in the same
 way, but this code is written from the rules and not from the C code: the two versions check each other.
 
-Pure Python, 3.9 and later, standard library only.
+Pure Python, 3.10 and later, standard library only.
 
 ---
 

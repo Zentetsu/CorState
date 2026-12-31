@@ -32,6 +32,6 @@ CheckOptions:
     value: UPPER_CASE
   - key: readability-identifier-naming.MacroDefinitionCase
     value: UPPER_CASE
-  # Functions that a test replaces
+  # Functions that a test replaces, and the names that the C library gives to what a file asks from it
   - key: readability-identifier-naming.MacroDefinitionIgnoredRegexp
-    value: '^(nanosleep|cs_save_trace)$'
+    value: '^(nanosleep|cs_save_trace|_GNU_SOURCE|_XOPEN_SOURCE)$'

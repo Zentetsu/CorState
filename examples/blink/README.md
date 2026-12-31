@@ -18,7 +18,7 @@ The commands below start at the root of the repository.
 
 ## In Python
 
-Nothing to install or to build. Python 3.9 or later is needed.
+Nothing to install or to build. Python 3.10 or later is needed.
 
 ```console
 cd examples/blink/python

@@ -1,36 +1,157 @@
 # CorState
-Lightweight and versatile State Machine library, for programs in C, in C++ and in Python
+State machines described in a JSON file, for programs in C, in C++ and in Python.
+
+A machine has states, each with an action, and transitions, each with an evaluation that says whether it can be taken. They are drawn
+or written in a JSON file that names functions of your program: CorState loads the file, finds the functions, and runs the machine, all at once
+or step by step inside your own loop. The C library and the Python package follow the same rules and pass the same tests.
+
+Linux and macOS. C11, C++11 or later, Python 3.10 or later.
+
+> **Version 2 is a rewrite**, with a new API. If you used the C library 1.0 or the Python package 0.1, see
+> [what to change](docs/MIGRATION.md#from-the-1x-version).
+
+[![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](http://www.gnu.org/licenses/gpl-3.0)
 
 ### Features
-* State Machine implementation
-* Load structure from JSON file
-* GUI editor
+* A machine is loaded from a JSON file, or built by hand
+* States that contain an inner machine, at any depth, and transitions that interrupt it
+* One step at a time, or all the steps in one call; a stop can be asked from another thread or from a signal handler
+* A wrong machine is refused when it is loaded, with the reason: a function that does not exist, an unknown state, an ID used twice...
+* A machine that is blocked is an error that names the state
+* In C, a step allocates no memory, opens no file and prints nothing
+* Several machines in one program, also in different threads
+* A run can be recorded, and saved to a file
+* A command creates the functions that a machine names and that your code does not have yet
+* No dependency
 
-### Ongoing
-* Documentation
+The CorState designer, a separate extension for VS Code, draws these machines and replays their recorded runs. It is distributed as a `.vsix` file, and
+is not on the Marketplace.
 
-### Future improvement
-* Petry Net implementation
+### Installation
+There is no package to download yet: install from a copy of this repository.
 
-### Status
-Version 2 of the C library is a rewrite, with a new API. See [docs/BEHAVIOR.md](docs/BEHAVIOR.md) for what a machine does and
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code is organized. Version 2 of the Python package follows the same rules, see
-[Python](#python).
-
-### Building process
-
+**C and C++**, with CMake 3.15 or later:
 ```console
 > cmake -B build # CONDA ENV add: -DCMAKE_INSTALL_PREFIX=$CONDA_PREFIX
 > cmake --build build && cmake --install build
 ```
-Add ``-DBUILD_TESTS=ON`` for the tests, and ``-DBUILD_TOOLS=OFF`` to leave out the command `cs_generate`.
+This installs the library, its headers and the command `cs_generate`. Add ``-DBUILD_TESTS=ON`` for the tests, and ``-DBUILD_TOOLS=OFF`` to leave out the command.
 The builds with sanitizers and with other compilers are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#build).
 
 In the terminal of macOS (zsh), leave out the `#` and what follows it when you copy a command, or run `setopt interactivecomments` first.
 
-### Use case
-[examples/blink](examples/blink) is a small machine to run in a minute, in C or in Python, and to replay in the designer.
+**Python**:
+```console
+> pip install ./python
+```
 
+### In short
+A tank is filled until it is full, then its valve is closed. The machine, `tank.json`:
+```json
+{"SM": {"path": "tank.py", "StateMachine": {
+    "State": {
+        "fill": {"id": 1, "action": "fill"},
+        "close": {"id": 2, "action": "closeValve"}
+    },
+    "Transition": {
+        "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "always"},
+        "full": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "isFull"},
+        "again": {"id": 2, "id_in": 1, "id_out": 1, "evaluation": "always"},
+        "out": {"id": 3, "id_in": 2, "id_out": "inf", "evaluation": "always"}
+    }
+}}}
+```
+The transitions of a state are tried in the order of the file. `again` comes last, and keeps the machine in the state 1 as long as the tank is not full.
+
+**In C.** `path` is not read when the library loads the file.
+```c
+#include <corstate/corstate.h>
+#include <stdio.h>
+
+static int level = 0;
+
+CS_ACTION(fill) { level++; }
+CS_ACTION(closeValve) { printf("full at %d\n", level); }
+CS_EVALUATION(isFull) { return level >= 3; }
+CS_EVALUATION(always) { return 1; }
+
+int main(void) {
+    cs_state_machine_t* sm = cs_create_state_machine("tank");
+    bool is_done = cs_load_json_file(sm, "tank.json", false) == CS_ERR_OK && cs_start(sm) == CS_STATUS_FINISHED;
+
+    if (!is_done) {
+        fprintf(stderr, "%s\n", cs_get_error(sm)->message);
+    }
+
+    cs_free_state_machine(&sm);
+    return is_done ? 0 : 1;
+}
+```
+```console
+> gcc tank.c -o tank -lCorState -rdynamic
+> ./tank
+full at 3
+```
+On macOS, add `-Wl,-rpath,/usr/local/lib`, with the folder where the library is installed.
+
+**In Python.** The functions are in the file that `path` names, `tank.py`:
+```python
+level = 0
+
+
+def fill():
+    global level
+    level += 1
+
+
+def closeValve():
+    print("full at", level)
+
+
+def isFull():
+    return level >= 3
+
+
+def always():
+    return True
+```
+The program, which prints `full at 3` too:
+```python
+from corstate import StateMachine
+
+machine = StateMachine("tank")
+machine.load_json("tank.json")
+machine.start()
+```
+
+[examples/blink](examples/blink) is another small machine to run in a minute, in C or in Python, and to replay in the designer.
+
+### Limits
+* No Windows: use WSL there.
+* A state that has to wait needs a transition to itself, as `again` above. Without a transition that can be taken, the machine stops with an error.
+* `cs_start` and `start()` make the steps one after the other, without any pause. For a pace of your own, call `cs_step` or `step()` in your loop.
+* A machine is used by one thread at a time, except to ask it to stop and to save its trace. An action cannot run or change its own machine.
+* A program in C or C++ must export its symbols, and two of its sources cannot both define an action of the same name.
+* A machine file is for C and C++ or for Python: `path` names a header and a source for `cs_generate`, and one Python file for the package. Loading in C
+  ignores it, which is how the example above serves both.
+* What is recorded and not saved is lost if the program crashes.
+* `cs_generate` reads your files without compiling them: a function made by a macro of yours, for example, is not seen.
+  [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#cs_generate) lists what it does not see.
+* Large machines load slowly: some seconds for 20,000 states, and more than a minute for 4,000 states inside each other. Machines of some
+  hundred states are not concerned. Objects and lists nested more than 64 levels deep in a file are refused.
+* The test `example_blink` fails when the path of the build folder contains a space. The library and the example itself work there.
+
+### Documentation
+* [docs/BEHAVIOR.md](docs/BEHAVIOR.md): what a machine does, the format of its file and of the trace
+* [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the C code is organized, its conventions, its builds, its limits
+* [python/ARCHITECTURE.md](python/ARCHITECTURE.md): the same for the Python package, and where it differs from C
+* [docs/MIGRATION.md](docs/MIGRATION.md): what to change in a program written for an older version
+* [conformance/README.md](conformance/README.md): the tests shared by the two versions
+* [examples/blink](examples/blink): an example in C and in Python
+* [CHANGELOG.md](CHANGELOG.md): what is new
+* `project/cs/include/corstate/corstate.h`: every function of the C library
+
+### C and C++
 #### Build a program
 ```cmake
 find_package(CorState REQUIRED)
@@ -346,11 +467,8 @@ function that does not exist is not created. When a macro cannot say what a line
 the label of another system is left as it is, and does not prevent the others from being converted.
 
 ### Python
-The package is in [python/](python), for Python 3.9 and later, without any dependency. It runs the same machines as the C library, and passes
+The package is in [python/](python), for Python 3.10 and later, without any dependency. It runs the same machines as the C library, and passes
 the same tests. [python/ARCHITECTURE.md](python/ARCHITECTURE.md) tells how it is organized, and where it differs from C.
-```console
-> pip install ./python
-```
 
 #### Load a machine from a file, in Python
 ```python
@@ -440,9 +558,13 @@ trace of a run that is blocked or raises.
 
 #### From version 0.1
 - A machine that is blocked raises an exception in `start()`, instead of printing `ERROR`.
-- The package is imported as `corstate`, and its methods are in `snake_case`: `load_json` instead of `loadJSON`. [docs/MIGRATION.md](docs/MIGRATION.md#python) lists the names.
+- The package is imported as `corstate`, and its methods are in `snake_case`: `load_json` instead of `loadJSON`. [docs/MIGRATION.md](docs/MIGRATION.md#python-01-to-20) lists the names.
 - `load_json` no longer creates the missing functions: use the command above.
 - Leaving a state before its inner machine has finished needs `"interrupt": true` on the transition, or `set_interrupt(True)`.
+- [docs/MIGRATION.md](docs/MIGRATION.md#from-the-1x-version) gives the whole list of what changes.
 
-### More
-[![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](http://www.gnu.org/licenses/gpl-3.0)
+### License
+GPL-3.0-only: see [LICENSE](LICENSE).
+
+The C library and `cs_generate` contain [cJSON](https://github.com/DaveGamble/cJSON) 1.7.19, under the MIT license: see
+[project/cs/src/vendor/cjson/LICENSE](project/cs/src/vendor/cjson/LICENSE). The Python package does not contain it.

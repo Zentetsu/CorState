@@ -16,8 +16,7 @@
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, either version 3 of the License, or
-# (at your option) any later version.
+# the Free Software Foundation, version 3.
 #
 # This program is distributed in the hope that it will be useful,
 # but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -227,7 +226,7 @@ endif()
 # -----------------------------------------------------------------------------
 # examples/blink, in C and in Python: built with an installed copy of the library, and run
 # -----------------------------------------------------------------------------
-find_package(Python3 3.9 COMPONENTS Interpreter QUIET)
+find_package(Python3 3.10 COMPONENTS Interpreter QUIET)
 set(CS_EXAMPLE_FLAGS "")
 set(CS_EXAMPLE_TOOL "")
 if(BUILD_TOOLS)
@@ -239,7 +238,7 @@ elseif(CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(CS_EXAMPLE_FLAGS "-fsanitize=address,undefined")
 endif()
 if(NOT Python3_Interpreter_FOUND)
-    message(STATUS "Python 3.9 or later was not found: the Python version of examples/blink is not tested")
+    message(STATUS "Python 3.10 or later was not found: the Python version of examples/blink is not tested")
 endif()
 add_test(NAME example_blink COMMAND ${CMAKE_COMMAND}
     -DSOURCE=${PROJECT_SOURCE_DIR}

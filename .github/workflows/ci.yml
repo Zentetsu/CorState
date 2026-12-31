@@ -1,0 +1,135 @@
+# Builds the C library and runs its tests (CTest) on x86_64 and arm64, Debug with the sanitizers and Release, then with
+# the thread sanitizer. It also runs the Python tests on each supported version, the conformance suite against C and
+# Python, and the check of the conventions; it builds the Python wheel and the source distribution, installs the wheel,
+# and keeps both files as artifacts of the run. It publishes nothing: uploading to PyPI is a separate, manual step.
+# Started by hand only, by pushing a tag whose name starts with "ci-", from any branch:
+#     git tag ci-1 && git push origin ci-1
+# or with Actions → ci → Run workflow, which GitHub shows once this file is on the default branch.
+name: ci
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["ci-*"]
+
+# The jobs read the repository and keep files as artifacts of the run: nothing more.
+permissions:
+  contents: read
+
+jobs:
+  c:
+    name: C, ${{ matrix.cc }} on ${{ matrix.os }}, ${{ matrix.build }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        cc: [gcc, clang]
+        build: [Release, Debug]
+        # arm64 as well, because the robots that run CorState are aarch64.
+        # macOS is left out while the repository is private (its minutes cost more than those of Linux): that side is
+        # built and tested on a Mac for now. To add it back (arm64), two lines here:
+        #   - { os: macos-latest, cc: clang, build: Release }
+        #   - { os: macos-latest, cc: clang, build: Debug }
+        include:
+          - { os: ubuntu-24.04-arm, cc: gcc, build: Release }
+          - { os: ubuntu-24.04-arm, cc: gcc, build: Debug }
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cc == 'gcc' && 'g++' || 'clang++' }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build }} -DBUILD_TESTS=ON
+      - run: cmake --build build -j 4
+      # Leak detection is on in Debug. If the first run reports leaks from outside the library: ASAN_OPTIONS: detect_leaks=0.
+      - run: ctest --test-dir build -j 2 --timeout 180 --output-on-failure
+
+  threads:
+    name: C, thread sanitizer
+    runs-on: ubuntu-latest
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S . -B build -DSANITIZE_THREAD=ON -DBUILD_TESTS=ON
+      - run: cmake --build build -j 4
+      - run: ctest --test-dir build -j 2 --timeout 180 --output-on-failure
+
+  python:
+    name: Python ${{ matrix.python }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        # No macOS, as for C. To add it back, two lines here:
+        # include:
+        #   - { os: macos-latest, python: "3.14" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s python
+
+  conformance:
+    name: Conformance, ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [reference, python, cs]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - run: python conformance/run.py ${{ matrix.target }}
+      - run: python conformance/traces.py ${{ matrix.target }}
+      - name: Random machines and random files, compared with the model
+        if: matrix.target != 'reference'
+        run: |
+          python conformance/differential.py --count 2000 ${{ matrix.target }}
+          python conformance/differential.py --count 2000 --texts ${{ matrix.target }}
+      - name: Error codes of C and of Python
+        if: matrix.target == 'cs'
+        run: python conformance/codes.py
+
+  conventions:
+    name: Conventions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Install clang-format 23.1.8, clang-tidy 23.1.8 and ruff 0.17.8
+        run: python -m pip install clang-format==23.1.8 clang-tidy==23.1.8 ruff==0.17.8
+      - run: python scripts/check_conventions.py
+
+  package:
+    name: Python package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: The licence of the package is the one of the repository
+        run: cmp LICENSE python/LICENSE
+      - run: python -m pip install build twine
+      - run: python -m build python
+      - name: Check the metadata, without any upload
+        run: python -m twine check --strict python/dist/*
+      - name: Install the wheel in a new environment
+        run: |
+          python -m venv ${{ runner.temp }}/wheel
+          ${{ runner.temp }}/wheel/bin/python -m pip install python/dist/*.whl
+      - run: ${{ runner.temp }}/wheel/bin/python -c "import corstate; print(corstate.__version__)"
+      - run: ${{ runner.temp }}/wheel/bin/python -m corstate.generate --help
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-package
+          path: python/dist/*

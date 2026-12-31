@@ -17,8 +17,7 @@ Copyright (c) 2026 Zentetsu
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
-the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
+the Free Software Foundation, version 3.
 
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -225,7 +224,10 @@ class Trace:
 
         """
         try:
-            target = os.path.realpath(os.fsdecode(path))
+            name = os.fsdecode(path)
+            if "\0" in name:
+                raise ValueError
+            target = os.path.realpath(name)
         except (TypeError, ValueError):
             raise SMArgumentError(ErrorCode.INVALID_ARGUMENT, f"a trace is saved in a file, and {path!r} is not a path") from None
 
