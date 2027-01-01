@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 31 2026
+ * Last Modified: Sat Jan 02 2027
  * Modified By: Zentetsu
  *
  * ----
@@ -807,6 +807,7 @@ static void test_command_line(void) {
     assert_contains("output", "  old form ");
     assert_contains("output", "--system linux or --system macos");
     assert_contains("output", "  label of another system ");
+    assert_contains("output", "  label of another name ");
     assert_contains("output", "  wrong macro ");
     assert_contains("output", "  needs extern \"C\" or an asm label ");
     TEST_ASSERT_EQUAL_INT(0, cs_tool_runner_run_tool("--version"));

@@ -89,8 +89,9 @@ The options of the command and its exit codes are the same.
 
 Functions written with `CS_ACTION(x)` and `CS_EVALUATION(x)` need no change: the macros give the new symbols once the program is compiled again. It must be
 compiled again, as the library no longer looks for the old symbols. A label written by hand must be changed: `asm("csAction_x")` becomes `asm("cs_action_x")`, and on
-macOS `asm("_csAction_x")` becomes `asm("_cs_action_x")`. So must a function that has the symbol as its name, `void csAction_x(void)`. `cs_generate --check` lists
-the functions that were forgotten.
+macOS `asm("_csAction_x")` becomes `asm("_cs_action_x")`. So must a function that has the symbol as its name, `void csAction_x(void)`. If you rename such a function
+to `cs_action_x` and it has a label, rename its label too, or remove it: the label decides the symbol, and the check says `label of another name`. `cs_generate --check`
+lists the functions that were forgotten.
 
 ## Files of the include folder
 

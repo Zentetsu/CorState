@@ -4,7 +4,7 @@
 #
 # ----
 #
-# Last Modified: Thu Dec 31 2026
+# Last Modified: Sat Jan 02 2027
 # Modified By: Zentetsu
 #
 # ----
@@ -448,9 +448,10 @@ if(BUILD_TOOLS)
 
     # The answer of --check is the one of cs_load_json_file: each file of answers/ holds
     # one function written in a way, compiled then loaded. Those of linux.* and macos.* have the
-    # labels of one system: the other one refuses them.
-    set(CS_ANSWERS_c right missing static inline undefined system other old linux macos)
-    set(CS_ANSWERS_cpp right extern_c missing static inline undefined mangled system other old linux macos)
+    # labels of one system: the other one refuses them. Those of relabelled* have a label of another name,
+    # which every system refuses, and right_beside.* has the macro beside one.
+    set(CS_ANSWERS_c right missing static inline undefined system other old linux macos relabelled relabelled_source right_beside)
+    set(CS_ANSWERS_cpp right extern_c missing static inline undefined mangled system other old linux macos relabelled relabelled_source right_beside)
 
     foreach(language IN LISTS CS_GENERATED_LANGUAGES)
         foreach(answer IN LISTS CS_ANSWERS_${language})

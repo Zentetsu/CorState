@@ -483,6 +483,13 @@ The system is the one that the command runs on, or the one of `--system`: `--sys
 - A label that is right for the other system gives the reason `label of another system`, even when the function has no definition: the
   command creates nothing, as a macro would contradict the label. It wins over `old form`, as the definition of such a function
   is written with the plain name.
+- A label decides the symbol, whatever the name of the function is. So a function written by hand as `cs_action_move`, with a label that is right for neither
+  system, such as `asm("csAction_move")`, gives the reason `label of another name`, also without a definition and also when `extern "C"` is missing in C++. The command creates
+  nothing: `CS_ACTION(move) {}` beside it compiles, as the two functions have two symbols, but it is another function, empty, that the machine would call instead. A function
+  that is called otherwise, `void go(void) asm("csAction_move")`, says nothing of `move`, and the plain name with such a label, `void move(void) asm("csAction_move")`, is the old form.
+- When several things are true, the first of these is told: a form that loads (nothing is told), `wrong macro`, `label of another system`, `label of another name`, `old form`, `missing`.
+  Between two labels, in two branches of `#if` or on two functions, the order of the text does not count. `CS_ACTION(move);` declared, without its definition, does not
+  hide a `cs_action_move` that is defined with a wrong label.
 - A program may have both labels, one in each branch of an `#ifdef __APPLE__`: the right one wins, and nothing is told.
 - The parts of a label are joined, as the compiler does: `asm("_" "cs_action_move")` is a label for macOS. The scanner keeps the names, and
   `label` gives them their values: `CS_ACTION_PREFIX`, `CS_EVALUATION_PREFIX`, and what the files that were read define as one text, `#define NAME "text"`,
@@ -496,12 +503,13 @@ The system is the one that the command runs on, or the one of `--system`: `--sys
 - A program may call the function by two names that give the same symbol, such as `CS_ACTION(move);` in the header and
   `void cs_action_move(void) {}` in a C source: when one is right and defined, it is found, and nothing is created.
   A label on another declaration of `cs_action_move`, in the same file or in one that includes it, directly or by another file that was read, takes its
-  symbol away, when the other name is read before every `cs_action_move` without a label (the header first, each file from the top); in another order
-  the function counts as found, as before 1.10. When it is the one of the other system, or when `move` is missing and another name is defined with this label, the reason is `label of another system`, and nothing is created.
-- With `--system linux`, the answers are those from before 1.10 of BEHAVIOR, except for three points: a label of the other system, a label in several parts
-  or made of a name, a function under two names.
+  symbol away, unless one of them is right. So does `CS_ACTION(cs_action_move);`, which gives it the symbol `cs_action_cs_action_move`. When `move` is missing and another name is
+  defined with the label of the other system, or `cs_action_move` with the one of another name, this is the reason, and nothing is created.
+- With `--system linux`, the answers are those from before 1.10 of BEHAVIOR, except for four points: a label of the other system, a label in several parts
+  or made of a name, a function under two names, a label of another name.
 - For macOS, `asm("_move")` is the old form of `move`, unless the program itself calls the function `_move`.
 - `answers/linux.*` and `answers/macos.*` have the labels of one system. On each system, the first loads and the second is refused, or the other way round.
+  Those of `answers/relabelled*` have a label of another name, in the header or in the source, and are refused everywhere. `answers/right_beside.*` has the macro too, and loads.
 
 **What the scanner does not see**, since it does not compile the file:
 
@@ -511,18 +519,21 @@ The system is the one that the command runs on, or the one of `--system`: `--sys
 - parameters and return types: `void f(int)` counts as `f`;
 - a label whose `asm` comes from a macro: `void f(void) LABEL("cs_action_f");`. The function then counts as one without a label;
 - whether a whole `asm(...)` under a condition is compiled: it counts as written. `void cs_action_move(void)`, then `asm("cs_action_move")` in an
-  `#ifdef __linux__`, is told `label of another system` for macOS, though it loads there;
-- in C, a label that gives another symbol to `cs_action_move` when the program has no other name for `move`: `void cs_action_move(void) asm("other");`
-  is found, as before 1.10. Only the label of the other system is told;
+  `#ifdef __linux__`, is told `label of another system` for macOS, though it loads there. In the same way, `asm("csAction_move")` in an `#ifdef LEGACY`, or on a
+  declaration there, is told `label of another name`, even when `LEGACY` is not defined, and even when the `#else` has the function without a label. Only a right label in another branch, or the macro, silences it;
+- what gives a label its text otherwise than by the names that the files define: `asm("\x63s_action_move")` and `asm("cs_" TEXT(action_move))` are right for the compiler, and are
+  told `label of another name`;
+- a label that only a file which is not read shows to the source: `void cs_action_move(void) {}` in C, after an `#include` of such a file, is found;
+- which of two labels of one function wins, when one is right: it is found. clang refuses such code, GCC takes the first label in C and the last one in C++;
 - the namespace of a second name: with `CS_ACTION(move);` and `namespace n { void go() asm("cs_action_move"); }`, a `go` defined in any namespace, or outside of any,
   counts as the definition of `n::go`;
-- the order of a label and of the definition: a label written after the definition counts, though the compiler ignores it;
+- the order of a label and of the definition: a label written after the definition counts, though the compiler ignores it (GCC takes it for a function of C++);
 - braces opened in one branch of `#if` and in the other too: the file is refused.
 
 **The conversion.** `--convert` replaces the declarator of each function of the machine in the old form, declaration or definition,
 with its macro. It works on the place of the tokens in the text, so every other byte stays: comments, spaces, bodies, newlines.
 The files of `path` and `sources` are replaced together, as above, and `--check` is answered again on the result.
-It is the conversion from before 1.10, on the labels as they are joined: it only leaves alone what has the label of another system.
+It is the conversion from before 1.10, on the labels as they are joined: it only leaves alone what has the label of another system or of another name.
 
 - What it accepts is strict: `[extern ["C"]] void|int name([void]) [asm("name")]`, with `asm("_name")` too for macOS, then `;` or `{`.
   The words before the type are kept, as the macro may follow them. Anything else is refused with its line, and no file changes, as a
@@ -530,7 +541,7 @@ It is the conversion from before 1.10, on the labels as they are joined: it only
   a label on another name or in several parts.
 - Declarations in a condition or in a namespace are converted, as each has the plain name whatever is compiled.
 - A `static` function with the name of one that the library already finds elsewhere is another function, and is left alone.
-- A function that has the label of the other system, in any file, is left alone, all its declarations and its definitions, and the others are converted.
+- A function that has the label of the other system or of another name, in any file, is left alone, all its declarations and its definitions, and the others are converted.
 - It does not see what the scanner does not see: a file listed nowhere that declares the same function (the compiler then refuses to
   mix both forms, or the function has two symbols), definitions such as `void Robot::move()`, which are other functions, functions
   that come from macros, and the branch of `#if 0`.

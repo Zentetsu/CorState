@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 31 2026
+ * Last Modified: Sat Jan 02 2027
  * Modified By: Zentetsu
  *
  * ----
@@ -46,6 +46,7 @@
 
 #define OLD_FORM "old form"
 #define OTHER_SYSTEM "label of another system"
+#define OTHER_NAME "label of another name"
 
 /**
  * Get the name of the guard of a header: STATEMACHINE_HPP for StateMachine.hpp.
@@ -367,14 +368,23 @@ static bool is_label_of(const cs_sources_t* sources, const cs_scanned_function_t
 static cs_system_t get_other_system(const cs_sources_t* sources) { return sources->system == SYSTEM_MACOS ? SYSTEM_LINUX : SYSTEM_MACOS; }
 
 /**
- * Check whether a declaration has the label that gives a function its symbol on the other system, and cannot give it on this one.
+ * Find what is wrong with the label of a declaration, when it cannot give a function its symbol on this system.
  * @param sources The sources.
  * @param scanned The declaration.
  * @param function The function that the machine names.
- * @return Whether it does.
+ * @return FORM_OTHER_SYSTEM when it gives the symbol on the other system, FORM_OTHER_NAME when it gives another symbol to a function that is called as
+ * the right one, or FORM_NONE.
  */
-static bool has_other_label(const cs_sources_t* sources, const cs_scanned_function_t* scanned, const cs_function_name_t* function) {
-    return !is_label_of(sources, scanned, function, sources->system) && is_label_of(sources, scanned, function, get_other_system(sources));
+static cs_function_form_t find_wrong_label(const cs_sources_t* sources, const cs_scanned_function_t* scanned, const cs_function_name_t* function) {
+    if (scanned->label == NULL || is_label_of(sources, scanned, function, sources->system)) {
+        return FORM_NONE;
+    }
+
+    if (is_label_of(sources, scanned, function, get_other_system(sources))) {
+        return FORM_OTHER_SYSTEM;
+    }
+
+    return is_symbol(scanned->name, function) ? FORM_OTHER_NAME : FORM_NONE;
 }
 
 bool csg_sources_has_old_label(const cs_sources_t* sources, const cs_scanned_function_t* scanned, const cs_function_name_t* function) {
@@ -457,27 +467,6 @@ static bool is_renamed(const cs_sources_t* sources, size_t file, const char* nam
 }
 
 /**
- * Check whether a declaration without a label is about a function that another one gives the label of the other system.
- * @param sources The sources.
- * @param file The place of the file.
- * @param name The name of the declaration.
- * @param function The function that the machine names.
- * @return Whether it is.
- */
-static bool is_labelled_elsewhere(const cs_sources_t* sources, size_t file, const char* name, const cs_function_name_t* function) {
-    bool is_other = false;
-
-    for (size_t other = 0; other < sources->file_count && !is_other; other++) {
-        for (size_t i = 0; i < sources->scans[other].function_count && !is_other; i++) {
-            const cs_scanned_function_t* scanned = &sources->scans[other].functions[i];
-            is_other = strcmp(scanned->name, name) == 0 && is_seen(sources, file, other) && has_other_label(sources, scanned, function);
-        }
-    }
-
-    return is_other && is_renamed(sources, file, name, function);
-}
-
-/**
  * Check whether a declaration without a label has the symbol as its own name, in C, and no other declaration takes it away.
  * @param sources The sources.
  * @param file The place of the file.
@@ -486,7 +475,7 @@ static bool is_labelled_elsewhere(const cs_sources_t* sources, size_t file, cons
  * @return Whether it has.
  */
 static bool is_named_as_symbol(const cs_sources_t* sources, size_t file, const cs_scanned_function_t* scanned, const cs_function_name_t* function) {
-    return scanned->label == NULL && is_symbol(scanned->name, function) && !is_labelled_elsewhere(sources, file, scanned->name, function);
+    return scanned->label == NULL && is_symbol(scanned->name, function) && !is_renamed(sources, file, scanned->name, function);
 }
 
 bool csg_sources_has_symbol(const cs_sources_t* sources, size_t file, const cs_scanned_function_t* scanned, const cs_function_name_t* function) {
@@ -507,8 +496,8 @@ bool csg_sources_has_symbol(const cs_sources_t* sources, size_t file, const cs_s
  * @param function The function.
  * @param name Receives the name that the program uses, unchanged for FORM_NONE.
  * @param place Receives the place of a file that has this form, unchanged for FORM_NONE.
- * @return The form. The right one wins, since the others then have another reason to be there. The label of the other system wins over
- * the plain name, which is how the definition of the same function is written.
+ * @return The form. The right one wins, since the others then have another reason to be there. Then come the macro of the other kind, the label of
+ * the other system, and the label of another name. A label wins over the plain name, which is how the definition of the same function can be written.
  */
 static cs_function_form_t find_form(const cs_sources_t* sources, const cs_function_name_t* function, const char** name, size_t* place) {
     cs_function_form_t form = FORM_NONE;
@@ -516,6 +505,7 @@ static cs_function_form_t find_form(const cs_sources_t* sources, const cs_functi
     for (size_t file = 0; file < sources->file_count; file++) {
         for (size_t i = 0; i < sources->scans[file].function_count; i++) {
             const cs_scanned_function_t* scanned = &sources->scans[file].functions[i];
+            cs_function_form_t wrong = find_wrong_label(sources, scanned, function);
             bool is_named = strcmp(scanned->name, function->name) == 0;
 
             if (csg_sources_has_symbol(sources, file, scanned, function) || is_named_as_symbol(sources, file, scanned, function)) {
@@ -527,8 +517,8 @@ static cs_function_form_t find_form(const cs_sources_t* sources, const cs_functi
             if (is_named && scanned->macro != MACRO_NONE && form != FORM_OTHER_KIND) {
                 form = FORM_OTHER_KIND;
                 *place = file;
-            } else if ((form == FORM_NONE || form == FORM_OLD) && has_other_label(sources, scanned, function)) {
-                form = FORM_OTHER_SYSTEM;
+            } else if (wrong != FORM_NONE && (form == FORM_NONE || form == FORM_OLD || (form == FORM_OTHER_NAME && wrong == FORM_OTHER_SYSTEM))) {
+                form = wrong;
                 *place = file;
             } else if (form == FORM_NONE && (is_named || csg_sources_has_old_label(sources, scanned, function))) {
                 form = FORM_OLD;
@@ -559,10 +549,12 @@ static cs_presence_t find_presence(const cs_sources_t* sources, size_t file, con
         const cs_scanned_function_t* scanned = &scan->functions[i];
 
         if (strcmp(scanned->name, name) == 0) {
+            cs_function_form_t wrong = find_wrong_label(sources, scanned, function);
             presence.is_present = true;
             presence.is_defined = presence.is_defined || scanned->is_defined;
             presence.has_symbol = presence.has_symbol || csg_sources_has_symbol(sources, file, scanned, function);
-            presence.has_other_label = presence.has_other_label || has_other_label(sources, scanned, function);
+            presence.has_other_label = presence.has_other_label || wrong == FORM_OTHER_SYSTEM;
+            presence.has_other_name = presence.has_other_name || wrong == FORM_OTHER_NAME;
             presence.is_static = presence.is_static || scanned->is_static;
             presence.is_inline = presence.is_inline || scanned->is_inline;
             presence.is_external = presence.is_external || !scanned->is_inline || scanned->is_extern || scanned->macro != MACRO_NONE;
@@ -597,6 +589,7 @@ static cs_presence_t find_header_presence(const cs_sources_t* sources, const cs_
             all.is_defined = all.is_defined || one.is_defined;
             all.has_symbol = all.has_symbol || one.has_symbol;
             all.has_other_label = all.has_other_label || one.has_other_label;
+            all.has_other_name = all.has_other_name || one.has_other_name;
             all.is_static = all.is_static || one.is_static;
             all.is_inline = all.is_inline || one.is_inline;
             all.is_external = all.is_external || one.is_external;
@@ -664,7 +657,7 @@ static cs_function_state_t get_named_state(const cs_sources_t* sources, const cs
     const cs_presence_t* source = &state.source;
     bool is_local = header->is_static || source->is_static || header->is_inline || source->is_inline;
     bool is_special = is_local || header->is_in_namespace || source->is_in_namespace || !state.is_plain;
-    bool is_known = state.form == FORM_OLD || state.form == FORM_OTHER_SYSTEM || state.form == FORM_OTHER_KIND;
+    bool is_known = state.form == FORM_OLD || state.form == FORM_OTHER_SYSTEM || state.form == FORM_OTHER_NAME || state.form == FORM_OTHER_KIND;
 
     state.place = source->is_present ? state.unit : state.place;
     state.place = is_known ? form_place : state.place;
@@ -699,7 +692,7 @@ static bool is_defined_in_namespace(const cs_sources_t* sources, const char* nam
  * @param name The first name.
  * @param first What is known of it.
  * @return What is known of a name that gives the symbol and is defined. Or else, when the function is missing, of one that is defined with the label of
- * the other system. Or else what was known.
+ * the other system, or else with the label of another name. Or else what was known.
  */
 static cs_function_state_t search_other_names(const cs_sources_t* sources, const cs_function_name_t* function, const char* name, const cs_function_state_t* first) {
     cs_function_state_t state = *first;
@@ -707,13 +700,14 @@ static cs_function_state_t search_other_names(const cs_sources_t* sources, const
     for (size_t file = 0; file < sources->file_count; file++) {
         for (size_t i = 0; i < sources->scans[file].function_count; i++) {
             const cs_scanned_function_t* scanned = &sources->scans[file].functions[i];
-            bool is_other = has_other_label(sources, scanned, function);
+            cs_function_form_t wrong = find_wrong_label(sources, scanned, function);
+            bool is_other = wrong != FORM_NONE;
 
             if (strcmp(scanned->name, name) == 0 || is_renamed(sources, file, scanned->name, function) != is_other || (!is_other && !csg_sources_has_symbol(sources, file, scanned, function))) {
                 continue;
             }
 
-            cs_function_state_t other = get_named_state(sources, function, scanned->name, is_other ? FORM_OTHER_SYSTEM : FORM_RIGHT, file);
+            cs_function_state_t other = get_named_state(sources, function, scanned->name, is_other ? wrong : FORM_RIGHT, file);
             bool is_hidden = scanned->label != NULL && scanned->is_in_namespace && is_defined_in_namespace(sources, scanned->name);
             bool is_defined = other.header.is_defined || other.source.is_defined || is_hidden;
 
@@ -722,7 +716,8 @@ static cs_function_state_t search_other_names(const cs_sources_t* sources, const
                 return other;
             }
 
-            state = is_defined && is_other && state.is_definition_missing ? other : state;
+            bool is_better = state.is_definition_missing || (state.form == FORM_OTHER_NAME && wrong == FORM_OTHER_SYSTEM);
+            state = is_defined && is_other && is_better ? other : state;
         }
     }
 
@@ -778,7 +773,7 @@ const char* csg_sources_get_reason(const cs_sources_t* sources, const cs_functio
     bool is_sure = !header->is_unsure && !source->is_unsure;
     bool is_inline = (header->is_inline || source->is_inline) && !header->has_attribute && !source->has_attribute;
     bool is_external = !is_compiled_as_cpp(sources, state->unit) && (header->is_external || source->is_external);
-    bool is_included = source->has_other_label ? has_header(sources, state->unit) : may_include_header(sources, state->unit);
+    bool is_included = source->has_other_label || source->has_other_name ? has_header(sources, state->unit) : may_include_header(sources, state->unit);
     bool is_found = source->is_defined ? source->has_symbol || (header->has_symbol && is_included) : header->has_symbol;
 
     if (state->form == FORM_OLD) {
@@ -786,6 +781,9 @@ const char* csg_sources_get_reason(const cs_sources_t* sources, const cs_functio
     }
     if (state->form == FORM_OTHER_SYSTEM) {
         return OTHER_SYSTEM;
+    }
+    if (state->form == FORM_OTHER_NAME) {
+        return OTHER_NAME;
     }
     if (state->form == FORM_OTHER_KIND) {
         return "wrong macro";
@@ -809,14 +807,17 @@ const char* csg_sources_get_reason(const cs_sources_t* sources, const cs_functio
     if (header->has_other_label || source->has_other_label) {
         return OTHER_SYSTEM;
     }
+    if (header->has_other_name || source->has_other_name) {
+        return OTHER_NAME;
+    }
 
     return state->is_plain ? OLD_FORM : "needs extern \"C\" or an asm label";
 }
 
-bool csg_sources_is_for_other_system(const cs_sources_t* sources, const cs_function_name_t* function) {
+bool csg_sources_has_wrong_label(const cs_sources_t* sources, const cs_function_name_t* function) {
     for (size_t file = 0; file < sources->file_count; file++) {
         for (size_t i = 0; i < sources->scans[file].function_count; i++) {
-            if (has_other_label(sources, &sources->scans[file].functions[i], function)) {
+            if (find_wrong_label(sources, &sources->scans[file].functions[i], function) != FORM_NONE) {
                 return true;
             }
         }

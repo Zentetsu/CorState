@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 31 2026
+ * Last Modified: Sat Jan 02 2027
  * Modified By: Zentetsu
  *
  * ----
@@ -97,6 +97,7 @@ static void print_help(void) {
         "  missing                             it can be created by this command\n"
         "  old form                            it has its plain name only: --convert rewrites it\n"
         "  label of another system             its label, written by hand, is the right one for the other system\n"
+        "  label of another name               it is called cs_action_name, and its label gives another symbol\n"
         "  wrong macro                         an action has CS_EVALUATION, or the other way round\n"
         "  declared but not defined            no file defines it\n"
         "  static                              only its own file can use it\n"
@@ -108,9 +109,9 @@ static void print_help(void) {
         "--convert rewrites with the macros the functions of the machine that are written in the old form,\n"
         "void name() asm(\"name\"), extern \"C\" void name() or void name(void), in the header, in the source\n"
         "and in the files of \"sources\". For macOS, asm(\"_name\") is the old form too. A function with\n"
-        "the label of another system is left as it is. The rest of these files does not change, and nothing\n"
-        "is written when one of the other functions cannot be converted. With --dry-run, the changes are\n"
-        "printed as a diff and nothing is written.\n"
+        "the label of another system or of another name is left as it is. The rest of these files does not\n"
+        "change, and nothing is written when one of the other functions cannot be converted. With\n"
+        "--dry-run, the changes are printed as a diff and nothing is written.\n"
         "\n"
         "Exit codes:\n"
         "  0  every function is there, or was created or converted\n"

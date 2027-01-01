@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 31 2026
+ * Last Modified: Sat Jan 02 2027
  * Modified By: Zentetsu
  *
  * ----
@@ -44,6 +44,7 @@
 #define OTHERS_DEFINED "CS_EVALUATION(start) { return 1; }\nCS_EVALUATION(stop) { return 1; }\n"
 
 #define OTHER_SYSTEM "label of another system"
+#define OTHER_NAME "label of another name"
 
 /* The ordinary stack, as ctest gives a larger one, and some seconds of processor, more with a sanitizer. A stack that is already smaller
  * and cannot grow stays. */
@@ -702,7 +703,7 @@ static void test_name_in_namespace(void) {
  */
 static void test_label_seen(void) {
     const char* const labels[] = {"other_move", "_cs_action_move"};
-    const char* const reasons[][2] = {{"missing", "missing"}, {OTHER_SYSTEM, NULL}};
+    const char* const reasons[][2] = {{OTHER_NAME, OTHER_NAME}, {OTHER_SYSTEM, NULL}};
     char text[512];
 
     for (size_t i = 0; i < sizeof(labels) / sizeof(labels[0]); i++) {
@@ -712,13 +713,13 @@ static void test_label_seen(void) {
     }
 
     put_robot(false, "void cs_action_move(void) asm(\"\\137cs_action_move\");\n" OTHERS_DECLARED, OTHERS_DEFINED);
-    assert_reasons("missing", "missing");
+    assert_reasons(OTHER_NAME, OTHER_NAME);
 
     put_robot(false, "CS_ACTION(move);\nvoid cs_action_move(void);\n" OTHERS_DECLARED, "");
     cs_tool_runner_put_file("robot.c", "#include <corstate/corstate.h>\nvoid cs_action_move(void) asm(\"other_move\");\nvoid cs_action_move(void) {}\n" OTHERS_DEFINED);
-    assert_reasons("missing", "missing");
-    TEST_ASSERT_EQUAL_INT(0, run_for("linux", ""));
-    assert_contains("robot.c", "CS_ACTION(move) {}\n");
+    assert_reasons(OTHER_NAME, OTHER_NAME);
+    assert_unchanged("linux", "", 1);
+    assert_contains("errors", "move is left to you, and the machine will not load: " OTHER_NAME "\n");
 
     put_robot(false, "void cs_action_move(void);\n" OTHERS_DECLARED, "void cs_action_move(void) asm(\"cs_action_move\");\nvoid cs_action_move(void) {}\n" OTHERS_DEFINED);
     assert_reasons(NULL, OTHER_SYSTEM);
@@ -729,7 +730,7 @@ static void test_label_seen(void) {
  */
 static void test_renamed_symbol(void) {
     const char* const labels[] = {"cs_action_move", "_cs_action_move", "_wrong_move"};
-    const char* const reasons[][2] = {{NULL, OTHER_SYSTEM}, {OTHER_SYSTEM, NULL}, {"missing", "missing"}};
+    const char* const reasons[][2] = {{NULL, OTHER_SYSTEM}, {OTHER_SYSTEM, NULL}, {OTHER_NAME, OTHER_NAME}};
     char text[512];
     char answer[128];
 
@@ -741,13 +742,11 @@ static void test_renamed_symbol(void) {
             put_robot(false, "CS_ACTION(move);\n" OTHERS_DECLARED, text);
             assert_unchanged(systems[system], "--check", reason != NULL ? 1 : 0);
             assert_file("output", answer);
-            if (i < 2) {
-                assert_unchanged(systems[system], "", reason != NULL ? 1 : 0);
-                snprintf(text, sizeof(text), "void cs_action_move(void) asm(\"%s\");\n" OTHERS_DECLARED, labels[i]);
-                put_robot(false, text, "void cs_action_move(void) {}\n" OTHERS_DEFINED);
-                assert_unchanged(systems[system], "--check", reason != NULL ? 1 : 0);
-                assert_file("output", answer);
-            }
+            assert_unchanged(systems[system], "", reason != NULL ? 1 : 0);
+            snprintf(text, sizeof(text), "void cs_action_move(void) asm(\"%s\");\n" OTHERS_DECLARED, labels[i]);
+            put_robot(false, text, "void cs_action_move(void) {}\n" OTHERS_DEFINED);
+            assert_unchanged(systems[system], "--check", reason != NULL ? 1 : 0);
+            assert_file("output", answer);
         }
     }
 
@@ -781,7 +780,141 @@ static void test_other_declarations(void) {
 
     put_robot(true, "CS_ACTION(move);\nextern \"C\" void cs_action_move() asm(\"other_move\");\nextern \"C\" void cs_action_move();\n" OTHERS_DECLARED, "");
     cs_tool_runner_put_file("robot.cpp", "#include \"middle.hpp\"\nvoid cs_action_move() {}\n" OTHERS_DEFINED);
+    assert_reasons(OTHER_NAME, OTHER_NAME);
+
+    put_robot(false, "CS_ACTION(cs_action_move);\n" OTHERS_DECLARED, "void cs_action_move(void) {}\n" OTHERS_DEFINED);
     assert_reasons("missing", "missing");
+}
+
+/**
+ * Check every use of the command on a function cs_action_move that has the label of another name, for each system: nothing changes.
+ * @param is_cpp Whether the files are in C++.
+ * @param header What the header has before the evaluations.
+ * @param source What the source has before them.
+ */
+static void assert_other_name(bool is_cpp, const char* header, const char* source) {
+    char text[1024];
+    char body[1024];
+
+    snprintf(text, sizeof(text), "#include <corstate/corstate.h>\n%s" OTHERS_DECLARED, header);
+    snprintf(body, sizeof(body), "%s" OTHERS_DEFINED, source);
+    put_robot(is_cpp, text, body);
+
+    for (int system = 0; system < 2; system++) {
+        assert_unchanged(systems[system], "--check", 1);
+        TEST_ASSERT_EQUAL_STRING_MESSAGE("move\t" OTHER_NAME "\n", cs_tool_runner_get_file("output"), text);
+        assert_unchanged(systems[system], "", 1);
+        assert_file("output", "nothing to create\n");
+        assert_file("errors", "cs_generate: move is left to you, and the machine will not load: " OTHER_NAME "\n");
+        assert_unchanged(systems[system], "--convert --dry-run", 1);
+        assert_unchanged(systems[system], "--convert", 1);
+        assert_file("output", "nothing to convert\n");
+        assert_file("errors", "cs_generate: move is left to you, and the machine will not load: " OTHER_NAME "\n");
+    }
+}
+
+/**
+ * A function called as the symbol, with a label that is right for no system, is not found, wherever the label is.
+ */
+static void test_other_name(void) {
+    const char* const labels[] = {
+        "\"csAction_move\"",         "\"_csAction_move\"",        "\"other_name\"",           "\"move\"", "\"_move\"", "\"cs_evaluation_move\"", "\"cs_action_other\"", "\"csAction_\" \"move\"",
+        "CS_ACTION_PREFIX \"turn\"", "UNKNOWN \"csAction_move\"", "TEXT(x) \"csAction_move\""};
+    char declaration[256];
+    char source[512];
+
+    for (size_t i = 0; i < sizeof(labels) / sizeof(labels[0]); i++) {
+        snprintf(declaration, sizeof(declaration), "void cs_action_move(void) asm(%s);\n", labels[i]);
+        snprintf(source, sizeof(source), "%svoid cs_action_move(void) {}\n", declaration);
+        assert_other_name(false, declaration, "void cs_action_move(void) {}\n");
+        assert_other_name(false, "", source);
+        assert_other_name(false, "void cs_action_move(void);\n", source);
+        assert_other_name(false, "CS_ACTION(move);\n", source);
+        assert_other_name(true, declaration, "void cs_action_move() {}\n");
+
+        snprintf(declaration, sizeof(declaration), "extern \"C\" void cs_action_move() asm(%s);\n", labels[i]);
+        assert_other_name(true, declaration, "void cs_action_move() {}\n");
+        assert_other_name(true, declaration, "");
+    }
+
+    put_robot(false, "CS_ACTION(move);\nint cs_evaluation_start(void) asm(\"csEvaluation_start\");\nCS_EVALUATION(stop);\n",
+              "CS_ACTION(move) {}\nint cs_evaluation_start(void) { return 1; }\nCS_EVALUATION(stop) { return 1; }\n");
+    TEST_ASSERT_EQUAL_INT(1, run_for("linux", "--check"));
+    assert_file("output", "start\t" OTHER_NAME "\n");
+}
+
+/**
+ * A label of another name gives way to a form that loads, to the macro of the other kind and to the label of the other system. It wins over the plain name.
+ */
+static void test_other_name_order(void) {
+    const char* wrong = "void cs_action_move(void) asm(\"csAction_move\");\n";
+    const char* const others[] = {"CS_ACTION(move);\n",
+                                  "void go(void) asm(\"cs_action_move\");\n",
+                                  "void go(void) asm(\"_cs_action_move\");\n",
+                                  "void move(void);\n",
+                                  "CS_EVALUATION(move);\n",
+                                  "void cs_action_move(void) asm(\"cs_action_move\");\n",
+                                  "void cs_action_move(void) asm(\"_cs_action_move\");\n"};
+    const char* const bodies[] = {"CS_ACTION(move) {}\n", "void go(void) {}\n", "void go(void) {}\n", "void move(void) {}\n", "CS_EVALUATION(move) { return 1; }\n", "", ""};
+    const char* const reasons[][2] = {{NULL, NULL}, {NULL, OTHER_SYSTEM}, {OTHER_SYSTEM, NULL}, {OTHER_NAME, OTHER_NAME}, {"wrong macro", "wrong macro"}, {NULL, OTHER_SYSTEM}, {OTHER_SYSTEM, NULL}};
+    char header[512];
+    char source[512];
+
+    for (size_t i = 0; i < sizeof(others) / sizeof(others[0]); i++) {
+        for (int is_first = 0; is_first < 2; is_first++) {
+            snprintf(header, sizeof(header), "#ifdef A\n%s#else\n%s#endif\n" OTHERS_DECLARED, is_first ? wrong : others[i], is_first ? others[i] : wrong);
+            snprintf(source, sizeof(source), "%svoid cs_action_move(void) {}\n" OTHERS_DEFINED, bodies[i]);
+            put_robot(false, header, source);
+            assert_reasons(reasons[i][0], reasons[i][1]);
+            assert_unchanged("linux", "", reasons[i][0] != NULL ? 1 : 0);
+            assert_unchanged("linux", "--convert", reasons[i][0] != NULL ? 1 : 0);
+        }
+    }
+
+    put_robot(false, "CS_ACTION(move);\n" OTHERS_DECLARED,
+              "void cs_action_move(void) asm(\"csAction_move\");\nvoid cs_action_move(void) {}\nvoid go(void) asm(\"_cs_action_move\");\nvoid go(void) {}\n" OTHERS_DEFINED);
+    assert_reasons(OTHER_SYSTEM, NULL);
+}
+
+/**
+ * The doubt goes to the program: a label that is not known, one in #if 0, and one that the source does not see say nothing. A label under a condition counts as written.
+ */
+static void test_other_name_doubt(void) {
+    const char* const silent[] = {"void cs_action_move(void) asm(UNKNOWN);\n", "void cs_action_move(void) asm(TEXT(cs_action_move));\n",
+                                  "#if 0\nvoid cs_action_move(void) asm(\"csAction_move\");\n#endif\n", "void cs_action_move(void) asm(UNKNOWN \"cs_action_move\");\n",
+                                  "void cs_action_move(void)\n#ifdef A\nasm(\"csAction_move\")\n#elif defined(__APPLE__)\nasm(\"_cs_action_move\")\n#else\nasm(\"cs_action_move\")\n#endif\n;\n"};
+    char header[512];
+
+    for (size_t i = 0; i < sizeof(silent) / sizeof(silent[0]); i++) {
+        snprintf(header, sizeof(header), "%s" OTHERS_DECLARED, silent[i]);
+        put_robot(false, header, "void cs_action_move(void) {}\n" OTHERS_DEFINED);
+        assert_reasons(NULL, NULL);
+    }
+
+    put_robot(false, "void cs_action_move(void) asm(\"csAction_move\");\n" OTHERS_DECLARED, "");
+    cs_tool_runner_put_file("robot.c", "#include <corstate/corstate.h>\nvoid cs_action_move(void) {}\n" OTHERS_DEFINED);
+    assert_reasons(NULL, NULL);
+
+    assert_other_name(false, "#ifdef A\nvoid cs_action_move(void) asm(\"csAction_move\");\n#endif\n", "void cs_action_move(void) {}\n");
+    assert_other_name(false, "void cs_action_move(void)\n#ifdef A\nasm(\"csAction_move\")\n#endif\n;\n", "void cs_action_move(void) {}\n");
+    assert_other_name(false, "void cs_action_move(void) asm(\"\\x63s_action_move\");\n", "void cs_action_move(void) {}\n");
+}
+
+/**
+ * The functions in the old form are converted next to one that has the label of another name, which stays, with the plain name beside it.
+ */
+static void test_other_name_conversion(void) {
+    put_robot(false, "#include <corstate/corstate.h>\nvoid cs_action_move(void) asm(\"csAction_move\");\nint start(void);\nCS_EVALUATION(stop);\n",
+              "void cs_action_move(void) {}\nvoid move(void) {}\nint start(void) { return 1; }\nCS_EVALUATION(stop) { return 1; }\n");
+    TEST_ASSERT_EQUAL_INT(1, run_for("linux", "--convert"));
+    assert_file("robot.h", "#include <corstate/corstate.h>\nvoid cs_action_move(void) asm(\"csAction_move\");\nCS_EVALUATION(start);\nCS_EVALUATION(stop);\n");
+    assert_file("robot.c", "#include \"robot.h\"\nvoid cs_action_move(void) {}\nvoid move(void) {}\nCS_EVALUATION(start) { return 1; }\nCS_EVALUATION(stop) { return 1; }\n");
+    assert_file("errors", "cs_generate: move is left to you, and the machine will not load: " OTHER_NAME "\n");
+
+    put_listed(OTHERS_DECLARED, "#include \"robot.h\"\n" OTHERS_DEFINED, "camera.c", "void cs_action_move(void) asm(\"csAction_move\");\nvoid cs_action_move(void) {}\n");
+    assert_unchanged("linux", "--check", 1);
+    assert_file("output", "move\t" OTHER_NAME "\n");
+    assert_contains("errors", "move: " OTHER_NAME " in camera.c\n");
 }
 
 /**
@@ -994,6 +1127,10 @@ int main(void) {
     RUN_TEST(test_label_seen);
     RUN_TEST(test_renamed_symbol);
     RUN_TEST(test_other_declarations);
+    RUN_TEST(test_other_name);
+    RUN_TEST(test_other_name_order);
+    RUN_TEST(test_other_name_doubt);
+    RUN_TEST(test_other_name_conversion);
     RUN_TEST(test_plain_first);
     RUN_TEST(test_usage);
     RUN_TEST(test_label_in_source);

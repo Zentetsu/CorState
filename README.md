@@ -423,6 +423,7 @@ speed	variable
 | `missing` | the command can create it |
 | `old form` | the function has only its plain name, as before the macros: `void f(void);`, `extern "C" void f();` or `void f() asm("f");`, and for macOS also `void f() asm("_f");` |
 | `label of another system` | its label, written by hand, is the right one for the other system only: `asm("cs_action_f")` when the code is for macOS, or `asm("_cs_action_f")` when it is for Linux. The command leaves it to you |
+| `label of another name` | written by hand as `cs_action_f`, with a label that gives it another symbol on every system: `void cs_action_f(void) asm("csAction_f");`. Write the right label, or none. The command leaves it to you |
 | `wrong macro` | an action written with `CS_EVALUATION`, or an evaluation with `CS_ACTION` |
 | `declared but not defined` | a source declares it, and no file defines it |
 | `static` | only its own file can use it |
@@ -464,7 +465,7 @@ as `my speed`, `int` or the one of a function of the machine, is only told on th
 Nothing else changes, except `#include <corstate/corstate.h>`, added when it is missing. Converting again does nothing, and a
 function that does not exist is not created. When a macro cannot say what a line says (`static`, an attribute, another type than
 `void` or `int`, a comment inside the declaration...), the message gives the file and the line, and no file is changed. A function that has
-the label of another system is left as it is, and does not prevent the others from being converted.
+the label of another system or of another name is left as it is, and does not prevent the others from being converted.
 
 ### Python
 The package is in [python/](python), for Python 3.10 and later, without any dependency. It runs the same machines as the C library, and passes

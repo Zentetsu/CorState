@@ -14,6 +14,7 @@ the same tests. [docs/MIGRATION.md](docs/MIGRATION.md#from-the-1x-version) tells
 - The trace of a run, saved to a file that the designer replays.
 - `cs_generate`, which replaces `generateStateMachine`: it checks, creates and converts the functions of a machine. `python3 -m corstate.generate` checks and creates
   those of a Python file.
+- `cs_generate --check` tells `label of another name` for a function written by hand as `cs_action_x` whose label gives it another symbol, such as `asm("csAction_x")`.
 - C++, with the same header and the same functions as C.
 - Tests of both versions on Linux and on macOS.
 - An example, `examples/blink`.

@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 31 2026
+ * Last Modified: Sat Jan 02 2027
  * Modified By: Zentetsu
  *
  * ----
@@ -180,7 +180,7 @@ static bool convert_one(const cs_sources_t* sources, const cs_text_file_t* file,
 
 /**
  * Find the function of the machine that a declaration writes in the old way: under its plain name, without another symbol. A
- * static function of a file is another one when the machine already finds its own. A function that has the label of the other system is left alone.
+ * static function of a file is another one when the machine already finds its own. A function that has the label of the other system, or of another name, is left alone.
  * @param sources The sources.
  * @param file The place of the file.
  * @param scanned The declaration.
@@ -200,7 +200,7 @@ static const cs_function_name_t* find_old_function(const cs_sources_t* sources, 
         cs_function_state_t state = csg_sources_get_state(sources, function);
         bool is_other = scanned->is_static && csg_sources_get_reason(sources, &state) == NULL;
 
-        if (!is_other && !csg_sources_is_for_other_system(sources, function)) {
+        if (!is_other && !csg_sources_has_wrong_label(sources, function)) {
             return function;
         }
     }

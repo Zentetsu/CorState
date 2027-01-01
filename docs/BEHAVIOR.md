@@ -1,6 +1,6 @@
 # CorState behaviour rules
 
-Status: version 1.11 (2026-12-31). Decisions D1 to D3 and rules B1 to B21 are
+Status: version 1.12 (2027-01-02). Decisions D1 to D3 and rules B1 to B21 are
 agreed. Version 1.1 settles the unclear points found while writing the shared
 tests (marked *1.1*), 1.2 four more (marked *1.2*), 1.3 the stop request
 and how functions are found (marked *1.3*), 1.4 adds B21, and 1.5 settles how
@@ -15,7 +15,9 @@ by hand must hold on macOS, and lets the commands that create functions be
 told which system the code is for (marked *1.10*). 1.11 changes no rule: it
 follows the new names of the code, `cs_action_<name>` and
 `cs_evaluation_<name>` for the symbols, `cs_generate` for the command, and
-snake_case for the functions of both versions.
+snake_case for the functions of both versions. 1.12 makes the check see a
+function written under the prefixed name whose label gives it another symbol
+(marked *1.12*).
 
 These rules say what a CorState machine does when it runs. The C and the Python
 version must both follow them, and the shared tests check them. C is the main
@@ -395,13 +397,36 @@ code does not have yet. Both only add, and never change what exists.
     in the header and `void cs_action_move(void) {}` in a C source, is found
     when one of them gives the symbol and is defined. Of the two, a name
     whose own label is the one of the other system does not give it, and
-    the reason is `label of another system`. Any other label on that name
-    may go unseen: the function then counts as found, as before 1.10.
+    the reason is `label of another system`.
+  - *1.12* A label decides the symbol, whatever the function is called. So
+    a function written by hand under the prefixed name, whose own label is
+    neither the one of the system chosen nor the one of the other system,
+    as `void cs_action_move(void) asm("csAction_move");` after a renaming
+    that forgot the label, is not found by the library. The check gives it
+    the reason `label of another name`. The label counts when it is on a
+    declaration of that name that the definition sees: in the same file, or
+    in a file that it includes, through files that the command reads. A
+    definition cannot carry a label. The command leaves such a function
+    alone, as for the label of another system: creating `CS_ACTION(move)`
+    beside it would make a second, empty function, which the machine would
+    call instead of the one written by hand. The doubt is the same as
+    above: a label that can be the right one counts as right, and when each
+    branch of an `#if` has its own, one that is right is enough. As for the
+    other system, a wrong label under a condition counts as written, even
+    where the program loads; and a label that the compiler ignores, because
+    it comes after the definition, counts too.
+  - *1.12* When several of these are true for one name, the check gives one
+    reason, the first of: nothing, when a form that loads is there too (the
+    macro with its definition, or a function with the right label);
+    `wrong macro`; `label of another system`; `label of another name`;
+    then the reasons that a function without a label can have, as `old
+    form`, and `missing` last.
   - With `--system linux` the command answers as it did before 1.10, except
-    for these three points: a label of the other system, a label in several
-    parts or made of a name, a function under two names. The conversion is
-    the one of before, on the labels as they are joined: it only leaves
-    alone what has the label of another system.
+    for these four points: a label of the other system, a label in several
+    parts or made of a name, a function under two names, a label of another
+    name. The conversion is the one of before, on the labels as they are
+    joined: it only leaves alone what has the label of another system or of
+    another name.
 
 ## The trace of a run
 

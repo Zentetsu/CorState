@@ -5,7 +5,7 @@
  *
  * ----
  *
- * Last Modified: Thu Dec 31 2026
+ * Last Modified: Sat Jan 02 2027
  * Modified By: Zentetsu
  *
  * ----
@@ -71,6 +71,7 @@ typedef enum {
     FORM_RIGHT,        /* with its macro, or by hand with the same symbol */
     FORM_OLD,          /* under its plain name only, as before the macros */
     FORM_OTHER_SYSTEM, /* with the label that gives this symbol on the other system */
+    FORM_OTHER_NAME,   /* under the name of the symbol, by hand, with a label that gives another one */
     FORM_OTHER_KIND    /* with the macro of the other kind */
 } cs_function_form_t;
 
@@ -80,6 +81,7 @@ typedef struct {
     bool is_defined;
     bool has_symbol;      /* what this file has is enough to give the right symbol */
     bool has_other_label; /* it has the label of the other system */
+    bool has_other_name;  /* it has the name of the symbol, with a label that gives another one */
     bool is_static;
     bool is_inline;
     bool is_external; /* declared once at least without inline, or with extern: C then creates it */
@@ -204,12 +206,13 @@ cs_function_state_t csg_sources_get_state(const cs_sources_t* sources, const cs_
 const char* csg_sources_get_reason(const cs_sources_t* sources, const cs_function_state_t* state);
 
 /**
- * Check whether a declaration of a function, in any file, has the label of the other system: the conversion leaves such a function alone.
+ * Check whether a declaration of a function, in any file, has the label of the other system or of another name: the conversion leaves such a
+ * function alone.
  * @param sources The sources.
  * @param function The function that the machine names.
  * @return Whether one does.
  */
-bool csg_sources_is_for_other_system(const cs_sources_t* sources, const cs_function_name_t* function);
+bool csg_sources_has_wrong_label(const cs_sources_t* sources, const cs_function_name_t* function);
 
 /**
  * Tell on the error output which functions cs_load_json_file would still not find.
