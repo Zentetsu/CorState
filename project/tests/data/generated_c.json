@@ -1,0 +1,84 @@
+{
+    "SM": {
+        "path": [
+            "robot.h",
+            "robot.c"
+        ],
+        "StateMachine": {
+            "Variable": {
+                "config_path": "config.json",
+                "debug": false,
+                "speed": 0
+            },
+            "State": {
+                "read": {
+                    "id": 1,
+                    "action": "readConfig",
+                    "encapsulation": false
+                },
+                "work": {
+                    "id": 2,
+                    "action": "initCamera",
+                    "encapsulation": true
+                },
+                "move": {
+                    "id": 3,
+                    "action": "move",
+                    "encapsulation": false,
+                    "parent": 2
+                },
+                "move again": {
+                    "id": 4,
+                    "action": "move",
+                    "encapsulation": false,
+                    "parent": 2
+                }
+            },
+            "Transition": {
+                "begin": {
+                    "id": 0,
+                    "id_in": "inf",
+                    "id_out": 1,
+                    "evaluation": "in"
+                },
+                "valid": {
+                    "id": 1,
+                    "id_in": 1,
+                    "id_out": 2,
+                    "evaluation": "validConfig"
+                },
+                "enter": {
+                    "id": 2,
+                    "id_in": -2,
+                    "id_out": 3,
+                    "evaluation": "validConfig"
+                },
+                "next": {
+                    "id": 3,
+                    "id_in": 3,
+                    "id_out": 4,
+                    "evaluation": "isMoved"
+                },
+                "leave": {
+                    "id": 4,
+                    "id_in": 4,
+                    "id_out": -2,
+                    "evaluation": "isMoved"
+                },
+                "alarm": {
+                    "id": 5,
+                    "id_in": 2,
+                    "id_out": "inf",
+                    "interrupt": true,
+                    "evaluation": "alarm"
+                },
+                "end": {
+                    "id": 6,
+                    "id_in": 2,
+                    "id_out": "inf",
+                    "evaluation": "out"
+                }
+            }
+        }
+    }
+}

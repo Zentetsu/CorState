@@ -1,0 +1,36 @@
+{
+  "name": "d2_interrupts_in_file_order",
+  "checks": ["D2", "B4"],
+  "shows": "The interrupts of one state are tried in file order.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1},
+      "halt": {"id": 3, "action": "halt", "encapsulation": false},
+      "pause": {"id": 4, "action": "pause", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "lost": {"id": 1, "id_in": 1, "id_out": 3, "evaluation": "lost", "interrupt": true},
+      "late": {"id": 2, "id_in": 1, "id_out": 4, "evaluation": "late", "interrupt": true},
+      "enter": {"id": 3, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 4, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "done": {"id": 5, "id_in": 1, "id_out": "inf", "evaluation": "done"},
+      "halted": {"id": 6, "id_in": 3, "id_out": "inf", "evaluation": "halted"},
+      "paused": {"id": 7, "id_in": 4, "id_out": "inf", "evaluation": "paused"}
+    }
+  },
+  "answers": {
+    "lost": [false, true],
+    "late": [false, true]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "lost=false late=false enter=true [step]",
+      "lost=true [halt]",
+      "halted=true"
+    ]
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "file_key_twice_elsewhere",
+  "checks": ["File format"],
+  "shows": "A key given twice is refused anywhere in the file, even in a value that the machine does not use.",
+  "text": [
+    "{\"SM\": {\"path\": [\"machine.h\", \"machine.c\"], \"StateMachine\": {",
+    "  \"Variable\": {\"list\": [1, {\"speed\": 1, \"speed\": 2}]},",
+    "  \"State\": {",
+    "    \"idle\": {\"id\": 1, \"action\": \"idle\", \"encapsulation\": false},",
+    "    \"work\": {\"id\": 2, \"action\": \"work\", \"encapsulation\": false}",
+    "  },",
+    "  \"Transition\": {",
+    "    \"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"start\"},",
+    "    \"go\": {\"id\": 1, \"id_in\": 1, \"id_out\": 2, \"evaluation\": \"go\"},",
+    "    \"out\": {\"id\": 2, \"id_in\": 2, \"id_out\": \"inf\", \"evaluation\": \"end\"}",
+    "  }",
+    "}}}"
+  ],
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "refused",
+    "mentions": ["speed"]
+  }
+}

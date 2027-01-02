@@ -1,0 +1,24 @@
+{
+  "name": "file_encapsulation_left_out",
+  "checks": ["File format"],
+  "shows": "encapsulation may be left out, and then means false.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle"},
+      "work": {"id": 2, "action": "work"}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [idle]",
+      "go=true [work]",
+      "end=true"
+    ]
+  }
+}

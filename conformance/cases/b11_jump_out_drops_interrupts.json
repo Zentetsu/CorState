@@ -1,0 +1,33 @@
+{
+  "name": "b11_jump_out_drops_interrupts",
+  "checks": ["B11", "D2"],
+  "shows": "After a jump out, the interrupts of the state left are not tried any more.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1},
+      "rest": {"id": 3, "action": "rest", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "stop": {"id": 1, "id_in": 1, "id_out": 3, "evaluation": "stop", "interrupt": true},
+      "enter": {"id": 2, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "escape": {"id": 3, "id_in": 2, "id_out": 3, "evaluation": "escape"},
+      "leave": {"id": 4, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "done": {"id": 5, "id_in": 1, "id_out": 3, "evaluation": "done"},
+      "out": {"id": 6, "id_in": 3, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "answers": {
+    "stop": [false]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "stop=false enter=true [step]",
+      "stop=false escape=true [rest]",
+      "end=true"
+    ]
+  }
+}

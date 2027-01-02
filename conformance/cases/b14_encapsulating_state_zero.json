@@ -1,0 +1,20 @@
+{
+  "name": "b14_encapsulating_state_zero",
+  "checks": ["B14"],
+  "shows": "An encapsulating state cannot have the ID 0.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 0, "action": "work", "encapsulation": true},
+      "step": {"id": 1, "action": "step", "encapsulation": false, "parent": 0}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 0, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": 0, "id_out": 1, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 1, "id_out": 0, "evaluation": "leave"},
+      "out": {"id": 3, "id_in": 0, "id_out": "inf", "evaluation": "done"}
+    }
+  },
+  "expect": {
+    "result": "refused"
+  }
+}

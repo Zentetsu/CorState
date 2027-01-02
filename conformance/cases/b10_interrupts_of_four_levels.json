@@ -1,0 +1,45 @@
+{
+  "name": "b10_interrupts_of_four_levels",
+  "checks": ["B10", "D2"],
+  "shows": "The interrupts of all the levels are tried, outermost first; the one taken leaves only its own level and below.",
+  "StateMachine": {
+    "State": {
+      "l1": {"id": 1, "action": "l1", "encapsulation": true},
+      "l2": {"id": 2, "action": "l2", "encapsulation": true, "parent": 1},
+      "l3": {"id": 3, "action": "l3", "encapsulation": true, "parent": 2},
+      "leaf": {"id": 4, "action": "leaf", "encapsulation": false, "parent": 3},
+      "safe": {"id": 5, "action": "safe", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "stop_3": {"id": 1, "id_in": 3, "id_out": 4, "evaluation": "stop_3", "interrupt": true},
+      "stop_2": {"id": 2, "id_in": 2, "id_out": 5, "evaluation": "stop_2", "interrupt": true},
+      "stop_1": {"id": 3, "id_in": 1, "id_out": "inf", "evaluation": "stop_1", "interrupt": true},
+      "enter_1": {"id": 4, "id_in": -1, "id_out": 2, "evaluation": "enter_1"},
+      "enter_2": {"id": 5, "id_in": -2, "id_out": 3, "evaluation": "enter_2"},
+      "enter_3": {"id": 6, "id_in": -3, "id_out": 4, "evaluation": "enter_3"},
+      "exit_3": {"id": 7, "id_in": 4, "id_out": -3, "evaluation": "exit_3"},
+      "exit_2": {"id": 8, "id_in": 3, "id_out": -2, "evaluation": "exit_2"},
+      "exit_1": {"id": 9, "id_in": 2, "id_out": -1, "evaluation": "exit_1"},
+      "safe_done": {"id": 10, "id_in": 5, "id_out": -1, "evaluation": "safe_done"},
+      "done_1": {"id": 11, "id_in": 1, "id_out": "inf", "evaluation": "done_1"}
+    }
+  },
+  "answers": {
+    "stop_1": [false],
+    "stop_2": [false, false, true],
+    "stop_3": [false]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [l1]",
+      "stop_1=false enter_1=true [l2]",
+      "stop_1=false stop_2=false enter_2=true [l3]",
+      "stop_1=false stop_2=false stop_3=false enter_3=true [leaf]",
+      "stop_1=false stop_2=true [safe]",
+      "stop_1=false safe_done=true",
+      "stop_1=false done_1=true"
+    ]
+  }
+}

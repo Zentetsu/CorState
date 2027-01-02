@@ -1,0 +1,42 @@
+{
+  "name": "file_white_space_after_the_end",
+  "checks": ["File format"],
+  "shows": "White space and newlines before the opening brace and after the closing one are accepted.",
+  "text": [
+    "",
+    " <TAB>{\"SM\": {\"path\": [\"machine.h\", \"machine.c\"], \"StateMachine\": {",
+    "  \"Variable\": {\"note\": 1},",
+    "  \"State\": {",
+    "    \"idle\": {\"id\": 1, \"action\": \"idle\", \"encapsulation\": false},",
+    "    \"work\": {\"id\": 2, \"action\": \"work\", \"encapsulation\": false}",
+    "  },",
+    "  \"Transition\": {",
+    "    \"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"start\"},",
+    "    \"go\": {\"id\": 1, \"id_in\": 1, \"id_out\": 2, \"evaluation\": \"go\"},",
+    "    \"out\": {\"id\": 2, \"id_in\": 2, \"id_out\": \"inf\", \"evaluation\": \"end\"}",
+    "  }",
+    "}}} <TAB><CR>",
+    "",
+    "  "
+  ],
+  "bytes": {"<TAB>": "09", "<CR>": "0d"},
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [idle]",
+      "go=true [work]",
+      "end=true"
+    ]
+  }
+}

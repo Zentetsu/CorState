@@ -1,0 +1,33 @@
+{
+  "name": "d1_self_loop_restarts_inner",
+  "checks": ["D1"],
+  "shows": "A self-loop on an encapsulating state leaves it and enters it again: its inner machine restarts.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "out": {"id": 3, "id_in": 1, "id_out": "inf", "evaluation": "done"},
+      "again": {"id": 4, "id_in": 1, "id_out": 1, "evaluation": "again"}
+    }
+  },
+  "answers": {
+    "done": [false, true]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "enter=true [step]",
+      "leave=true",
+      "done=false again=true [work]",
+      "enter=true [step]",
+      "leave=true",
+      "done=true"
+    ]
+  }
+}

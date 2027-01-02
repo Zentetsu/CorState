@@ -1,0 +1,32 @@
+{
+  "name": "d2_normal_exit_waits_for_the_end",
+  "checks": ["D2"],
+  "shows": "An always true normal exit, first in the file, does not cut the inner machine short.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step_a": {"id": 2, "action": "step_a", "encapsulation": false, "parent": 1},
+      "step_b": {"id": 3, "action": "step_b", "encapsulation": false, "parent": 1},
+      "rest": {"id": 4, "action": "rest", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "done": {"id": 1, "id_in": 1, "id_out": 4, "evaluation": "done"},
+      "enter": {"id": 2, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "next": {"id": 3, "id_in": 2, "id_out": 3, "evaluation": "next"},
+      "leave": {"id": 4, "id_in": 3, "id_out": -1, "evaluation": "leave"},
+      "out": {"id": 5, "id_in": 4, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "enter=true [step_a]",
+      "next=true [step_b]",
+      "leave=true",
+      "done=true [rest]",
+      "end=true"
+    ]
+  }
+}

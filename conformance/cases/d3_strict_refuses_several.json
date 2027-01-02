@@ -1,0 +1,19 @@
+{
+  "name": "d3_strict_refuses_several",
+  "checks": ["D3"],
+  "shows": "With strict, a machine with two final transitions is refused.",
+  "StateMachine": {
+    "State": {
+      "choose": {"id": 1, "action": "choose", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "success": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "success"},
+      "abort": {"id": 2, "id_in": 1, "id_out": "inf", "evaluation": "abort"}
+    }
+  },
+  "strict": true,
+  "expect": {
+    "result": "refused"
+  }
+}

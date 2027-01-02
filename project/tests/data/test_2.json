@@ -1,0 +1,102 @@
+{
+    "SM": {
+        "path": [
+            "test.h",
+            "test.c"
+        ],
+        "StateMachine": {
+            "Variable": {
+                "v1": 0,
+                "v2": false
+            },
+            "State": {
+                "s0": {
+                    "id": 0,
+                    "action": "fa20",
+                    "encapsulation": false
+                },
+                "s1": {
+                    "id": 1,
+                    "action": "fa21",
+                    "encapsulation": true
+                },
+                "s2": {
+                    "id": 2,
+                    "action": "fa22",
+                    "encapsulation": false
+                },
+                "s3": {
+                    "id": 3,
+                    "action": "fa23",
+                    "encapsulation": false
+                },
+                "s4": {
+                    "id": 4,
+                    "action": "fa24",
+                    "encapsulation": false
+                },
+                "s5": {
+                    "id": 5,
+                    "action": "fa25",
+                    "encapsulation": false
+                }
+            },
+            "Transition": {
+                "in": {
+                    "id": 0,
+                    "id_in": "inf",
+                    "id_out": 0,
+                    "evaluation": "ft20"
+                },
+                "t0": {
+                    "id": 1,
+                    "id_in": 0,
+                    "id_out": 1,
+                    "evaluation": "ft21"
+                },
+                "t1": {
+                    "id": 2,
+                    "id_in": -1,
+                    "id_out": 2,
+                    "evaluation": "ft22"
+                },
+                "t2": {
+                    "id": 3,
+                    "id_in": 2,
+                    "id_out": 3,
+                    "evaluation": "ft23"
+                },
+                "t3": {
+                    "id": 4,
+                    "id_in": 3,
+                    "id_out": -1,
+                    "evaluation": "ft24"
+                },
+                "t4": {
+                    "id": 5,
+                    "id_in": 1,
+                    "id_out": 4,
+                    "evaluation": "ft25"
+                },
+                "t7": {
+                    "id": 7,
+                    "id_in": 1,
+                    "id_out": 5,
+                    "evaluation": "ft27"
+                },
+                "t8": {
+                    "id": 8,
+                    "id_in": 5,
+                    "id_out": 4,
+                    "evaluation": "ft28"
+                },
+                "out": {
+                    "id": 6,
+                    "id_in": 4,
+                    "id_out": "inf",
+                    "evaluation": "ft26"
+                }
+            }
+        }
+    }
+}

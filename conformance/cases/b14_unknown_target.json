@@ -1,0 +1,20 @@
+{
+  "name": "b14_unknown_target",
+  "checks": ["B14"],
+  "shows": "A transition to a state that does not exist is refused.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "lost": {"id": 1, "id_in": 1, "id_out": 9, "evaluation": "lost"},
+      "go": {"id": 2, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "out": {"id": 3, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "refused"
+  }
+}

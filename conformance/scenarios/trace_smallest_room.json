@@ -1,0 +1,25 @@
+{
+  "name": "trace_smallest_room",
+  "checks": ["T3", "T4"],
+  "shows": "A room for one event keeps the end when it is alone in its step. The step after it reports nothing, and is neither there nor lost.",
+  "StateMachine": {
+    "State": {
+      "a": {"id": 1, "action": "a", "encapsulation": false}
+    },
+    "Transition": {
+      "start": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "go"}
+    }
+  },
+  "answers": {
+    "go": [false]
+  },
+  "steps": 3,
+  "trace": {"size": 1, "grouped": true},
+  "expect": {
+    "lost": 1,
+    "steps": [
+      "{\"t\": *, \"events\": [{\"error\": 1, \"code\": \"BLOCKED\", \"message\": \"state 1 (a) is blocked: none of its transitions is possible\"}]}"
+    ]
+  }
+}

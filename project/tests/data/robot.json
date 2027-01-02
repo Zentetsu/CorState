@@ -1,0 +1,43 @@
+{
+    "SM": {
+        "path": [
+            "robot_machine.hpp",
+            "robot_machine.cpp"
+        ],
+        "StateMachine": {
+            "Variable": {},
+            "State": {
+                "read": {
+                    "id": 1,
+                    "action": "readConfig",
+                    "encapsulation": false
+                },
+                "move": {
+                    "id": 2,
+                    "action": "moveRobot",
+                    "encapsulation": false
+                }
+            },
+            "Transition": {
+                "in": {
+                    "id": 0,
+                    "id_in": "inf",
+                    "id_out": 1,
+                    "evaluation": "in"
+                },
+                "go": {
+                    "id": 1,
+                    "id_in": 1,
+                    "id_out": 2,
+                    "evaluation": "validConfig"
+                },
+                "out": {
+                    "id": 2,
+                    "id_in": 2,
+                    "id_out": "inf",
+                    "evaluation": "out"
+                }
+            }
+        }
+    }
+}

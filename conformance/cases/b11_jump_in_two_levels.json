@@ -1,0 +1,32 @@
+{
+  "name": "b11_jump_in_two_levels",
+  "checks": ["B11"],
+  "shows": "Jumping in across two levels runs their actions outermost first, in one step.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "outer": {"id": 2, "action": "outer", "encapsulation": true},
+      "inner": {"id": 3, "action": "inner", "encapsulation": true, "parent": 2},
+      "leaf": {"id": 4, "action": "leaf", "encapsulation": false, "parent": 3}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "dive": {"id": 1, "id_in": 1, "id_out": 4, "evaluation": "dive"},
+      "open": {"id": 2, "id_in": -2, "id_out": 3, "evaluation": "open"},
+      "enter": {"id": 3, "id_in": -3, "id_out": 4, "evaluation": "enter"},
+      "leaf_done": {"id": 4, "id_in": 4, "id_out": -3, "evaluation": "leaf_done"},
+      "inner_done": {"id": 5, "id_in": 3, "id_out": -2, "evaluation": "inner_done"},
+      "out": {"id": 6, "id_in": 2, "id_out": "inf", "evaluation": "outer_done"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [idle]",
+      "dive=true [outer] [inner] [leaf]",
+      "leaf_done=true",
+      "inner_done=true",
+      "outer_done=true"
+    ]
+  }
+}

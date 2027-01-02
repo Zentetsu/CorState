@@ -1,0 +1,24 @@
+{
+  "name": "d1_blocked_before_first_state",
+  "checks": ["D1"],
+  "shows": "A false initial transition is an error too; no state is active, so none is named.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "out": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "answers": {
+    "start": [false, true]
+  },
+  "expect": {
+    "result": "error",
+    "blocked": null,
+    "trace": [
+      "start=false"
+    ]
+  }
+}

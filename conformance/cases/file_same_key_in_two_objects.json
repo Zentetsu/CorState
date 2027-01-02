@@ -1,0 +1,38 @@
+{
+  "name": "file_same_key_in_two_objects",
+  "checks": ["File format"],
+  "shows": "The same key in two different objects is accepted: a state and a transition may share a name, and keys differ by their case.",
+  "text": [
+    "{\"SM\": {\"path\": [\"machine.h\", \"machine.c\"], \"StateMachine\": {",
+    "  \"Variable\": {\"go\": {\"id\": 1}, \"Go\": {\"id\": 1}},",
+    "  \"State\": {",
+    "    \"go\": {\"id\": 1, \"action\": \"idle\", \"encapsulation\": false},",
+    "    \"work\": {\"id\": 2, \"action\": \"work\", \"encapsulation\": false}",
+    "  },",
+    "  \"Transition\": {",
+    "    \"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"start\"},",
+    "    \"go\": {\"id\": 1, \"id_in\": 1, \"id_out\": 2, \"evaluation\": \"go\"},",
+    "    \"out\": {\"id\": 2, \"id_in\": 2, \"id_out\": \"inf\", \"evaluation\": \"end\"}",
+    "  }",
+    "}}}"
+  ],
+  "StateMachine": {
+    "State": {
+      "go": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [idle]",
+      "go=true [work]",
+      "end=true"
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+{
+    "SM": {
+        "path": ["listed/robot.h", "listed/robot.c"],
+        "sources": ["listed/camera.h", "listed/camera.c", "listed/wheels.c"],
+        "StateMachine": {
+            "Variable": {},
+            "State": {
+                "move": {"id": 1, "action": "listedMove", "encapsulation": false},
+                "look": {"id": 2, "action": "listedLook", "encapsulation": false}
+            },
+            "Transition": {
+                "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "listedReady"},
+                "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "listedTurn"},
+                "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "listedReady"}
+            }
+        }
+    }
+}

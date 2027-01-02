@@ -1,0 +1,32 @@
+{
+  "name": "b11_inner_state_to_its_container",
+  "checks": ["B11"],
+  "shows": "A transition from an inner state to its container enters the container again.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "retry": {"id": 2, "id_in": 2, "id_out": 1, "evaluation": "retry"},
+      "leave": {"id": 3, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "out": {"id": 4, "id_in": 1, "id_out": "inf", "evaluation": "done"}
+    }
+  },
+  "answers": {
+    "retry": [true, false]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "enter=true [step]",
+      "retry=true [work]",
+      "enter=true [step]",
+      "retry=false leave=true",
+      "done=true"
+    ]
+  }
+}

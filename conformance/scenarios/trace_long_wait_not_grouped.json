@@ -1,0 +1,28 @@
+{
+  "name": "trace_long_wait_not_grouped",
+  "checks": ["T4", "T11"],
+  "shows": "Without grouping the same wait fills the room, and only its end is left.",
+  "StateMachine": {
+    "State": {
+      "wait": {"id": 1, "action": "wait", "encapsulation": false}
+    },
+    "Transition": {
+      "start": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "go"},
+      "again": {"id": 2, "id_in": 1, "id_out": 1, "evaluation": "again"}
+    }
+  },
+  "answers": {
+    "go": [false]
+  },
+  "steps": 3000,
+  "trace": {"size": 5, "grouped": false},
+  "expect": {
+    "first": "{\"corstate_trace\": 1, \"date\": \"*\", \"lost\": 2998, \"grouped\": false, \"states\": [{\"id\": 1}], \"transitions\": [{\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1}, {\"id\": 1, \"id_in\": 1, \"id_out\": \"inf\"}, {\"id\": 2, \"id_in\": 1, \"id_out\": 1}]}",
+    "lost": 2998,
+    "steps": [
+      "{\"t\": *, \"events\": [{\"transition\": 2}, {\"enter\": 1}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 2}, {\"enter\": 1}]}"
+    ]
+  }
+}

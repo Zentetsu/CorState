@@ -1,0 +1,33 @@
+{
+  "name": "trace_stop_in_an_evaluation",
+  "checks": ["T3", "B16"],
+  "shows": "A stop requested by an evaluation that is true: its transition is not taken, and the step has the end only.",
+  "StateMachine": {
+    "State": {
+      "a": {"id": 1, "action": "a", "encapsulation": false},
+      "outer": {"id": 2, "action": "outer", "encapsulation": true},
+      "middle": {"id": 3, "action": "middle", "encapsulation": true, "parent": 2},
+      "leaf": {"id": 4, "action": "leaf", "encapsulation": false, "parent": 3}
+    },
+    "Transition": {
+      "start": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "jump": {"id": 1, "id_in": 1, "id_out": 4, "evaluation": "jump"},
+      "up": {"id": 2, "id_in": 4, "id_out": -3, "evaluation": "up"},
+      "up2": {"id": 3, "id_in": 3, "id_out": -2, "evaluation": "up2"},
+      "out": {"id": 4, "id_in": 2, "id_out": "inf", "evaluation": "out"},
+      "quit": {"id": 5, "id_in": 2, "id_out": "inf", "evaluation": "quit", "interrupt": true}
+    }
+  },
+  "stopIn": "jump",
+  "answers": {
+    "quit": [false]
+  },
+  "trace": {"size": 100, "grouped": true},
+  "expect": {
+    "lost": 0,
+    "steps": [
+      "{\"t\": *, \"events\": [{\"start\": true}, {\"transition\": 0}, {\"enter\": 1}]}",
+      "{\"t\": *, \"events\": [{\"end\": true}]}"
+    ]
+  }
+}

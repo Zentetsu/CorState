@@ -1,0 +1,25 @@
+{
+  "name": "d3_several_finals",
+  "checks": ["D3"],
+  "shows": "A machine can have several final transitions.",
+  "StateMachine": {
+    "State": {
+      "choose": {"id": 1, "action": "choose", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "success": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "success"},
+      "abort": {"id": 2, "id_in": 1, "id_out": "inf", "evaluation": "abort"}
+    }
+  },
+  "answers": {
+    "success": [false]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [choose]",
+      "success=false abort=true"
+    ]
+  }
+}

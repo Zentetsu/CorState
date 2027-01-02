@@ -1,0 +1,27 @@
+{
+  "name": "d1_blocked_on_later_state",
+  "checks": ["D1"],
+  "shows": "A state without any transition blocks the machine: the error names it, not the state before.",
+  "StateMachine": {
+    "State": {
+      "choose": {"id": 1, "action": "choose", "encapsulation": false},
+      "dead_end": {"id": 2, "action": "dead_end", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "out": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "good"},
+      "bad": {"id": 2, "id_in": 1, "id_out": 2, "evaluation": "bad"}
+    }
+  },
+  "answers": {
+    "good": [false]
+  },
+  "expect": {
+    "result": "error",
+    "blocked": 2,
+    "trace": [
+      "start=true [choose]",
+      "good=false bad=true [dead_end]"
+    ]
+  }
+}

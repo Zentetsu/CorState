@@ -1,0 +1,24 @@
+{
+  "name": "file_ambiguous_jump_in",
+  "checks": ["File format"],
+  "shows": "Without parent keys, a jump in is ambiguous too.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": true},
+      "step": {"id": 3, "action": "step", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "dive": {"id": 1, "id_in": 1, "id_out": 3, "evaluation": "dive"},
+      "go": {"id": 2, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "enter": {"id": 3, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "leave": {"id": 4, "id_in": 3, "id_out": -2, "evaluation": "leave"},
+      "out": {"id": 5, "id_in": 2, "id_out": "inf", "evaluation": "done"}
+    }
+  },
+  "expect": {
+    "result": "refused",
+    "mentions": ["parent"]
+  }
+}

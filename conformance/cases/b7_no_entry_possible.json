@@ -1,0 +1,28 @@
+{
+  "name": "b7_no_entry_possible",
+  "checks": ["B7", "D1"],
+  "shows": "No true entry is an error naming the encapsulating state; its normal exit is not tried.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "out": {"id": 3, "id_in": 1, "id_out": "inf", "evaluation": "done"}
+    }
+  },
+  "answers": {
+    "enter": [false]
+  },
+  "expect": {
+    "result": "error",
+    "blocked": 1,
+    "trace": [
+      "start=true [work]",
+      "enter=false"
+    ]
+  }
+}

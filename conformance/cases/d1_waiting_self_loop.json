@@ -1,0 +1,30 @@
+{
+  "name": "d1_waiting_self_loop",
+  "checks": ["D1", "B3"],
+  "shows": "A last self-loop waits, and runs the action again at each turn.",
+  "StateMachine": {
+    "State": {
+      "wait": {"id": 1, "action": "wait", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "ready": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "ready"},
+      "stay": {"id": 2, "id_in": 1, "id_out": 1, "evaluation": "stay"},
+      "out": {"id": 3, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "answers": {
+    "ready": [false, false, true]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [wait]",
+      "ready=false stay=true [wait]",
+      "ready=false stay=true [wait]",
+      "ready=true [work]",
+      "end=true"
+    ]
+  }
+}

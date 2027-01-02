@@ -1,0 +1,38 @@
+{
+  "name": "file_unknown_key_in_a_transition_ignored",
+  "checks": ["File format"],
+  "shows": "A key that the rules do not name is ignored in a transition, whatever its value.",
+  "text": [
+    "{\"SM\": {\"path\": [\"machine.h\", \"machine.c\"], \"StateMachine\": {",
+    "  \"Variable\": {},",
+    "  \"State\": {",
+    "    \"idle\": {\"id\": 1, \"action\": \"idle\", \"encapsulation\": false},",
+    "    \"work\": {\"id\": 2, \"action\": \"work\", \"encapsulation\": false}",
+    "  },",
+    "  \"Transition\": {",
+    "    \"in\": {\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1, \"evaluation\": \"start\"},",
+    "    \"go\": {\"id\": 1, \"id_in\": 1, \"id_out\": 2, \"evaluation\": \"go\", \"display\": [[1, 2]], \"comment\": \"when ready\", \"action\": 7},",
+    "    \"out\": {\"id\": 2, \"id_in\": 2, \"id_out\": \"inf\", \"evaluation\": \"end\"}",
+    "  }",
+    "}}}"
+  ],
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [idle]",
+      "go=true [work]",
+      "end=true"
+    ]
+  }
+}

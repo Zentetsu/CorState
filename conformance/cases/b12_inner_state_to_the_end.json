@@ -1,0 +1,25 @@
+{
+  "name": "b12_inner_state_to_the_end",
+  "checks": ["B12"],
+  "shows": "A transition to inf from an inner state ends the whole machine.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "abort"},
+      "leave": {"id": 3, "id_in": 2, "id_out": -1, "evaluation": "leave"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "enter=true [step]",
+      "abort=true"
+    ]
+  }
+}

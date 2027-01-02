@@ -1,0 +1,27 @@
+{
+  "name": "d1_early_self_loop_hides_the_rest",
+  "checks": ["D1", "B4"],
+  "shows": "An always true self-loop that is not last hides the transitions after it.",
+  "StateMachine": {
+    "State": {
+      "wait": {"id": 1, "action": "wait", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "stay": {"id": 1, "id_in": 1, "id_out": 1, "evaluation": "stay"},
+      "ready": {"id": 2, "id_in": 1, "id_out": 2, "evaluation": "ready"},
+      "out": {"id": 3, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "steps": 4,
+  "expect": {
+    "result": "running",
+    "trace": [
+      "start=true [wait]",
+      "stay=true [wait]",
+      "stay=true [wait]",
+      "stay=true [wait]"
+    ]
+  }
+}

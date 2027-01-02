@@ -1,0 +1,28 @@
+{
+  "name": "step_after_error",
+  "checks": ["Exact order", "D1"],
+  "shows": "Steps after an error call nothing and still give the error, even if a transition would now be true.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "steps": 4,
+  "answers": {
+    "go": [false, true]
+  },
+  "expect": {
+    "result": "error",
+    "blocked": 1,
+    "trace": [
+      "start=true [idle]",
+      "go=false"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "trace_lost_group",
+  "checks": ["T4", "T5"],
+  "shows": "A line that is dropped counts for all its steps.",
+  "StateMachine": {
+    "State": {
+      "wait": {"id": 1, "action": "wait", "encapsulation": false},
+      "b": {"id": 2, "action": "b", "encapsulation": false}
+    },
+    "Transition": {
+      "start": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "again": {"id": 2, "id_in": 1, "id_out": 1, "evaluation": "again"},
+      "out": {"id": 3, "id_in": 2, "id_out": "inf", "evaluation": "out"}
+    }
+  },
+  "answers": {
+    "go": [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true]
+  },
+  "trace": {"size": 4, "grouped": true},
+  "expect": {
+    "lost": 21,
+    "steps": [
+      "{\"t\": *, \"events\": [{\"transition\": 1}, {\"enter\": 2}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 3}, {\"end\": true}]}"
+    ]
+  }
+}

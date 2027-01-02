@@ -1,0 +1,20 @@
+{
+  "name": "file_entry_of_plain_state",
+  "checks": ["File format"],
+  "shows": "Without parent keys, an entry of a state that is not marked encapsulating is refused.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": false},
+      "step": {"id": 2, "action": "step", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "out": {"id": 3, "id_in": 1, "id_out": "inf", "evaluation": "done"}
+    }
+  },
+  "expect": {
+    "result": "refused"
+  }
+}

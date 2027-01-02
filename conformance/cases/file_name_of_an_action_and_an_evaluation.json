@@ -1,0 +1,20 @@
+{
+  "name": "file_name_of_an_action_and_an_evaluation",
+  "checks": ["File format"],
+  "shows": "One name used both as an action and as an evaluation is refused.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "work"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "refused",
+    "mentions": ["work"]
+  }
+}

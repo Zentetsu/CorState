@@ -1,0 +1,27 @@
+{
+    "SM": {
+        "path": [
+            "everything.h",
+            "everything.c"
+        ],
+        "StateMachine": {
+            "Variable": {},
+            "State": {
+                "s1": {"id": 1, "action": "memoryAction", "encapsulation": false},
+                "s2": {"id": 2, "action": "memoryAction", "encapsulation": true},
+                "s3": {"id": 3, "action": "memoryAction", "encapsulation": true, "parent": 2},
+                "s4": {"id": 4, "action": "memoryAction", "encapsulation": false, "parent": 3},
+                "the_state_with_the_longest_name": {"id": 5, "action": "memoryAction", "encapsulation": false}
+            },
+            "Transition": {
+                "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "memoryAlways"},
+                "jump": {"id": 1, "id_in": 1, "id_out": 4, "evaluation": "memoryAlways"},
+                "exit3": {"id": 2, "id_in": 4, "id_out": -3, "evaluation": "memoryAlways"},
+                "exit2": {"id": 3, "id_in": 3, "id_out": -2, "evaluation": "memoryAlways"},
+                "stop": {"id": 4, "id_in": 2, "id_out": "inf", "interrupt": true, "evaluation": "memoryNever"},
+                "next": {"id": 5, "id_in": 2, "id_out": 5, "evaluation": "memoryAlways"},
+                "out": {"id": 6, "id_in": 5, "id_out": "inf", "evaluation": "memoryNever"}
+            }
+        }
+    }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "repo_python_test",
+  "checks": ["B1"],
+  "shows": "tests/test.json, with the answers of tests/sm.py.",
+  "StateMachine": {
+    "State": {
+      "s0": {"id": 0, "action": "fa1", "encapsulation": false},
+      "s1": {"id": 1, "action": "fa2", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 0, "evaluation": "ft1"},
+      "out": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "ft2"},
+      "t0": {"id": 2, "id_in": 0, "id_out": 1, "evaluation": "ft3"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "ft1=true [fa1]",
+      "ft3=true [fa2]",
+      "ft2=true"
+    ]
+  }
+}

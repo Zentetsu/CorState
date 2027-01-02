@@ -1,0 +1,37 @@
+{
+  "name": "b9_come_back_later",
+  "checks": ["B9"],
+  "shows": "A state left and entered again later starts its inner machine from the entries.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1},
+      "rest": {"id": 3, "action": "rest", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "done": {"id": 3, "id_in": 1, "id_out": 3, "evaluation": "done"},
+      "again": {"id": 4, "id_in": 3, "id_out": 1, "evaluation": "again"},
+      "out": {"id": 5, "id_in": 3, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "answers": {
+    "again": [true, false]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "enter=true [step]",
+      "leave=true",
+      "done=true [rest]",
+      "again=true [work]",
+      "enter=true [step]",
+      "leave=true",
+      "done=true [rest]",
+      "again=false end=true"
+    ]
+  }
+}

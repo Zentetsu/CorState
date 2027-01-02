@@ -1,0 +1,33 @@
+{
+  "name": "b11_jump_out_of_one_level_of_two",
+  "checks": ["B11"],
+  "shows": "Jumping from the third level to the second leaves the inner state only.",
+  "StateMachine": {
+    "State": {
+      "outer": {"id": 1, "action": "outer", "encapsulation": true},
+      "inner": {"id": 2, "action": "inner", "encapsulation": true, "parent": 1},
+      "leaf": {"id": 3, "action": "leaf", "encapsulation": false, "parent": 2},
+      "after": {"id": 4, "action": "after", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "open": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "open"},
+      "enter": {"id": 2, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "escape": {"id": 3, "id_in": 3, "id_out": 4, "evaluation": "escape"},
+      "inner_done": {"id": 4, "id_in": 2, "id_out": -1, "evaluation": "inner_done"},
+      "out": {"id": 5, "id_in": 1, "id_out": "inf", "evaluation": "outer_done"},
+      "after_done": {"id": 6, "id_in": 4, "id_out": -1, "evaluation": "after_done"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [outer]",
+      "open=true [inner]",
+      "enter=true [leaf]",
+      "escape=true [after]",
+      "after_done=true",
+      "outer_done=true"
+    ]
+  }
+}

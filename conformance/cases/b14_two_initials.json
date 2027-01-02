@@ -1,0 +1,20 @@
+{
+  "name": "b14_two_initials",
+  "checks": ["B14"],
+  "shows": "A machine with two initial transitions is refused.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "start": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "out": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "end"},
+      "start_too": {"id": 3, "id_in": "inf", "id_out": 2, "evaluation": "start_too"}
+    }
+  },
+  "expect": {
+    "result": "refused"
+  }
+}

@@ -1,0 +1,83 @@
+# File: pyproject.toml
+# Created Date: Tuesday, December 22nd 2026, 9:30:00 pm
+# Author: Zentetsu
+#
+# ----
+#
+# Last Modified: Thu Dec 31 2026
+# Modified By: Zentetsu
+#
+# ----
+#
+# Project: CorState
+# Copyright (c) 2026 Zentetsu
+#
+# ----
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, version 3.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+#
+# ----
+# HISTORY:
+# Date      	By	Comments
+# ----------	---	---------------------------------------------------------
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "CorState"
+dynamic = ["version"]
+description = "State machines described in a JSON file: Python version"
+readme = "README.md"
+authors = [{ name = "Zentetsu" }]
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["state machine", "finite state machine", "hierarchical state machine", "json", "robotics"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.urls]
+Homepage = "https://github.com/Zentetsu/CorState"
+Repository = "https://github.com/Zentetsu/CorState"
+
+[tool.setuptools]
+packages = ["corstate"]
+
+[tool.setuptools.dynamic]
+version = { attr = "corstate.__version__" }
+
+# scripts/check_conventions.py uses these settings for every Python file of the repository.
+[tool.ruff]
+line-length = 200
+target-version = "py310"
+
+# E, W: errors of style. F: names that are unknown or not used. I: order of the imports. B: frequent mistakes.
+# N: names of PEP 8.
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "N"]
+# E402: the psioniq header and the text about the module both come before the imports.
+# N818: SMExtensionName and SMRelativePathFile, whose names do not end with Error, are the exceptions of the first versions.
+# B905: zip() pairs lists that the code has just made of the same length, or shifts one on purpose.
+ignore = ["E402", "N818", "B905"]
+
+# The functions of examples/blink, which blink.json names.
+[tool.ruff.lint.pep8-naming]
+extend-ignore-names = ["warmUp", "switchOff", "isWarm", "blinkedEnough"]

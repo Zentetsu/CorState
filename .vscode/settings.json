@@ -1,0 +1,16 @@
+{
+    "files.associations": {
+        "bitset": "c",
+        "generic_list.h": "c"
+    },
+    "C_Cpp.default.includePath": [
+        "/home/zentetsu/miniconda3/envs/Project/include/"
+    ],
+    "cmake.configureOnOpen": false,
+    "cmake.configureOnEdit": false,
+    "cmake.automaticReconfigure": false,
+    "editor.formatOnSave": true,
+    "python.analysis.autoImportCompletions": true,
+    "python.analysis.typeCheckingMode": "off",
+    "cmake.ignoreCMakeListsMissing": true
+}

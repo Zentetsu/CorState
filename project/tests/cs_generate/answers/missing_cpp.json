@@ -1,0 +1,32 @@
+{
+    "SM": {
+        "path": [
+            "missing.hpp",
+            "missing.cpp"
+        ],
+        "StateMachine": {
+            "Variable": {},
+            "State": {
+                "s": {
+                    "id": 1,
+                    "action": "answerAction",
+                    "encapsulation": false
+                }
+            },
+            "Transition": {
+                "in": {
+                    "id": 0,
+                    "id_in": "inf",
+                    "id_out": 1,
+                    "evaluation": "answerEvaluation"
+                },
+                "out": {
+                    "id": 1,
+                    "id_in": 1,
+                    "id_out": "inf",
+                    "evaluation": "answerEvaluation"
+                }
+            }
+        }
+    }
+}

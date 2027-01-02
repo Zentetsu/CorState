@@ -1,0 +1,28 @@
+{
+  "name": "b5_state_zero_evaluated_once",
+  "checks": ["B5"],
+  "shows": "A false evaluation is called once in a step, also from the state of ID 0.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 0, "action": "idle", "encapsulation": false},
+      "work": {"id": 1, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 0, "evaluation": "start"},
+      "first": {"id": 1, "id_in": 0, "id_out": 1, "evaluation": "first"},
+      "second": {"id": 2, "id_in": 0, "id_out": 1, "evaluation": "second"},
+      "out": {"id": 3, "id_in": 1, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "answers": {
+    "first": [false]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [idle]",
+      "first=false second=true [work]",
+      "end=true"
+    ]
+  }
+}

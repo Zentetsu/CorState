@@ -1,0 +1,31 @@
+{
+  "name": "trace_interrupt",
+  "checks": ["T3", "T5"],
+  "shows": "The same interrupt from two states of a level is the same step for the trace: it gives the transition and not the state that was active.",
+  "StateMachine": {
+    "State": {
+      "outer": {"id": 1, "action": "outer", "encapsulation": true},
+      "x": {"id": 2, "action": "x", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "start": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "begin": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "begin"},
+      "again": {"id": 2, "id_in": 1, "id_out": 1, "evaluation": "again", "interrupt": true},
+      "bye": {"id": 3, "id_in": 2, "id_out": "inf", "evaluation": "bye"}
+    }
+  },
+  "answers": {
+    "again": [false, true, true, true, false]
+  },
+  "trace": {"size": 100, "grouped": true},
+  "expect": {
+    "lost": 0,
+    "steps": [
+      "{\"t\": *, \"events\": [{\"start\": true}, {\"transition\": 0}, {\"enter\": 1}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 1}, {\"enter\": 2}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 2}, {\"enter\": 1}], \"count\": 3, \"last\": *, \"shortest\": *, \"longest\": *}",
+      "{\"t\": *, \"events\": [{\"transition\": 1}, {\"enter\": 2}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 3}, {\"end\": true}]}"
+    ]
+  }
+}

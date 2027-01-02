@@ -1,0 +1,24 @@
+{
+  "name": "b14_exit_from_the_container",
+  "checks": ["B14"],
+  "shows": "A state cannot go to the exit of a state it contains.",
+  "StateMachine": {
+    "State": {
+      "outer": {"id": 1, "action": "outer", "encapsulation": true},
+      "inner": {"id": 2, "action": "inner", "encapsulation": true, "parent": 1},
+      "leaf": {"id": 3, "action": "leaf", "encapsulation": false, "parent": 2}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "open": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "open"},
+      "enter": {"id": 2, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "leaf_done": {"id": 3, "id_in": 3, "id_out": -2, "evaluation": "leaf_done"},
+      "inner_done": {"id": 4, "id_in": 2, "id_out": -1, "evaluation": "inner_done"},
+      "skip": {"id": 5, "id_in": 1, "id_out": -2, "evaluation": "skip"},
+      "out": {"id": 6, "id_in": 1, "id_out": "inf", "evaluation": "outer_done"}
+    }
+  },
+  "expect": {
+    "result": "refused"
+  }
+}

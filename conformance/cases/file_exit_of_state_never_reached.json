@@ -1,0 +1,23 @@
+{
+  "name": "file_exit_of_state_never_reached",
+  "checks": ["File format", "B14"],
+  "shows": "Without parent keys, a state that nothing reaches is at the top level: its transition to -X is refused, and the message suggests parent keys.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false},
+      "orphan": {"id": 3, "action": "orphan", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "stray": {"id": 3, "id_in": 3, "id_out": -1, "evaluation": "stray"},
+      "out": {"id": 4, "id_in": 1, "id_out": "inf", "evaluation": "done"}
+    }
+  },
+  "expect": {
+    "result": "refused",
+    "mentions": ["parent"]
+  }
+}

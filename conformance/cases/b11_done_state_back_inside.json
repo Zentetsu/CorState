@@ -1,0 +1,32 @@
+{
+  "name": "b11_done_state_back_inside",
+  "checks": ["B11"],
+  "shows": "From a state that is done back to one of its inner states: the container stays active, its action does not run again.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "redo": {"id": 3, "id_in": 1, "id_out": 2, "evaluation": "redo"},
+      "out": {"id": 4, "id_in": 1, "id_out": "inf", "evaluation": "done"}
+    }
+  },
+  "answers": {
+    "redo": [true, false]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "enter=true [step]",
+      "leave=true",
+      "redo=true [step]",
+      "leave=true",
+      "redo=false done=true"
+    ]
+  }
+}

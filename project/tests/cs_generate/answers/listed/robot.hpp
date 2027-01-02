@@ -1,0 +1,46 @@
+/*
+ * File: robot.hpp
+ * Created Date: Wednesday, December 23rd 2026, 10:05:00 am
+ * Author: Zentetsu
+ *
+ * ----
+ *
+ * Last Modified: Thu Dec 31 2026
+ * Modified By: Zentetsu
+ *
+ * ----
+ *
+ * Project: CorState
+ * Copyright (c) 2026 Zentetsu
+ *
+ * ----
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, version 3.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * ----
+ * HISTORY:
+ * Date      	By	Comments
+ * ----------	---	---------------------------------------------------------
+ */
+
+#ifndef LISTED_ROBOT_HPP
+#define LISTED_ROBOT_HPP
+
+#include <corstate/corstate.h>
+
+/**
+ * The action of the machine that is in the source of the key path.
+ */
+CS_ACTION(listedMove);
+
+#endif /* LISTED_ROBOT_HPP */

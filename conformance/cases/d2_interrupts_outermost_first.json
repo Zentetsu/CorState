@@ -1,0 +1,40 @@
+{
+  "name": "d2_interrupts_outermost_first",
+  "checks": ["D2"],
+  "shows": "When two levels can interrupt, the outer one is tried first, whatever the file order.",
+  "StateMachine": {
+    "State": {
+      "outer": {"id": 1, "action": "outer", "encapsulation": true},
+      "inner": {"id": 2, "action": "inner", "encapsulation": true, "parent": 1},
+      "leaf": {"id": 3, "action": "leaf", "encapsulation": false, "parent": 2},
+      "fallback": {"id": 4, "action": "fallback", "encapsulation": false, "parent": 1},
+      "halt": {"id": 5, "action": "halt", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "stop_inner": {"id": 1, "id_in": 2, "id_out": 4, "evaluation": "stop_inner", "interrupt": true},
+      "stop_outer": {"id": 2, "id_in": 1, "id_out": 5, "evaluation": "stop_outer", "interrupt": true},
+      "open": {"id": 3, "id_in": -1, "id_out": 2, "evaluation": "open"},
+      "enter": {"id": 4, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "leaf_done": {"id": 5, "id_in": 3, "id_out": -2, "evaluation": "leaf_done"},
+      "inner_done": {"id": 6, "id_in": 2, "id_out": -1, "evaluation": "inner_done"},
+      "fallback_done": {"id": 7, "id_in": 4, "id_out": -1, "evaluation": "fallback_done"},
+      "outer_done": {"id": 8, "id_in": 1, "id_out": 5, "evaluation": "outer_done"},
+      "out": {"id": 9, "id_in": 5, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "answers": {
+    "stop_outer": [false, false, true],
+    "stop_inner": [false, true]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [outer]",
+      "stop_outer=false open=true [inner]",
+      "stop_outer=false stop_inner=false enter=true [leaf]",
+      "stop_outer=true [halt]",
+      "end=true"
+    ]
+  }
+}

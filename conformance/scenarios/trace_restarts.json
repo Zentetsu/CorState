@@ -1,0 +1,28 @@
+{
+  "name": "trace_restarts",
+  "checks": ["T6"],
+  "shows": "Each run has its mark. The steps after the end report nothing, and are not there.",
+  "StateMachine": {
+    "State": {
+      "a": {"id": 1, "action": "a", "encapsulation": false}
+    },
+    "Transition": {
+      "start": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "out": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "out"}
+    }
+  },
+  "starts": 3,
+  "steps": 4,
+  "trace": {"size": 100, "grouped": true},
+  "expect": {
+    "lost": 0,
+    "steps": [
+      "{\"t\": *, \"events\": [{\"start\": true}, {\"transition\": 0}, {\"enter\": 1}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 1}, {\"end\": true}]}",
+      "{\"t\": *, \"events\": [{\"start\": true}, {\"transition\": 0}, {\"enter\": 1}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 1}, {\"end\": true}]}",
+      "{\"t\": *, \"events\": [{\"start\": true}, {\"transition\": 0}, {\"enter\": 1}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 1}, {\"end\": true}]}"
+    ]
+  }
+}

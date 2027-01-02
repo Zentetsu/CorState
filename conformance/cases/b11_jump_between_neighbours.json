@@ -1,0 +1,33 @@
+{
+  "name": "b11_jump_between_neighbours",
+  "checks": ["B11"],
+  "shows": "A transition from inside one state to inside another leaves the first and enters the second.",
+  "StateMachine": {
+    "State": {
+      "left": {"id": 1, "action": "left", "encapsulation": true},
+      "a": {"id": 2, "action": "a", "encapsulation": false, "parent": 1},
+      "right": {"id": 3, "action": "right", "encapsulation": true},
+      "b": {"id": 4, "action": "b", "encapsulation": false, "parent": 3}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter_left": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter_left"},
+      "cross": {"id": 2, "id_in": 2, "id_out": 4, "evaluation": "cross"},
+      "leave_left": {"id": 3, "id_in": 2, "id_out": -1, "evaluation": "leave_left"},
+      "left_done": {"id": 4, "id_in": 1, "id_out": 3, "evaluation": "left_done"},
+      "enter_right": {"id": 5, "id_in": -3, "id_out": 4, "evaluation": "enter_right"},
+      "leave_right": {"id": 6, "id_in": 4, "id_out": -3, "evaluation": "leave_right"},
+      "out": {"id": 7, "id_in": 3, "id_out": "inf", "evaluation": "right_done"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [left]",
+      "enter_left=true [a]",
+      "cross=true [right] [b]",
+      "leave_right=true",
+      "right_done=true"
+    ]
+  }
+}

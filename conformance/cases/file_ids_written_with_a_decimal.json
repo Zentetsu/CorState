@@ -1,0 +1,26 @@
+{
+  "name": "file_ids_written_with_a_decimal",
+  "checks": ["File format"],
+  "shows": "An ID may be written 1.0, wherever an ID is used: only its value counts.",
+  "StateMachine": {
+    "State": {
+      "box": {"id": 1.0, "action": "box", "encapsulation": true},
+      "inner": {"id": 2.0, "action": "inner", "encapsulation": false, "parent": 1.0}
+    },
+    "Transition": {
+      "in": {"id": 0.0, "id_in": "inf", "id_out": 1.0, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1.0, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2.0, "id_out": -1.0, "evaluation": "leave"},
+      "out": {"id": 3, "id_in": 1, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [box]",
+      "enter=true [inner]",
+      "leave=true",
+      "end=true"
+    ]
+  }
+}

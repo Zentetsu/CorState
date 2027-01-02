@@ -1,0 +1,20 @@
+{
+  "name": "b14_exit_of_plain_state",
+  "checks": ["B14"],
+  "shows": "A transition to -X is refused when X is not encapsulating, even from X itself.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "go": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "wait": {"id": 2, "id_in": 1, "id_out": -1, "evaluation": "wait"},
+      "out": {"id": 3, "id_in": 2, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "refused"
+  }
+}

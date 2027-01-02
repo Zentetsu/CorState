@@ -1,0 +1,34 @@
+{
+  "name": "b10_three_levels",
+  "checks": ["B10"],
+  "shows": "Three levels are left one by one, each through its own exit.",
+  "StateMachine": {
+    "State": {
+      "outer": {"id": 1, "action": "outer", "encapsulation": true},
+      "inner": {"id": 2, "action": "inner", "encapsulation": true, "parent": 1},
+      "leaf": {"id": 3, "action": "leaf", "encapsulation": false, "parent": 2},
+      "rest": {"id": 4, "action": "rest", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "open": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "open"},
+      "enter": {"id": 2, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "leaf_done": {"id": 3, "id_in": 3, "id_out": -2, "evaluation": "leaf_done"},
+      "inner_done": {"id": 4, "id_in": 2, "id_out": -1, "evaluation": "inner_done"},
+      "outer_done": {"id": 5, "id_in": 1, "id_out": 4, "evaluation": "outer_done"},
+      "out": {"id": 6, "id_in": 4, "id_out": "inf", "evaluation": "end"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [outer]",
+      "open=true [inner]",
+      "enter=true [leaf]",
+      "leaf_done=true",
+      "inner_done=true",
+      "outer_done=true [rest]",
+      "end=true"
+    ]
+  }
+}

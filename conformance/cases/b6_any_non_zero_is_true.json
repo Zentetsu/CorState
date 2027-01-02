@@ -1,0 +1,34 @@
+{
+  "name": "b6_any_non_zero_is_true",
+  "checks": ["B6"],
+  "shows": "2, -1 and 256 are true, 0 is false.",
+  "StateMachine": {
+    "State": {
+      "a": {"id": 1, "action": "a", "encapsulation": false},
+      "b": {"id": 2, "action": "b", "encapsulation": false},
+      "c": {"id": 3, "action": "c", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "zero": {"id": 1, "id_in": 1, "id_out": 3, "evaluation": "zero"},
+      "two": {"id": 2, "id_in": 1, "id_out": 2, "evaluation": "two"},
+      "minus_one": {"id": 3, "id_in": 2, "id_out": 3, "evaluation": "minus_one"},
+      "out": {"id": 4, "id_in": 3, "id_out": "inf", "evaluation": "large"}
+    }
+  },
+  "answers": {
+    "zero": [0],
+    "two": [2],
+    "minus_one": [-1],
+    "large": [256]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [a]",
+      "zero=0 two=2 [b]",
+      "minus_one=-1 [c]",
+      "large=256"
+    ]
+  }
+}

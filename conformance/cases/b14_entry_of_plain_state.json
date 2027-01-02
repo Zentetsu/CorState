@@ -1,0 +1,23 @@
+{
+  "name": "b14_entry_of_plain_state",
+  "checks": ["B14"],
+  "shows": "With parent keys too, a transition from -X is refused when X is not encapsulating.",
+  "StateMachine": {
+    "State": {
+      "idle": {"id": 1, "action": "idle", "encapsulation": false},
+      "work": {"id": 2, "action": "work", "encapsulation": true},
+      "step": {"id": 3, "action": "step", "encapsulation": false, "parent": 2}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "odd": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "odd"},
+      "go": {"id": 2, "id_in": 1, "id_out": 2, "evaluation": "go"},
+      "enter": {"id": 3, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "leave": {"id": 4, "id_in": 3, "id_out": -2, "evaluation": "leave"},
+      "out": {"id": 5, "id_in": 2, "id_out": "inf", "evaluation": "done"}
+    }
+  },
+  "expect": {
+    "result": "refused"
+  }
+}

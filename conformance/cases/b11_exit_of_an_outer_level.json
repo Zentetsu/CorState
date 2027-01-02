@@ -1,0 +1,31 @@
+{
+  "name": "b11_exit_of_an_outer_level",
+  "checks": ["B11", "B8"],
+  "shows": "An inner state can go to the exit of an outer level: the levels inside are left, the outer one is done.",
+  "StateMachine": {
+    "State": {
+      "outer": {"id": 1, "action": "outer", "encapsulation": true},
+      "inner": {"id": 2, "action": "inner", "encapsulation": true, "parent": 1},
+      "leaf": {"id": 3, "action": "leaf", "encapsulation": false, "parent": 2}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "open": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "open"},
+      "enter": {"id": 2, "id_in": -2, "id_out": 3, "evaluation": "enter"},
+      "abort": {"id": 3, "id_in": 3, "id_out": -1, "evaluation": "abort"},
+      "leaf_done": {"id": 4, "id_in": 3, "id_out": -2, "evaluation": "leaf_done"},
+      "inner_done": {"id": 5, "id_in": 2, "id_out": -1, "evaluation": "inner_done"},
+      "out": {"id": 6, "id_in": 1, "id_out": "inf", "evaluation": "outer_done"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [outer]",
+      "open=true [inner]",
+      "enter=true [leaf]",
+      "abort=true",
+      "outer_done=true"
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "b12_interrupt_to_the_end",
+  "checks": ["B12", "D2"],
+  "shows": "An interrupt can end the whole machine.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false, "parent": 1}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "leave": {"id": 2, "id_in": 2, "id_out": -1, "evaluation": "leave"},
+      "done": {"id": 3, "id_in": 1, "id_out": "inf", "evaluation": "done"},
+      "kill": {"id": 4, "id_in": 1, "id_out": "inf", "evaluation": "kill", "interrupt": true}
+    }
+  },
+  "answers": {
+    "kill": [false, true]
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "kill=false enter=true [step]",
+      "kill=true"
+    ]
+  }
+}

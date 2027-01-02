@@ -1,0 +1,7 @@
+{"corstate_trace": 1, "date": "2026-12-26T00:24:22Z", "lost": 0, "simulated": true, "states": [{"id": 1}, {"id": 2}, {"id": 3}], "transitions": [{"id": 0, "id_in": "inf", "id_out": 1}, {"id": 1, "id_in": 1, "id_out": 2}, {"id": 2, "id_in": 1, "id_out": 1}, {"id": 3, "id_in": 2, "id_out": 3}, {"id": 4, "id_in": 2, "id_out": 2}, {"id": 5, "id_in": 3, "id_out": "inf"}]}
+{"t": 0, "events": [{"start": true}, {"transition": 0}, {"enter": 1}]}
+{"t": 1000000, "events": [{"transition": 2}, {"enter": 1}], "count": 19, "last": 19000000, "shortest": 1000000, "longest": 1000000}
+{"t": 20000000, "events": [{"transition": 1}, {"enter": 2}]}
+{"t": 21000000, "events": [{"transition": 4}, {"enter": 2}], "count": 9, "last": 29000000, "shortest": 1000000, "longest": 1000000}
+{"t": 30000000, "events": [{"transition": 3}, {"enter": 3}]}
+{"t": 31000000, "events": [{"transition": 5}, {"end": true}]}

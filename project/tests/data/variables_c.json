@@ -1,0 +1,39 @@
+{
+    "SM": {
+        "path": [
+            "variables.h",
+            "variables.c"
+        ],
+        "StateMachine": {
+            "Variable": {
+                "enabled": true,
+                "disabled": false,
+                "one": 1.0,
+                "hundred": 1e2,
+                "minusZero": -0.0,
+                "maximum": 2147483647,
+                "minimum": -2147483648,
+                "half": 0.5,
+                "tenth": -0.1,
+                "sum": 0.30000000000000004,
+                "beyond": 2147483646.5,
+                "light": 1.5e-300,
+                "text": "caf\u00e9 \"1\"",
+                "aboveMaximum": 2147483648,
+                "belowMinimum": -2147483649,
+                "thirtyZeros": 1e30,
+                "infinite": 1e400,
+                "nothing": null,
+                "list": [1],
+                "object": {"a": 1}
+            },
+            "State": {
+                "s": {"id": 1, "action": "move", "encapsulation": false}
+            },
+            "Transition": {
+                "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+                "out": {"id": 1, "id_in": 1, "id_out": "inf", "evaluation": "stop"}
+            }
+        }
+    }
+}

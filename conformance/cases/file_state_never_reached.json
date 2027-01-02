@@ -1,0 +1,25 @@
+{
+  "name": "file_state_never_reached",
+  "checks": ["File format"],
+  "shows": "Without parent keys, a state that nothing reaches does not prevent loading.",
+  "StateMachine": {
+    "State": {
+      "work": {"id": 1, "action": "work", "encapsulation": true},
+      "step": {"id": 2, "action": "step", "encapsulation": false},
+      "orphan": {"id": 3, "action": "orphan", "encapsulation": false}
+    },
+    "Transition": {
+      "in": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "enter": {"id": 1, "id_in": -1, "id_out": 2, "evaluation": "enter"},
+      "abort": {"id": 2, "id_in": 2, "id_out": "inf", "evaluation": "abort"}
+    }
+  },
+  "expect": {
+    "result": "finished",
+    "trace": [
+      "start=true [work]",
+      "enter=true [step]",
+      "abort=true"
+    ]
+  }
+}

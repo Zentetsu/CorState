@@ -1,0 +1,50 @@
+{
+  "name": "trace_example",
+  "checks": ["T3", "T5", "T8"],
+  "shows": "The example of docs/BEHAVIOR.md, with a shorter wait: the parents come from the transitions, as the file has no parent keys.",
+  "StateMachine": {
+    "State": {
+      "init": {"id": 1, "action": "init", "encapsulation": false},
+      "search": {"id": 2, "action": "search", "encapsulation": false},
+      "track": {"id": 3, "action": "track", "encapsulation": true},
+      "center": {"id": 4, "action": "center", "encapsulation": false},
+      "follow": {"id": 5, "action": "follow", "encapsulation": false},
+      "shutdown": {"id": 6, "action": "shutdown", "encapsulation": false}
+    },
+    "Transition": {
+      "start": {"id": 0, "id_in": "inf", "id_out": 1, "evaluation": "start"},
+      "ready": {"id": 1, "id_in": 1, "id_out": 2, "evaluation": "ready"},
+      "found": {"id": 2, "id_in": 2, "id_out": 3, "evaluation": "found"},
+      "searching": {"id": 3, "id_in": 2, "id_out": 2, "evaluation": "searching"},
+      "begin": {"id": 4, "id_in": -3, "id_out": 4, "evaluation": "begin"},
+      "centered": {"id": 5, "id_in": 4, "id_out": 5, "evaluation": "centered"},
+      "lost": {"id": 6, "id_in": 5, "id_out": -3, "evaluation": "lost"},
+      "following": {"id": 7, "id_in": 5, "id_out": 5, "evaluation": "following"},
+      "over": {"id": 8, "id_in": 3, "id_out": 6, "evaluation": "over"},
+      "quit": {"id": 9, "id_in": 3, "id_out": 6, "evaluation": "quit", "interrupt": true},
+      "out": {"id": 10, "id_in": 6, "id_out": "inf", "evaluation": "out"}
+    }
+  },
+  "answers": {
+    "quit": [false],
+    "found": [false, false, true],
+    "lost": [false, false, false, false, false, false, false, false, false, false, false, true]
+  },
+  "trace": {"size": 1000, "grouped": true},
+  "expect": {
+    "first": "{\"corstate_trace\": 1, \"date\": \"*\", \"lost\": 0, \"states\": [{\"id\": 1}, {\"id\": 2}, {\"id\": 3}, {\"id\": 4, \"parent\": 3}, {\"id\": 5, \"parent\": 3}, {\"id\": 6}], \"transitions\": [{\"id\": 0, \"id_in\": \"inf\", \"id_out\": 1}, {\"id\": 1, \"id_in\": 1, \"id_out\": 2}, {\"id\": 2, \"id_in\": 2, \"id_out\": 3}, {\"id\": 3, \"id_in\": 2, \"id_out\": 2}, {\"id\": 4, \"id_in\": -3, \"id_out\": 4}, {\"id\": 5, \"id_in\": 4, \"id_out\": 5}, {\"id\": 6, \"id_in\": 5, \"id_out\": -3}, {\"id\": 7, \"id_in\": 5, \"id_out\": 5}, {\"id\": 8, \"id_in\": 3, \"id_out\": 6}, {\"id\": 9, \"id_in\": 3, \"id_out\": 6, \"interrupt\": true}, {\"id\": 10, \"id_in\": 6, \"id_out\": \"inf\"}]}",
+    "lost": 0,
+    "steps": [
+      "{\"t\": *, \"events\": [{\"start\": true}, {\"transition\": 0}, {\"enter\": 1}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 1}, {\"enter\": 2}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 3}, {\"enter\": 2}], \"count\": 2, \"last\": *, \"shortest\": *, \"longest\": *}",
+      "{\"t\": *, \"events\": [{\"transition\": 2}, {\"enter\": 3}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 4}, {\"enter\": 4}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 5}, {\"enter\": 5}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 7}, {\"enter\": 5}], \"count\": 11, \"last\": *, \"shortest\": *, \"longest\": *}",
+      "{\"t\": *, \"events\": [{\"transition\": 6}, {\"inner\": 3}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 8}, {\"enter\": 6}]}",
+      "{\"t\": *, \"events\": [{\"transition\": 10}, {\"end\": true}]}"
+    ]
+  }
+}
