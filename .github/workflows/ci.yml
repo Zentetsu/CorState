@@ -1,21 +1,28 @@
 # Builds the C library and runs its tests (CTest) on x86_64 and arm64, Debug with the sanitizers and Release, then with
 # the thread sanitizer. It also runs the Python tests on each supported version, the conformance suite against C and
 # Python, and the check of the conventions; it builds the Python wheel and the source distribution, installs the wheel,
-# and keeps both files as artifacts of the run. It publishes nothing: uploading to PyPI is a separate, manual step.
-# It runs at each push of commits, on any branch. It can also be started by hand, by pushing a tag whose name starts with
-# "ci-" (git tag ci-1 && git push origin ci-1), or with Actions → ci → Run workflow, which GitHub shows once this file is on
-# the default branch. A newer push on the same branch stops the run of the older one.
+# and keeps both files as artifacts of the run.
+#
+# It runs at each push of commits, on any branch, and publishes nothing then. By hand, from any branch, by pushing a tag:
+#     git tag ci-1 && git push origin ci-1                builds and tests; publishes nothing
+#     git tag v2.0.0rc1 && git push origin v2.0.0rc1      the same, then uploads the Python package to PyPI
+# or with Actions → ci → Run workflow (publishes nothing), which GitHub shows once this file is on the default branch.
+# The upload runs only if every other job passed. It uses no token: PyPI trusts this workflow of this repository
+# (PyPI → the project → Settings → Publishing: owner Zentetsu, repository CorState, workflow ci.yml, environment pypi),
+# and GitHub proves to PyPI that the run is that one. The tag of a release must be the version of
+# python/corstate/__init__.py, which the Python package job checks: PyPI refuses a file whose version it already has.
 name: ci
 
 on:
   workflow_dispatch:
   push:
     branches: ["**"]
-    tags: ["ci-*"]
+    tags: ["ci-*", "v*.*.*"]
 
+# A new push to a branch stops the run of the push before it. A tag always runs to its end.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 # The jobs read the repository and keep files as artifacts of the run: nothing more.
 permissions:
@@ -133,8 +140,29 @@ jobs:
           python -m venv ${{ runner.temp }}/wheel
           ${{ runner.temp }}/wheel/bin/python -m pip install python/dist/*.whl
       - run: ${{ runner.temp }}/wheel/bin/python -c "import corstate; print(corstate.__version__)"
+      - name: The tag of a release is the version of the package
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "v$(${{ runner.temp }}/wheel/bin/python -c 'import corstate; print(corstate.__version__)')" = "${{ github.ref_name }}"
       - run: ${{ runner.temp }}/wheel/bin/python -m corstate.generate --help
       - uses: actions/upload-artifact@v7
         with:
           name: python-package
           path: python/dist/*
+
+  publish:
+    name: upload to PyPI
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [c, threads, python, conformance, conventions, package]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/CorState/
+    # What lets GitHub prove to PyPI which workflow runs. This job reads nothing from the repository.
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: python-package
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@v1.14.3

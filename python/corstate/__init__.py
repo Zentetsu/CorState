@@ -5,7 +5,7 @@ Author: Zentetsu
 
 ----
 
-Last Modified: Thu Dec 31 2026
+Last Modified: Sat Jan 02 2027
 Modified By: Zentetsu
 
 ----
@@ -42,7 +42,7 @@ from .state_machine import StateMachine
 from .transition import Transition
 from .types import FINAL, INITIAL, MAX_ID, Event, EventType, Status
 
-__version__ = "2.0.0"
+__version__ = "2.0.0rc1"
 
 __all__ = [
     "FINAL",
