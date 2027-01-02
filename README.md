@@ -1,4 +1,12 @@
 # CorState
+
+[![PyPI version](https://img.shields.io/pypi/v/CorState?include_prereleases&label=PyPI)](https://pypi.org/project/CorState/)
+[![Downloads](https://img.shields.io/pypi/dm/CorState?label=downloads)](https://pypi.org/project/CorState/)
+[![Tests](https://github.com/Zentetsu/CorState/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Zentetsu/CorState/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/Python-3.10_--_3.14-blue.svg)](https://www.python.org/downloads/)
+![Platforms](https://img.shields.io/badge/Linux_|_macOS-lightgrey.svg)
+[![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](http://www.gnu.org/licenses/gpl-3.0)
+
 State machines described in a JSON file, for programs in C, in C++ and in Python.
 
 A machine has states, each with an action, and transitions, each with an evaluation that says whether it can be taken. They are drawn
